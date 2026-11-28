@@ -974,3 +974,18 @@ func init() {
 ## License
 
 MIT
+
+### Reviewed operational entries
+
+`workorder create` requires an explicit `--priority` and an `--entry-review`
+JSON file describing classified intent, confirmation and safety assessment.
+Supply agreed `--start-utc` / `--due-utc` dates, or a scheduling disposition
+that the backend has centrally configured. `--document-guids` links uploaded
+photographs/documents and the backend verifies their linkage.
+
+`journal create-reviewed --from-json request.json` sends the root
+`{ "model": { ... }, "entryReview": { ... } }` envelope through the same MCP
+validation gate. Completed activities require their actual event instant;
+informational notes require context and a follow-up decision. Unknown facts
+must follow the server's explicit disposition rules. Inspect `entryReceipt`
+before claiming success, and repair a failed attachment on the saved GUID.
