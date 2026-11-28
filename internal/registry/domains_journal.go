@@ -39,6 +39,13 @@ func init() {
 				},
 			},
 			{
+				Name:        "create-reviewed",
+				Description: "Create a classified journal or informational note through mandatory MCP operational validation; read entryReceipt before claiming success",
+				ToolName:    "UteamupJournalCreate",
+				MCPOnly:     true,
+				Flags:       []FlagDef{{Name: "from-json", Description: "Root JSON object containing model and entryReview; journals need actual event time, notes need context and a follow-up decision", Required: true, Type: "string", RootJSONObjectFile: true}},
+			},
+			{
 				Name:             "update",
 				Description:      "Update a journal entry by GUID from a reviewed JSON file",
 				ToolName:         "UteamupJournalUpdate",
