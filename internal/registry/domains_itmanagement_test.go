@@ -23,20 +23,21 @@ func TestITManagementDomainMirrorsMCPTools(t *testing.T) {
 		t.Fatal("expected itmanagement domain to be registered")
 	}
 	expected := map[string]string{
-		"dashboard":          "UteamupITManagementDashboard",
-		"alerts":             "UteamupITManagementAlertsList",
-		"alert":              "UteamupITManagementAlertGet",
-		"alert-ack":          "UteamupITManagementAlertAcknowledge",
-		"alert-resolve":      "UteamupITManagementAlertResolve",
-		"rules":              "UteamupITManagementRulesList",
-		"connections":        "UteamupITManagementConnectionsList",
-		"connections-quota":  "UteamupITManagementConnectionsQuota",
-		"resources":          "UteamupITManagementResourcesList",
-		"resource-children":  "UteamupITManagementResourceChildren",
-		"resource-proposals": "UteamupITManagementResourceProposals",
-		"servicemap":         "UteamupITManagementServiceMapSummary",
-		"flows":              "UteamupITManagementFlowsSummary",
-		"activity":           "UteamupITManagementActivityLog",
+		"dashboard":           "UteamupITManagementDashboard",
+		"advisory-assessment": "UteamupITManagementSecurityAdvisoryAssessment",
+		"alerts":              "UteamupITManagementAlertsList",
+		"alert":               "UteamupITManagementAlertGet",
+		"alert-ack":           "UteamupITManagementAlertAcknowledge",
+		"alert-resolve":       "UteamupITManagementAlertResolve",
+		"rules":               "UteamupITManagementRulesList",
+		"connections":         "UteamupITManagementConnectionsList",
+		"connections-quota":   "UteamupITManagementConnectionsQuota",
+		"resources":           "UteamupITManagementResourcesList",
+		"resource-children":   "UteamupITManagementResourceChildren",
+		"resource-proposals":  "UteamupITManagementResourceProposals",
+		"servicemap":          "UteamupITManagementServiceMapSummary",
+		"flows":               "UteamupITManagementFlowsSummary",
+		"activity":            "UteamupITManagementActivityLog",
 	}
 	for _, action := range domain.Actions {
 		if tool, ok := expected[action.Name]; ok {
@@ -74,6 +75,7 @@ func TestITManagementActionsRouteToTheBackendControllers(t *testing.T) {
 		args   map[string]any
 	}{
 		{"dashboard", "GET", "/api/itmanagement/dashboard", map[string]any{}},
+		{"advisory-assessment", "GET", "/api/itmanagement/security/advisories/assessment", map[string]any{}},
 		{"alerts", "GET", "/api/itmanagement/alerts", map[string]any{"state": "open"}},
 		{"alert", "GET", "/api/itmanagement/alerts/" + guid, map[string]any{"alertGuid": guid}},
 		{"alert-ack", "POST", "/api/itmanagement/alerts/" + guid + "/acknowledge", map[string]any{"alertGuid": guid, "reasonCode": "fixed"}},
