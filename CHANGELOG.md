@@ -5,6 +5,13 @@ All notable changes to the UteamUP CLI will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.13.0](https://github.com/UteamUP/cli/compare/6.12.0...6.13.0) (2026-11-29)
+
+
+### Features
+
+* **cli:** bugsandfeatures approve/deny/reset-approval/approval-history + --approval filter (UTE-2693) ([#228](https://github.com/UteamUP/cli/issues/228)) ([26292c4](https://github.com/UteamUP/cli/commit/26292c4c10f75cd4d5460f6b87f1de47fc788192))
+
 ## [6.11.0](https://github.com/UteamUP/cli/compare/6.10.0...6.11.0) (2026-11-28)
 
 
