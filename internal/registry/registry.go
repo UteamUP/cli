@@ -182,8 +182,13 @@ type Action struct {
 	// JSONBody sends the params as a JSON body even for DELETE, for endpoints that bind a
 	// [FromBody] model on DELETE; by default DELETE params travel as a query string.
 	JSONBody bool
-	Args     []ArgDef
-	Flags    []FlagDef
+	// FixedBody merges constant request fields into the body of a REST call. Use it for
+	// verb-fixed values the user should not supply — e.g. `approvalStatus` on the approve/
+	// deny/reset-approval actions, or an explicit JSON null (`nil`) to reset a field. Keys
+	// must not collide with a positional-arg body name or a flag field name.
+	FixedBody map[string]any
+	Args      []ArgDef
+	Flags     []FlagDef
 	// RejectExtraArgs opts an action into rejecting undeclared positional input
 	// before creating a client. Existing actions retain their current behavior.
 	RejectExtraArgs bool
@@ -851,6 +856,12 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 			v, _ := cmd.Flags().GetString(flag.Name)
 			toolArgs[fieldName] = v
 		}
+	}
+
+	// FixedBody constants are merged after flags so they win over any flag that would
+	// otherwise shadow them; they are the verb's invariant part of the request body.
+	for key, value := range action.FixedBody {
+		toolArgs[key] = value
 	}
 
 	if action.OffsetPagingMaxPageSize > 0 {

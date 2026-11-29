@@ -445,6 +445,25 @@ multipart/form-data with PascalCase keys and repeated keys for lists, as the web
 A JSON body sent to a `[FromForm]` endpoint binds nothing, so the API answers with
 validation errors such as "Title is required".
 
+### Bugs & Features approval commands
+
+The `bugsandfeatures` domain exposes an approval workflow (UTE-2689) against
+`PATCH /api/bugsandfeatures/{guid}/approval` and `GET /api/bugsandfeatures/{guid}/approval-history`.
+The body is `{ "approvalStatus": "approved"|"denied"|"autoApproved"|null, "reason": "...", "isAutomatic": bool }`;
+`null` resets approval to pending. All four commands are global-admin only:
+
+- `uteamup bugsandfeatures approve <guid> [--reason]` — sends `approvalStatus: "approved"`, manual.
+- `uteamup bugsandfeatures deny <guid> --reason "..." [--auto]` — sends `approvalStatus: "denied"`;
+  `--auto` maps to body field `isAutomatic` (AI/system deny). `--reason` is required and shown to the reporter.
+- `uteamup bugsandfeatures reset-approval <guid>` — sends `approvalStatus: null` (back to pending).
+- `uteamup bugsandfeatures approval-history <guid>` — reads the full approval history.
+- `uteamup bugsandfeatures list --approval pending|approved|autoApproved|denied` — filters by
+  approval status via the `approvalStatus` query parameter (`pending` selects `null`).
+
+The `approve`/`deny`/`reset-approval` actions declare `FixedBody` constants for the
+verb-fixed `approvalStatus` (and `isAutomatic` where the verb has no `--auto` flag) so the
+user never supplies them; `FixedBody` values are merged into the request body after flags.
+
 ### CSRF header on mutating calls
 
 `CallREST` sets `X-Requested-With: XMLHttpRequest` on every outgoing request.
