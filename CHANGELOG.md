@@ -5,6 +5,13 @@ All notable changes to the UteamUP CLI will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.14.0](https://github.com/UteamUP/cli/compare/6.13.0...6.14.0) (2026-12-01)
+
+
+### Features
+
+* **registry:** add createdAt sort options to admin users list ([8692cb0](https://github.com/UteamUP/cli/commit/8692cb07044a2a194ed3d6d491c5dd8051ba78d0))
+
 ## [6.13.0](https://github.com/UteamUP/cli/compare/6.12.0...6.13.0) (2026-11-29)
 
 
