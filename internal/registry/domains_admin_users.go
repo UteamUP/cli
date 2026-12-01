@@ -19,7 +19,7 @@ func init() {
 					{Name: "page", Short: "p", Description: "Page number", Default: 1, Type: "int"},
 					{Name: "page-size", Short: "s", Description: "Items per page (max 100)", Default: 25, Type: "int"},
 					{Name: "search", Short: "q", Description: "Search email, first name, last name", Type: "string"},
-					{Name: "sort", Description: "Sort order: lastLogin, email, name", Type: "string"},
+					{Name: "sort", Description: "Sort order: lastLogin, createdAt, createdAtAsc, email, name", Type: "string"},
 					{Name: "include-deleted", Description: "Include soft-deleted users", Default: false, Type: "bool"},
 					{Name: "include-disabled", Description: "Include disabled users", Default: true, Type: "bool"},
 				},
