@@ -5,6 +5,13 @@ All notable changes to the UteamUP CLI will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.18.0](https://github.com/UteamUP/cli/compare/6.17.0...6.18.0) (2026-12-02)
+
+
+### Features
+
+* **client:** report unsaved records that need operational input ([84c5083](https://github.com/UteamUP/cli/commit/84c5083ea952fd095087967e65c0e0c7c393a818))
+
 ## [6.17.0](https://github.com/UteamUP/cli/compare/6.16.0...6.17.0) (2026-12-02)
 
 
