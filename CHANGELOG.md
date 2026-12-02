@@ -5,6 +5,13 @@ All notable changes to the UteamUP CLI will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.16.0](https://github.com/UteamUP/cli/compare/6.15.0...6.16.0) (2026-12-02)
+
+
+### Features
+
+* **auth:** integrate UTE-2973 API-key directory contract (UTE-2965) ([#232](https://github.com/UteamUP/cli/issues/232)) ([8eb0d99](https://github.com/UteamUP/cli/commit/8eb0d99e4113af4da4da62af0d0a2c13d2fde9de))
+
 ## [6.15.0](https://github.com/UteamUP/cli/compare/6.14.0...6.15.0) (2026-12-02)
 
 
