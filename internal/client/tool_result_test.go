@@ -73,3 +73,19 @@ func TestNormalizeToolResultLeavesDirectJSONUnchanged(t *testing.T) {
 		t.Fatalf("NormalizeToolResult() = %s, want %s", result, payload)
 	}
 }
+
+func TestNormalizeToolResultReportsMissingOperationalInput(t *testing.T) {
+	payload := json.RawMessage(`{"content":[
+		{"type":"text","text":"Ask the user before retrying."},
+		{"type":"text","text":"{\"code\":\"entry_validation_required\",\"status\":\"needs_input\",\"saved\":false,\"questions\":[{\"question\":\"Which piece of equipment applies?\"},{\"question\":\"When should the work start?\"}]}"}]}`)
+
+	result, err := NormalizeToolResult(payload)
+	if result != nil || err == nil {
+		t.Fatalf("NormalizeToolResult() = %s, %v, want clarification and unsuccessful exit", result, err)
+	}
+	for _, phrase := range []string{"not saved", "Which piece of equipment applies?", "When should the work start?"} {
+		if !strings.Contains(err.Error(), phrase) {
+			t.Errorf("NormalizeToolResult() error = %q, want %q", err, phrase)
+		}
+	}
+}

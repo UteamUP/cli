@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"mime"
@@ -290,6 +291,9 @@ func NormalizeToolResult(payload json.RawMessage) (json.RawMessage, error) {
 			if toolResult.IsError {
 				return nil, fmt.Errorf("tool returned an error: %s", boundedToolError(item.Text))
 			}
+			if clarification := operationalClarification(item.Text); clarification != "" {
+				return nil, errors.New(boundedToolError(clarification))
+			}
 			return json.RawMessage(item.Text), nil
 		}
 	}
@@ -305,6 +309,37 @@ func NormalizeToolResult(payload json.RawMessage) (json.RawMessage, error) {
 		return nil, fmt.Errorf("encoding tool response: %w", err)
 	}
 	return encoded, nil
+}
+
+func operationalClarification(text string) string {
+	var feedback struct {
+		Code      string `json:"code"`
+		Status    string `json:"status"`
+		Saved     *bool  `json:"saved"`
+		Questions []struct {
+			Question string `json:"question"`
+		} `json:"questions"`
+	}
+	if json.Unmarshal([]byte(text), &feedback) != nil || feedback.Code != "entry_validation_required" ||
+		feedback.Saved == nil || *feedback.Saved {
+		return ""
+	}
+	switch feedback.Status {
+	case "needs_input", "review_input":
+		var message strings.Builder
+		message.WriteString("The record was not saved. Provide the requested details before retrying.")
+		for _, question := range feedback.Questions {
+			if question.Question != "" {
+				message.WriteString("\n- ")
+				message.WriteString(question.Question)
+			}
+		}
+		return message.String()
+	case "cancelled":
+		return "The record was not saved. The request for more information was cancelled."
+	default:
+		return ""
+	}
 }
 
 func boundedToolError(value string) string {
