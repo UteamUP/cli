@@ -204,6 +204,9 @@ Examples:
 		if err := config.Save(cfg); err != nil {
 			return fmt.Errorf("saving config: %w", err)
 		}
+		if key == "baseUrl" || key == "baseurl" {
+			_ = auth.ClearCachedDedicatedRouteIfMismatched(profile.BaseURL, cfg.ActiveProfile)
+		}
 
 		displayValue := value
 		if key == "trustedBlobOrigins" || key == "trustedbloborigins" {
@@ -239,6 +242,9 @@ var configProfileCmd = &cobra.Command{
 
 		if err := config.Save(cfg); err != nil {
 			return fmt.Errorf("saving config: %w", err)
+		}
+		if nextProfile, ok := cfg.Profiles[args[0]]; ok {
+			_ = auth.ClearCachedDedicatedRouteIfMismatched(nextProfile.BaseURL, args[0])
 		}
 
 		fmt.Printf("Switched to profile: %s\n", args[0])

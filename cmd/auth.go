@@ -49,6 +49,13 @@ token expiry, and the associated config profile.`,
 		if token.TenantGUID != "" {
 			fmt.Printf("  Tenant GUID: %s\n", token.TenantGUID)
 		}
+		if token.DedicatedAPIEnabled {
+			if token.DedicatedAPIURL != "" {
+				fmt.Printf("  Dedicated:   %s\n", security.SafeText(token.DedicatedAPIURL))
+			} else {
+				fmt.Printf("  Dedicated:   enabled (invalid URL; requests blocked)\n")
+			}
+		}
 		fmt.Printf("  Expires:     %s\n", token.ExpiresAt.Format("2006-01-02 15:04:05 UTC"))
 
 		if token.IsValid() {

@@ -296,6 +296,7 @@ func (a *Client) acceptSamlSession(ctx context.Context, response *samlExchangeRe
 	token.AuthMethod = "saml"
 	token.APIOrigin = a.baseURL
 	token.TenantID, token.TenantGUID, token.TenantName = tenant.ID, tenant.GUID, tenant.Name
+	_ = token.ApplyDedicatedRoute(tenant.GUID, tenant.IsDedicatedAPIEnabled, tenant.DedicatedAPIURL)
 	return token, nil
 }
 

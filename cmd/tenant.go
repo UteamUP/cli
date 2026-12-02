@@ -53,12 +53,12 @@ Examples:
 		if err != nil {
 			return fmt.Errorf("loading config: %w", err)
 		}
-		profile, err := cfg.ActiveProfileConfig()
+		profile, selectedProfile, err := selectedProfileConfig(cfg, profileName)
 		if err != nil {
 			return fmt.Errorf("loading profile: %w", err)
 		}
 
-		if err := token.ValidateBinding(profile.BaseURL, cfg.ActiveProfile); err != nil {
+		if err := token.ValidateBinding(profile.BaseURL, selectedProfile); err != nil {
 			return err
 		}
 		if token.AuthMethod == "apikey" {
@@ -149,12 +149,12 @@ Examples:
 		if err != nil {
 			return fmt.Errorf("loading config: %w", err)
 		}
-		profile, err := cfg.ActiveProfileConfig()
+		profile, selectedProfile, err := selectedProfileConfig(cfg, profileName)
 		if err != nil {
 			return fmt.Errorf("loading profile: %w", err)
 		}
 
-		if err := token.ValidateBinding(profile.BaseURL, cfg.ActiveProfile); err != nil {
+		if err := token.ValidateBinding(profile.BaseURL, selectedProfile); err != nil {
 			return err
 		}
 		if token.AuthMethod == "apikey" {
@@ -198,25 +198,34 @@ Examples:
 
 		selected := tenants[choice-1]
 
+		// Clear any previous dedicated origin before applying the newly selected tenant.
+		token.ClearDedicatedRoute()
+
 		// Save tenant GUID to config profile.
-		p := cfg.Profiles[cfg.ActiveProfile]
+		p := cfg.Profiles[selectedProfile]
 		p.TenantGUID = selected.GUID
-		cfg.Profiles[cfg.ActiveProfile] = p
+		cfg.Profiles[selectedProfile] = p
 
 		if err := config.Save(cfg); err != nil {
 			return fmt.Errorf("saving config: %w", err)
 		}
 
-		// Update the cached token so `ut auth status` reflects the active tenant.
+		// Update the cached token so `ut auth status` and subsequent commands reflect the active tenant.
 		token.TenantID = selected.ID
 		token.TenantGUID = selected.GUID
 		token.TenantName = selected.Name
+		routeErr := token.ApplyDedicatedRoute(selected.GUID, selected.IsDedicatedAPIEnabled, selected.DedicatedAPIURL)
 		if err := auth.SaveToken(token); err != nil {
 			return fmt.Errorf("updating token: %w", err)
 		}
 
 		fmt.Printf("\nActive tenant set to: %s (%s)\n", security.SafeText(selected.Name), selected.GUID)
-		fmt.Printf("Saved to profile: %s\n", cfg.ActiveProfile)
+		fmt.Printf("Saved to profile: %s\n", selectedProfile)
+		if routeErr != nil {
+			fmt.Fprintf(cmd.ErrOrStderr(), "Warning: %v\n", routeErr)
+		} else if token.DedicatedAPIEnabled && token.DedicatedAPIURL != "" {
+			fmt.Printf("Dedicated API: %s\n", security.SafeText(token.DedicatedAPIURL))
+		}
 
 		return nil
 	},
