@@ -166,7 +166,7 @@ func selectedProfileConfig(cfg *config.Config, requested string) (*config.Profil
 // ensureDedicatedRouteResolved populates dedicated API routing on legacy or
 // not-yet-resolved sessions by querying the authoritative shared API directory.
 func ensureDedicatedRouteResolved(ctx context.Context, token *auth.TokenData) error {
-	if token == nil || token.DedicatedResolved || strings.TrimSpace(token.TenantGUID) == "" {
+	if token == nil || token.DedicatedResolved || (!auth.IsAPIKeyPrincipal(token) && strings.TrimSpace(token.TenantGUID) == "") {
 		return nil
 	}
 	baseURL := "https://api.uteamup.com"
@@ -196,10 +196,16 @@ func ensureDedicatedRouteResolved(ctx context.Context, token *auth.TokenData) er
 	if err != nil {
 		var urlErr *auth.DedicatedAPIURLError
 		if errors.As(err, &urlErr) && route != nil {
+			if token.TenantGUID == "" && route.TenantGUID != "" {
+				token.TenantGUID = route.TenantGUID
+			}
 			_ = token.ApplyDedicatedRoute(route.TenantGUID, route.Enabled, "")
 			_ = auth.SaveToken(token)
 		}
 		return err
+	}
+	if token.TenantGUID == "" && route.TenantGUID != "" {
+		token.TenantGUID = route.TenantGUID
 	}
 	if applyErr := token.ApplyDedicatedRoute(route.TenantGUID, route.Enabled, route.BaseURL); applyErr != nil {
 		_ = auth.SaveToken(token)

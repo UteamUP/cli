@@ -75,13 +75,28 @@ func isSharedAuthorityPath(endpointPath string) bool {
 	if p == "/api/auth" || strings.HasPrefix(p, "/api/auth/") {
 		return true
 	}
-	if p == "/api/tenant/my-tenants" {
+	if p == "/api/tenant/my-tenants" || p == "/api/tenant/api-directory" {
 		return true
 	}
 	if p == "/oauth" || strings.HasPrefix(p, "/oauth/") {
 		return true
 	}
 	return false
+}
+
+// ensureRESTTokenAllowed refuses to replay an MCP-resource-bound JWT (/mcp or
+// /mcp/read-only) into REST endpoints.
+func ensureRESTTokenAllowed(token *auth.TokenData, endpointPath string) error {
+	if token == nil {
+		return nil
+	}
+	if mcpPath, isMCPOnly := auth.MCPResourcePath(token.AccessToken); isMCPOnly {
+		return clierrors.NewAuthError(
+			fmt.Sprintf("refusing to replay resource-bound MCP token (%s) into REST %s; authenticate with a REST API-key or user session", mcpPath, endpointPath),
+			nil,
+		)
+	}
+	return nil
 }
 
 func (c *APIClient) cachedRouteFor(apiOrigin, accessToken, tenantGUID string) (*auth.DedicatedRoute, bool) {
@@ -184,12 +199,16 @@ func (c *APIClient) resolveRequestTarget(ctx context.Context, token *auth.TokenD
 		return c.targetFromDirectoryRoute(sharedOrigin, effectiveTenant, route)
 	}
 
-	if c.autoDiscover && !token.DedicatedResolved && effectiveTenant != "" {
+	if c.autoDiscover && !token.DedicatedResolved && (effectiveTenant != "" || auth.IsAPIKeyPrincipal(token)) {
 		route, refreshErr := c.refreshDirectory(ctx, token, sharedOrigin, effectiveTenant)
 		if refreshErr != nil {
 			return requestTarget{}, refreshErr
 		}
-		return c.targetFromDirectoryRoute(sharedOrigin, effectiveTenant, route)
+		resolvedTenant := effectiveTenant
+		if resolvedTenant == "" && route != nil {
+			resolvedTenant = route.TenantGUID
+		}
+		return c.targetFromDirectoryRoute(sharedOrigin, resolvedTenant, route)
 	}
 
 	return c.sharedTarget(sharedOrigin, effectiveTenant), nil
@@ -233,16 +252,20 @@ func (c *APIClient) targetFromDirectoryRoute(sharedOrigin, tenantGUID string, ro
 
 func (c *APIClient) refreshDirectory(ctx context.Context, token *auth.TokenData, sharedOrigin, tenantGUID string) (*auth.DedicatedRoute, error) {
 	route, err := auth.ResolveTenantDedicatedRoute(ctx, token, sharedOrigin, tenantGUID, c.insecure)
+	cacheTenant := tenantGUID
+	if cacheTenant == "" && route != nil {
+		cacheTenant = route.TenantGUID
+	}
 	if err != nil {
 		var urlErr *auth.DedicatedAPIURLError
 		if errors.As(err, &urlErr) && route != nil {
-			c.setCachedRoute(sharedOrigin, token.AccessToken, tenantGUID, route)
-			c.persistDedicatedRouteIfSessionTenant(token, tenantGUID, route)
+			c.setCachedRoute(sharedOrigin, token.AccessToken, cacheTenant, route)
+			c.persistDedicatedRouteIfSessionTenant(token, cacheTenant, route)
 		}
 		return nil, err
 	}
-	c.setCachedRoute(sharedOrigin, token.AccessToken, tenantGUID, route)
-	c.persistDedicatedRouteIfSessionTenant(token, tenantGUID, route)
+	c.setCachedRoute(sharedOrigin, token.AccessToken, cacheTenant, route)
+	c.persistDedicatedRouteIfSessionTenant(token, cacheTenant, route)
 	return route, nil
 }
 
@@ -264,6 +287,9 @@ func (c *APIClient) persistDedicatedRouteIfSessionTenant(token *auth.TokenData, 
 	}
 	if stored.AccessToken != token.AccessToken || stored.APIOrigin != token.APIOrigin || stored.Profile != token.Profile {
 		return
+	}
+	if stored.TenantGUID == "" && route.TenantGUID != "" {
+		stored.TenantGUID = route.TenantGUID
 	}
 	stored.DedicatedTenantGUID = route.TenantGUID
 	stored.DedicatedResolved = true

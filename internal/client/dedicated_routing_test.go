@@ -2,6 +2,7 @@ package client
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,6 +18,17 @@ import (
 	"github.com/uteamup/cli/internal/auth"
 	"github.com/uteamup/cli/internal/logging"
 )
+
+func makeClientTestJWT(t *testing.T, claims map[string]any) string {
+	t.Helper()
+	header := base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"HS256","typ":"JWT"}`))
+	payloadBytes, err := json.Marshal(claims)
+	if err != nil {
+		t.Fatalf("marshal jwt claims: %v", err)
+	}
+	payload := base64.RawURLEncoding.EncodeToString(payloadBytes)
+	return header + "." + payload + ".signature"
+}
 
 const (
 	testVesturbergGUID = "9b9f653b-3529-4b64-9d3d-6ea4960edf2d"
@@ -40,8 +52,11 @@ func TestDedicatedRouting_NoDedicatedURLUsesSharedOrigin(t *testing.T) {
 		sharedPaths = append(sharedPaths, r.URL.Path)
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
-		case "/api/tenant/" + testSharedGUID:
-			fmt.Fprintf(w, `{"id":1,"guid":%q,"name":"Shared Tenant","isActive":true,"isDedicatedApiEnabled":false}`, testSharedGUID)
+		case "/api/tenant/api-directory":
+			if r.Header.Get("X-Tenant-Guid") != "" || r.Header.Get("X-Tenant-ID") != "" {
+				t.Errorf("unexpected tenant headers on /api/tenant/api-directory: guid=%q id=%q", r.Header.Get("X-Tenant-Guid"), r.Header.Get("X-Tenant-ID"))
+			}
+			fmt.Fprintf(w, `{"tenantGuid":%q,"isDedicatedApiEnabled":false,"dedicatedApiUrl":null}`, testSharedGUID)
 		case "/mcp":
 			_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":1,"result":{"ok":true}}`))
 		default:
@@ -50,10 +65,17 @@ func TestDedicatedRouting_NoDedicatedURLUsesSharedOrigin(t *testing.T) {
 	}))
 	defer shared.Close()
 
+	apiKeyJWT := makeClientTestJWT(t, map[string]any{
+		"sub":        "apikey-shared-1",
+		"TenantGuid": testSharedGUID,
+		"aud":        shared.URL + "/api",
+		"exp":        time.Now().Add(time.Hour).Unix(),
+	})
+
 	if err := auth.SaveToken(&auth.TokenData{
 		APIOrigin:   shared.URL,
 		Profile:     "production",
-		AccessToken: "apikey-token",
+		AccessToken: apiKeyJWT,
 		AuthMethod:  "apikey",
 		ExpiresAt:   time.Now().Add(time.Hour),
 		TenantGUID:  testSharedGUID,
@@ -72,8 +94,8 @@ func TestDedicatedRouting_NoDedicatedURLUsesSharedOrigin(t *testing.T) {
 		t.Fatalf("CallTool: %v", err)
 	}
 
-	if len(sharedPaths) != 3 || sharedPaths[0] != "/api/tenant/"+testSharedGUID || sharedPaths[1] != "/api/asset" || sharedPaths[2] != "/mcp" {
-		t.Fatalf("shared paths = %v, want directory + /api/asset + /mcp", sharedPaths)
+	if len(sharedPaths) != 3 || sharedPaths[0] != "/api/tenant/api-directory" || sharedPaths[1] != "/api/asset" || sharedPaths[2] != "/mcp" {
+		t.Fatalf("shared paths = %v, want /api/tenant/api-directory + /api/asset + /mcp", sharedPaths)
 	}
 }
 
@@ -84,6 +106,7 @@ func TestDedicatedRouting_ValidDedicatedOriginRoutesRESTAndMCPDirectly(t *testin
 		mu             sync.Mutex
 		dedicatedReqs  []string
 		sharedDataHits int
+		apiKeyJWT      string
 	)
 
 	dedicated := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -91,8 +114,8 @@ func TestDedicatedRouting_ValidDedicatedOriginRoutesRESTAndMCPDirectly(t *testin
 		dedicatedReqs = append(dedicatedReqs, r.Method+" "+r.URL.Path)
 		mu.Unlock()
 
-		if r.Header.Get("Authorization") != "Bearer dedicated-jwt" {
-			t.Errorf("dedicated Authorization = %q, want Bearer dedicated-jwt", r.Header.Get("Authorization"))
+		if r.Header.Get("Authorization") != "Bearer "+apiKeyJWT {
+			t.Errorf("dedicated Authorization = %q, want Bearer %s", r.Header.Get("Authorization"), apiKeyJWT)
 		}
 		if r.Header.Get("X-Tenant-Guid") != testVesturbergGUID {
 			t.Errorf("dedicated X-Tenant-Guid = %q, want %q", r.Header.Get("X-Tenant-Guid"), testVesturbergGUID)
@@ -115,15 +138,16 @@ func TestDedicatedRouting_ValidDedicatedOriginRoutesRESTAndMCPDirectly(t *testin
 	}))
 	defer dedicated.Close()
 
-	// Directory returns dedicatedApiUrl with trailing "/api/" to prove API path is appended once.
+	// Minimal UTE-2973 API-key directory returns dedicatedApiUrl with trailing "/api/"
+	// to prove API path is appended once and no rich tenant DTO is required.
 	shared := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
-		case "/api/tenant/" + testVesturbergGUID:
-			fmt.Fprintf(w, `{"id":42,"guid":%q,"name":"Vesturberg 111","isActive":true,"isDedicatedApiEnabled":true,"dedicatedApiUrl":%q}`, testVesturbergGUID, dedicated.URL+"/api/")
-		case "/api/auth/profile":
-			// Shared authority endpoint must still hit shared API.
-			_, _ = w.Write([]byte(`{"defaultTenantGuid":"` + testVesturbergGUID + `"}`))
+		case "/api/tenant/api-directory":
+			if r.Header.Get("X-Tenant-Guid") != "" || r.Header.Get("X-Tenant-ID") != "" {
+				t.Errorf("unexpected tenant headers on /api/tenant/api-directory: guid=%q id=%q", r.Header.Get("X-Tenant-Guid"), r.Header.Get("X-Tenant-ID"))
+			}
+			fmt.Fprintf(w, `{"tenantGuid":%q,"isDedicatedApiEnabled":true,"dedicatedApiUrl":%q}`, testVesturbergGUID, dedicated.URL+"/api/")
 		default:
 			mu.Lock()
 			sharedDataHits++
@@ -134,10 +158,17 @@ func TestDedicatedRouting_ValidDedicatedOriginRoutesRESTAndMCPDirectly(t *testin
 	}))
 	defer shared.Close()
 
+	apiKeyJWT = makeClientTestJWT(t, map[string]any{
+		"sub":        "apikey-vesturberg-1",
+		"TenantGuid": testVesturbergGUID,
+		"aud":        shared.URL + "/api",
+		"exp":        time.Now().Add(time.Hour).Unix(),
+	})
+
 	if err := auth.SaveToken(&auth.TokenData{
 		APIOrigin:   shared.URL,
 		Profile:     "production",
-		AccessToken: "dedicated-jwt",
+		AccessToken: apiKeyJWT,
 		AuthMethod:  "apikey",
 		ExpiresAt:   time.Now().Add(time.Hour),
 		TenantGUID:  testVesturbergGUID,
@@ -174,9 +205,9 @@ func TestDedicatedRouting_ValidDedicatedOriginRoutesRESTAndMCPDirectly(t *testin
 		t.Fatalf("downloaded file = %q, err=%v", string(data), err)
 	}
 
-	// Shared authority path must remain on shared origin.
-	if _, err := c.CallREST(context.Background(), http.MethodGet, "/api/auth/profile", nil, nil, "get"); err != nil {
-		t.Fatalf("shared authority CallREST(/api/auth/profile): %v", err)
+	// Shared authority path (/api/tenant/api-directory) must remain on shared origin.
+	if _, err := c.CallREST(context.Background(), http.MethodGet, "/api/tenant/api-directory", nil, nil, "get"); err != nil {
+		t.Fatalf("shared authority CallREST(/api/tenant/api-directory): %v", err)
 	}
 
 	if sharedDataHits != 0 {
@@ -370,8 +401,8 @@ func TestDedicatedRouting_UnavailableMutationClearsCacheWhenDisabledWithoutBlind
 	shared := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
-		case "/api/tenant/" + testVesturbergGUID:
-			fmt.Fprintf(w, `{"id":10,"guid":%q,"name":"Vesturberg 111","isActive":true,"isDedicatedApiEnabled":false}`, testVesturbergGUID)
+		case "/api/tenant/api-directory":
+			fmt.Fprintf(w, `{"tenantGuid":%q,"isDedicatedApiEnabled":false,"dedicatedApiUrl":null}`, testVesturbergGUID)
 		case "/mcp":
 			sharedMCPHits++
 			_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":2,"result":{"source":"shared"}}`))
@@ -382,10 +413,17 @@ func TestDedicatedRouting_UnavailableMutationClearsCacheWhenDisabledWithoutBlind
 	}))
 	defer shared.Close()
 
+	apiKeyJWT := makeClientTestJWT(t, map[string]any{
+		"sub":        "apikey-vesturberg-mut",
+		"TenantGuid": testVesturbergGUID,
+		"aud":        shared.URL + "/api",
+		"exp":        time.Now().Add(time.Hour).Unix(),
+	})
+
 	if err := auth.SaveToken(&auth.TokenData{
 		APIOrigin:           shared.URL,
 		Profile:             "production",
-		AccessToken:         "apikey-jwt",
+		AccessToken:         apiKeyJWT,
 		AuthMethod:          "apikey",
 		ExpiresAt:           time.Now().Add(time.Hour),
 		TenantGUID:          testVesturbergGUID,
@@ -651,4 +689,176 @@ func TestDedicatedRouting_UnavailableEndpointMovesToUpdatedDedicatedURLAndFailsO
 			t.Fatalf("sharedDataHits = %d, want 0", sharedDataHits)
 		}
 	})
+}
+
+func TestDedicatedRouting_MCPResourceBoundTokensDiscoverViaMCPToolAndRefuseRESTReplay(t *testing.T) {
+	for _, mcpPath := range []string{"/mcp", "/mcp/read-only"} {
+		t.Run(mcpPath, func(t *testing.T) {
+			setupIsolatedHome(t)
+
+			dedicatedHits := 0
+			dedicated := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != mcpPath {
+					t.Errorf("dedicated path = %s, want %s", r.URL.Path, mcpPath)
+				}
+				if r.Header.Get("X-Tenant-Guid") != testVesturbergGUID {
+					t.Errorf("dedicated X-Tenant-Guid = %q, want %q", r.Header.Get("X-Tenant-Guid"), testVesturbergGUID)
+				}
+				dedicatedHits++
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"{\"source\":\"dedicated-mcp\"}"}],"isError":false}}`))
+			}))
+			defer dedicated.Close()
+
+			sharedRESTHits := 0
+			sharedDirCalls := 0
+			shared := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if strings.HasPrefix(r.URL.Path, "/api/") {
+					sharedRESTHits++
+					t.Errorf("MCP resource-bound token leaked into REST %s", r.URL.Path)
+					w.WriteHeader(http.StatusUnauthorized)
+					return
+				}
+				if r.URL.Path != mcpPath {
+					t.Fatalf("shared path = %s, want %s", r.URL.Path, mcpPath)
+				}
+				if r.Header.Get("X-Tenant-Guid") != "" {
+					t.Errorf("directory MCP call unexpectedly sent X-Tenant-Guid=%q", r.Header.Get("X-Tenant-Guid"))
+				}
+				var rpcReq struct {
+					Params struct {
+						Name      string         `json:"name"`
+						Arguments map[string]any `json:"arguments"`
+					} `json:"params"`
+				}
+				if err := json.NewDecoder(r.Body).Decode(&rpcReq); err != nil {
+					t.Fatalf("decode MCP request: %v", err)
+				}
+				if rpcReq.Params.Name != "uteamup_tenant_api_directory_get" || len(rpcReq.Params.Arguments) != 0 {
+					t.Fatalf("unexpected shared MCP call %+v", rpcReq.Params)
+				}
+				sharedDirCalls++
+				dirJSON := fmt.Sprintf(`{"tenantGuid":%q,"isDedicatedApiEnabled":true,"dedicatedApiUrl":%q}`, testVesturbergGUID, dedicated.URL)
+				respBytes, _ := json.Marshal(map[string]any{
+					"jsonrpc": "2.0",
+					"id":      1,
+					"result": map[string]any{
+						"content": []map[string]any{{"type": "text", "text": dirJSON}},
+						"isError": false,
+					},
+				})
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write(respBytes)
+			}))
+			defer shared.Close()
+
+			mcpJWT := makeClientTestJWT(t, map[string]any{
+				"sub":        "apikey-mcp-client",
+				"TenantGuid": testVesturbergGUID,
+				"aud":        shared.URL + mcpPath,
+				"exp":        time.Now().Add(time.Hour).Unix(),
+			})
+
+			if err := auth.SaveToken(&auth.TokenData{
+				APIOrigin:   shared.URL,
+				Profile:     "production",
+				AccessToken: mcpJWT,
+				AuthMethod:  "apikey",
+				ExpiresAt:   time.Now().Add(time.Hour),
+				TenantGUID:  testVesturbergGUID,
+			}); err != nil {
+				t.Fatal(err)
+			}
+
+			c := NewAPIClient(shared.URL, 2*time.Second, true, RetryOptions{MaxRetries: 0}, logging.New(logging.LevelError)).
+				WithProfile("production").
+				WithDirectoryDiscovery(true)
+
+			// Replaying resource-bound MCP JWT into REST must fail closed before any network call.
+			if _, err := c.CallREST(context.Background(), http.MethodGet, "/api/asset", nil, nil, "list"); err == nil || !strings.Contains(err.Error(), "refusing to replay") {
+				t.Fatalf("CallREST with MCP JWT err = %v, want replay refusal", err)
+			}
+			if _, err := c.CallRESTDownload(context.Background(), http.MethodGet, "/api/reports/export", filepath.Join(t.TempDir(), "out.csv"), nil, nil, "export"); err == nil || !strings.Contains(err.Error(), "refusing to replay") {
+				t.Fatalf("CallRESTDownload with MCP JWT err = %v, want replay refusal", err)
+			}
+
+			// CallTool discovers dedicated URL via uteamup_tenant_api_directory_get on shared mcpPath
+			// and sends the data tool directly to dedicated mcpPath.
+			res, err := c.CallTool(context.Background(), "UteamupAssetList", map[string]any{})
+			if err != nil {
+				t.Fatalf("CallTool(%s): %v", mcpPath, err)
+			}
+			if !strings.Contains(string(res), "dedicated-mcp") {
+				t.Fatalf("CallTool response = %s", string(res))
+			}
+
+			// Explicit directory tool call stays on shared origin (not dedicated) with no tenant header.
+			dirRes, err := c.CallTool(context.Background(), "uteamup_tenant_api_directory_get", map[string]any{})
+			if err != nil {
+				t.Fatalf("explicit CallTool(uteamup_tenant_api_directory_get): %v", err)
+			}
+			if !strings.Contains(string(dirRes), testVesturbergGUID) {
+				t.Fatalf("directory tool response = %s", string(dirRes))
+			}
+
+			if sharedRESTHits != 0 || sharedDirCalls != 2 || dedicatedHits != 1 {
+				t.Fatalf("sharedRESTHits=%d sharedDirCalls=%d dedicatedHits=%d, want 0, 2, 1", sharedRESTHits, sharedDirCalls, dedicatedHits)
+			}
+		})
+	}
+}
+
+func TestDedicatedRouting_APIKeyConflictingTenantHintDeniedFailClosed(t *testing.T) {
+	setupIsolatedHome(t)
+
+	dedicatedHits := 0
+	dedicated := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		dedicatedHits++
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer dedicated.Close()
+
+	sharedHits := 0
+	shared := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		sharedHits++
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer shared.Close()
+
+	apiKeyJWT := makeClientTestJWT(t, map[string]any{
+		"sub":        "apikey-vesturberg-only",
+		"TenantGuid": testVesturbergGUID,
+		"aud":        shared.URL + "/api",
+		"exp":        time.Now().Add(time.Hour).Unix(),
+	})
+
+	if err := auth.SaveToken(&auth.TokenData{
+		APIOrigin:           shared.URL,
+		Profile:             "production",
+		AccessToken:         apiKeyJWT,
+		AuthMethod:          "apikey",
+		ExpiresAt:           time.Now().Add(time.Hour),
+		TenantGUID:          testVesturbergGUID,
+		DedicatedAPIEnabled: true,
+		DedicatedAPIURL:     dedicated.URL,
+		DedicatedTenantGUID: testVesturbergGUID,
+		DedicatedResolved:   true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	c := NewAPIClient(shared.URL, 2*time.Second, true, RetryOptions{MaxRetries: 0}, logging.New(logging.LevelError)).
+		WithProfile("production").
+		WithTenant(testSecondDedGUID).
+		WithDirectoryDiscovery(true)
+
+	if _, err := c.CallREST(context.Background(), http.MethodGet, "/api/asset", nil, nil, "list"); err == nil || !strings.Contains(err.Error(), "conflicts") {
+		t.Fatalf("conflicting tenant REST err = %v, want conflict denial", err)
+	}
+	if _, err := c.CallTool(context.Background(), "UteamupAssetList", map[string]any{}); err == nil || !strings.Contains(err.Error(), "conflicts") {
+		t.Fatalf("conflicting tenant MCP err = %v, want conflict denial", err)
+	}
+	if dedicatedHits != 0 || sharedHits != 0 {
+		t.Fatalf("conflicting tenant hint still sent requests: dedicatedHits=%d sharedHits=%d", dedicatedHits, sharedHits)
+	}
 }

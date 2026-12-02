@@ -117,15 +117,33 @@ func (c *APIClient) CallTool(ctx context.Context, toolName string, args map[stri
 	// The backend resolves the /mcp tenant only from the TenantGuid claim that API-key
 	// tokens carry (McpTenantContextMiddleware); an email/password session token never
 	// has it, so the call could only come back as a 401 that talks about API keys.
-	if token.AuthMethod != "apikey" {
+	if !auth.IsAPIKeyPrincipal(token) {
 		return nil, clierrors.NewAuthError(fmt.Sprintf(
 			"%s is only available to API-key sessions; the current session uses human sign-in. "+
 				"Run \"ut login --api-key-auth\" (or --api-key-file with --api-secret-file) and retry", toolName), nil)
 	}
 
-	target, err := c.resolveRequestTarget(ctx, token, "/mcp")
-	if err != nil {
-		return nil, err
+	mcpPath := "/mcp"
+	if resourcePath, isMCPOnly := auth.MCPResourcePath(token.AccessToken); isMCPOnly {
+		mcpPath = resourcePath
+	}
+
+	var target requestTarget
+	isDirectoryTool := strings.EqualFold(strings.TrimSpace(toolName), "uteamup_tenant_api_directory_get")
+	if isDirectoryTool {
+		sharedOrigin, originErr := security.Origin(c.baseURL)
+		if originErr != nil {
+			return nil, originErr
+		}
+		if c.tenant != "" && token.TenantGUID != "" && !strings.EqualFold(c.tenant, token.TenantGUID) {
+			return nil, fmt.Errorf("requested tenant %s conflicts with authenticated API-key tenant binding %s", c.tenant, token.TenantGUID)
+		}
+		target = c.sharedTarget(sharedOrigin, c.tenantGUID(token))
+	} else {
+		target, err = c.resolveRequestTarget(ctx, token, mcpPath)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	rpcReq := JSONRPCRequest{
@@ -142,7 +160,7 @@ func (c *APIClient) CallTool(ctx context.Context, toolName string, args map[stri
 
 	execute := func(t requestTarget) (json.RawMessage, error) {
 		var result json.RawMessage
-		endpointURL := security.JoinAPIEndpoint(t.baseURL, "/mcp")
+		endpointURL := security.JoinAPIEndpoint(t.baseURL, mcpPath)
 		httpClient := c.httpClientForOrigin(t.origin)
 
 		err := RetryWithBackoff(ctx, c.logger, fmt.Sprintf("tool/%s", toolName), c.retryOptionsForRequest(http.MethodPost), func() error {
@@ -154,9 +172,16 @@ func (c *APIClient) CallTool(ctx context.Context, toolName string, args map[stri
 			req.Header.Set("Accept", "application/json, text/event-stream")
 			req.Header.Set("Authorization", "Bearer "+token.AccessToken)
 
-			// Send tenant context headers (required by backend)
-			if tenantGUID := c.tenantGUID(token); tenantGUID != "" {
-				req.Header.Set("X-Tenant-Guid", tenantGUID)
+			// Directory tool derives tenant solely from the persisted credential binding;
+			// normal data tools send the resolved tenant context header.
+			if !isDirectoryTool {
+				tenantGUID := c.tenantGUID(token)
+				if tenantGUID == "" {
+					tenantGUID = t.tenantGUID
+				}
+				if tenantGUID != "" {
+					req.Header.Set("X-Tenant-Guid", tenantGUID)
+				}
 			}
 
 			c.logger.Debug("POST %s tool=%s tenant=%s", endpointURL, toolName, c.tenantGUID(token))
@@ -209,7 +234,7 @@ func (c *APIClient) CallTool(ctx context.Context, toolName string, args map[stri
 
 	result, err := execute(target)
 	if err != nil {
-		retryTarget, handledErr := c.handleDedicatedFailure(ctx, token, target, http.MethodPost, "/mcp", nil, err)
+		retryTarget, handledErr := c.handleDedicatedFailure(ctx, token, target, http.MethodPost, mcpPath, nil, err)
 		if handledErr != nil {
 			return nil, handledErr
 		}
@@ -464,6 +489,9 @@ func pascalCase(key string) string {
 
 // sendREST performs one REST request with retries, auth, tenant and CSRF headers.
 func (c *APIClient) sendREST(ctx context.Context, method, path, query string, bodyBytes []byte, contentType string, token *auth.TokenData, extraHeaders map[string]string) (json.RawMessage, error) {
+	if err := ensureRESTTokenAllowed(token, path); err != nil {
+		return nil, err
+	}
 	target, err := c.resolveRequestTarget(ctx, token, path)
 	if err != nil {
 		return nil, err
@@ -496,12 +524,22 @@ func (c *APIClient) sendREST(ctx context.Context, method, path, query string, bo
 			// silently blocked.
 			req.Header.Set("X-Requested-With", "XMLHttpRequest")
 
-			// Send tenant context headers (same as frontend apiCall)
-			if tenantID := c.legacyTenantID(token); tenantID > 0 {
-				req.Header.Set("X-Tenant-ID", fmt.Sprintf("%d", tenantID))
-			}
-			if tenantGUID := c.tenantGUID(token); tenantGUID != "" {
-				req.Header.Set("X-Tenant-Guid", tenantGUID)
+			// Send tenant context headers (same as frontend apiCall), except /api/tenant/api-directory
+			// derives the tenant from the credential binding unless an explicit override was set.
+			isAPIDirectory := strings.EqualFold(strings.TrimRight(strings.TrimSpace(path), "/"), "/api/tenant/api-directory")
+			if !isAPIDirectory {
+				if tenantID := c.legacyTenantID(token); tenantID > 0 {
+					req.Header.Set("X-Tenant-ID", fmt.Sprintf("%d", tenantID))
+				}
+				tenantGUID := c.tenantGUID(token)
+				if tenantGUID == "" {
+					tenantGUID = t.tenantGUID
+				}
+				if tenantGUID != "" {
+					req.Header.Set("X-Tenant-Guid", tenantGUID)
+				}
+			} else if c.tenant != "" {
+				req.Header.Set("X-Tenant-Guid", c.tenant)
 			}
 
 			// Caller-supplied headers (e.g. `Idempotency-Key` from a `HeaderName`
@@ -752,6 +790,9 @@ func (c *APIClient) CallRESTUploadFiles(ctx context.Context, method, path, fileF
 		return nil, fmt.Errorf("building multipart body: %w", err)
 	}
 
+	if err := ensureRESTTokenAllowed(token, path); err != nil {
+		return nil, err
+	}
 	target, err := c.resolveRequestTarget(ctx, token, path)
 	if err != nil {
 		return nil, err
@@ -886,6 +927,9 @@ func (c *APIClient) CallRESTUploadLimited(
 		uploadFileName = "media.bin"
 	}
 
+	if err := ensureRESTTokenAllowed(token, path); err != nil {
+		return nil, err
+	}
 	target, err := c.resolveRequestTarget(ctx, token, path)
 	if err != nil {
 		return nil, err
@@ -1136,6 +1180,9 @@ func (c *APIClient) CallRESTDownload(ctx context.Context, method, path, outputPa
 	}
 	if !token.IsValid() {
 		return 0, &clierrors.NotAuthenticatedError{}
+	}
+	if err := ensureRESTTokenAllowed(token, path); err != nil {
+		return 0, err
 	}
 	target, err := c.resolveRequestTarget(ctx, token, path)
 	if err != nil {

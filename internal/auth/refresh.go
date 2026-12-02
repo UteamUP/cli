@@ -69,13 +69,38 @@ func (a *Client) refreshSession(ctx context.Context, token *TokenData) error {
 	return nil
 }
 
-type accessTokenMetadata struct {
-	Exp        int64  `json:"exp"`
-	TenantGUID string `json:"TenantGuid"`
+type jwtAudience []string
+
+func (a *jwtAudience) UnmarshalJSON(data []byte) error {
+	trimmed := strings.TrimSpace(string(data))
+	if trimmed == "" || trimmed == "null" {
+		*a = nil
+		return nil
+	}
+	var single string
+	if err := json.Unmarshal(data, &single); err == nil {
+		if single != "" {
+			*a = []string{single}
+		}
+		return nil
+	}
+	var list []string
+	if err := json.Unmarshal(data, &list); err == nil {
+		*a = list
+		return nil
+	}
+	return fmt.Errorf("invalid jwt aud claim")
 }
 
-// Token metadata supplies expiry and a routing hint, never authority. The backend validates
-// the token signature, tenant binding and permissions independently on every request.
+type accessTokenMetadata struct {
+	Exp        int64       `json:"exp"`
+	Sub        string      `json:"sub"`
+	TenantGUID string      `json:"TenantGuid"`
+	Aud        jwtAudience `json:"aud"`
+}
+
+// Token metadata supplies expiry and routing hints, never authority. The backend validates
+// the token signature, tenant binding, audience and permissions independently on every request.
 func readAccessTokenMetadata(jwt string) (accessTokenMetadata, error) {
 	var claims accessTokenMetadata
 	parts := strings.Split(jwt, ".")
@@ -90,6 +115,59 @@ func readAccessTokenMetadata(jwt string) (accessTokenMetadata, error) {
 		return claims, fmt.Errorf("parsing access token payload: %w", err)
 	}
 	return claims, nil
+}
+
+// MCPResourcePath reports whether jwt is strictly resource-bound to an MCP endpoint
+// ("/mcp" or "/mcp/read-only") via its aud claim, and returns that MCP path.
+// Resource-bound MCP tokens must never be replayed into REST endpoints.
+func MCPResourcePath(jwt string) (string, bool) {
+	claims, err := readAccessTokenMetadata(jwt)
+	if err != nil || len(claims.Aud) == 0 {
+		return "", false
+	}
+	var mcpPath string
+	for _, rawAud := range claims.Aud {
+		aud := strings.TrimRight(strings.TrimSpace(rawAud), "/")
+		if aud == "" {
+			continue
+		}
+		lower := strings.ToLower(aud)
+		switch {
+		case strings.HasSuffix(lower, "/mcp/read-only"):
+			if mcpPath == "" {
+				mcpPath = "/mcp/read-only"
+			}
+		case strings.HasSuffix(lower, "/mcp"):
+			mcpPath = "/mcp"
+		default:
+			// Includes a non-MCP (e.g. REST /api or general local) audience.
+			return "", false
+		}
+	}
+	if mcpPath == "" {
+		return "", false
+	}
+	return mcpPath, true
+}
+
+// IsAPIKeyPrincipal reports whether token represents a tenant API-key session
+// (either by authMethod, apikey-* JWT subject, or MCP resource-bound audience).
+func IsAPIKeyPrincipal(token *TokenData) bool {
+	if token == nil {
+		return false
+	}
+	if token.AuthMethod == "apikey" {
+		return true
+	}
+	claims, err := readAccessTokenMetadata(token.AccessToken)
+	if err != nil {
+		return false
+	}
+	if strings.HasPrefix(strings.ToLower(strings.TrimSpace(claims.Sub)), "apikey-") {
+		return true
+	}
+	_, isMCPOnly := MCPResourcePath(token.AccessToken)
+	return isMCPOnly
 }
 
 func accessTokenExpiry(jwt string) (time.Time, error) {

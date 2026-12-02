@@ -2,8 +2,10 @@ package cmd
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -14,6 +16,17 @@ import (
 	"github.com/uteamup/cli/internal/auth"
 	"github.com/uteamup/cli/internal/config"
 )
+
+func makeCmdTestJWT(t *testing.T, claims map[string]any) string {
+	t.Helper()
+	header := base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"HS256","typ":"JWT"}`))
+	payloadBytes, err := json.Marshal(claims)
+	if err != nil {
+		t.Fatalf("marshal jwt claims: %v", err)
+	}
+	payload := base64.RawURLEncoding.EncodeToString(payloadBytes)
+	return header + "." + payload + ".signature"
+}
 
 const (
 	cmdVesturbergGUID = "9b9f653b-3529-4b64-9d3d-6ea4960edf2d"
@@ -275,5 +288,106 @@ func TestConfigProfileSwitchClearsMismatchedDedicatedRoute(t *testing.T) {
 	}
 	if saved.DedicatedAPIEnabled || saved.DedicatedAPIURL != "" || saved.DedicatedResolved {
 		t.Fatalf("switching profile left stale dedicated route: %+v", saved)
+	}
+}
+
+func TestEnsureDedicatedRouteResolvedUsesUTE2973ContractForAPIKeyPrincipals(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("UTEAMUP_API_BASE_URL", "")
+	t.Setenv("UTEAMUP_TENANT_GUID", "")
+
+	prevInsecure, prevProfile := insecure, profileName
+	insecure, profileName = true, ""
+	t.Cleanup(func() { insecure, profileName = prevInsecure, prevProfile })
+
+	restDirHits := 0
+	mcpReadOnlyDirHits := 0
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/tenant/api-directory":
+			if r.Header.Get("X-Tenant-Guid") != "" {
+				t.Errorf("unexpected X-Tenant-Guid header on /api/tenant/api-directory: %q", r.Header.Get("X-Tenant-Guid"))
+			}
+			restDirHits++
+			fmt.Fprintf(w, `{"tenantGuid":%q,"isDedicatedApiEnabled":true,"dedicatedApiUrl":"https://vesturberg.api.uteamup.com"}`, cmdVesturbergGUID)
+		case "/mcp/read-only":
+			mcpReadOnlyDirHits++
+			dirJSON := fmt.Sprintf(`{"tenantGuid":%q,"isDedicatedApiEnabled":false,"dedicatedApiUrl":null}`, cmdSharedGUID)
+			respBytes, _ := json.Marshal(map[string]any{
+				"jsonrpc": "2.0",
+				"id":      1,
+				"result": map[string]any{
+					"content": []map[string]any{{"type": "text", "text": dirJSON}},
+					"isError": false,
+				},
+			})
+			_, _ = w.Write(respBytes)
+		default:
+			t.Fatalf("unexpected path %s (must use UTE-2973 contract, never profile/my-tenants/rich tenant DTO)", r.URL.Path)
+		}
+	}))
+	defer server.Close()
+
+	cfg := config.DefaultConfig()
+	p := cfg.Profiles[cfg.ActiveProfile]
+	p.BaseURL = server.URL
+	cfg.Profiles[cfg.ActiveProfile] = p
+	if err := config.Save(cfg); err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. Local tenant API-key JWT without cached TenantGUID resolves and binds TenantGUID from /api/tenant/api-directory.
+	restKeyToken := &auth.TokenData{
+		APIOrigin: server.URL,
+		Profile:   cfg.ActiveProfile,
+		AccessToken: makeCmdTestJWT(t, map[string]any{
+			"sub":        "apikey-cli-1",
+			"TenantGuid": cmdVesturbergGUID,
+			"aud":        server.URL + "/api",
+			"exp":        time.Now().Add(time.Hour).Unix(),
+		}),
+		AuthMethod: "apikey",
+		ExpiresAt:  time.Now().Add(time.Hour),
+	}
+	if err := auth.SaveToken(restKeyToken); err != nil {
+		t.Fatal(err)
+	}
+	if err := ensureDedicatedRouteResolved(context.Background(), restKeyToken); err != nil {
+		t.Fatalf("ensureDedicatedRouteResolved REST API key: %v", err)
+	}
+	saved, err := auth.LoadToken()
+	if err != nil || !saved.DedicatedResolved || !saved.DedicatedAPIEnabled || saved.DedicatedAPIURL != "https://vesturberg.api.uteamup.com" || saved.TenantGUID != cmdVesturbergGUID {
+		t.Fatalf("saved REST API key token = %+v, err=%v", saved, err)
+	}
+
+	// 2. Resource-bound /mcp/read-only JWT resolves via MCP tool uteamup_tenant_api_directory_get (never REST).
+	mcpReadOnlyToken := &auth.TokenData{
+		APIOrigin: server.URL,
+		Profile:   cfg.ActiveProfile,
+		AccessToken: makeCmdTestJWT(t, map[string]any{
+			"sub":        "apikey-mcp-ro",
+			"TenantGuid": cmdSharedGUID,
+			"aud":        server.URL + "/mcp/read-only",
+			"exp":        time.Now().Add(time.Hour).Unix(),
+		}),
+		AuthMethod: "apikey",
+		TenantGUID: cmdSharedGUID,
+		ExpiresAt:  time.Now().Add(time.Hour),
+	}
+	if err := auth.SaveToken(mcpReadOnlyToken); err != nil {
+		t.Fatal(err)
+	}
+	if err := ensureDedicatedRouteResolved(context.Background(), mcpReadOnlyToken); err != nil {
+		t.Fatalf("ensureDedicatedRouteResolved MCP read-only key: %v", err)
+	}
+	saved, err = auth.LoadToken()
+	if err != nil || !saved.DedicatedResolved || saved.DedicatedAPIEnabled || saved.DedicatedAPIURL != "" {
+		t.Fatalf("saved MCP read-only token = %+v, err=%v", saved, err)
+	}
+	if restDirHits != 1 || mcpReadOnlyDirHits != 1 {
+		t.Fatalf("restDirHits=%d mcpReadOnlyDirHits=%d, want 1 and 1", restDirHits, mcpReadOnlyDirHits)
 	}
 }
