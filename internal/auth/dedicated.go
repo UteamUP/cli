@@ -1,15 +1,26 @@
 package auth
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"net/url"
 	"strings"
 
 	"github.com/uteamup/cli/internal/security"
 )
+
+const mcpTenantAPIDirectoryTool = "uteamup_tenant_api_directory_get"
+
+// TenantAPIDirectory models the minimal self-only directory contract returned by
+// GET /api/tenant/api-directory and MCP tool uteamup_tenant_api_directory_get.
+type TenantAPIDirectory struct {
+	TenantGUID            string  `json:"tenantGuid"`
+	IsDedicatedAPIEnabled bool    `json:"isDedicatedApiEnabled"`
+	DedicatedAPIURL       *string `json:"dedicatedApiUrl"`
+}
 
 // DedicatedRoute represents the authoritative dedicated-API routing state resolved
 // for one tenant from the shared API directory.
@@ -100,48 +111,215 @@ func FetchAllTenantsContext(ctx context.Context, accessToken, baseURL string, in
 	return tenants, nil
 }
 
-// FetchTenantByGUIDContext calls GET /api/tenant/{guid} on the shared API.
-// Unlike /api/tenant/my-tenants, this endpoint accepts both user sessions and API-key
-// operational identities bound to the requested tenant.
-func FetchTenantByGUIDContext(ctx context.Context, accessToken, baseURL, tenantGUID string, insecure bool) (*TenantInfo, error) {
+// FetchTenantAPIDirectoryContext calls GET /api/tenant/api-directory on the shared API.
+// This minimal self-only contract accepts a Local tenant API-key JWT and requires no
+// tenant path parameter or tenant header; the tenant comes from the server's persisted
+// credential binding. Resource-bound MCP tokens are refused and never replayed into REST.
+func FetchTenantAPIDirectoryContext(ctx context.Context, accessToken, baseURL string, insecure bool) (*TenantAPIDirectory, error) {
 	origin, err := security.Origin(baseURL)
 	if err != nil {
 		return nil, err
 	}
-	tenantGUID = strings.TrimSpace(tenantGUID)
-	if !samlTenantGUID.MatchString(tenantGUID) || tenantGUID == "00000000-0000-0000-0000-000000000000" {
-		return nil, fmt.Errorf("valid tenant GUID is required to resolve tenant directory")
+	if mcpPath, isMCPOnly := MCPResourcePath(accessToken); isMCPOnly {
+		return nil, fmt.Errorf("refusing to replay resource-bound MCP token (%s) into REST /api/tenant/api-directory", mcpPath)
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, origin+"/api/tenant/"+url.PathEscape(tenantGUID), nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, origin+"/api/tenant/api-directory", nil)
 	if err != nil {
-		return nil, fmt.Errorf("creating tenant request: %w", err)
+		return nil, fmt.Errorf("creating tenant API directory request: %w", err)
 	}
 	req.Header.Set("Authorization", "Bearer "+accessToken)
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("X-Tenant-Guid", tenantGUID)
+	req.Header.Set("Accept", "application/json")
 
 	resp, err := tenantHTTPClient(origin, insecure).Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("fetching tenant %s: %w", tenantGUID, err)
+		return nil, fmt.Errorf("fetching tenant API directory: %w", err)
 	}
 	defer resp.Body.Close()
 
 	body, readErr := security.ReadAll(resp.Body)
 	if readErr != nil {
-		return nil, fmt.Errorf("reading tenant %s: %w", tenantGUID, readErr)
+		return nil, fmt.Errorf("reading tenant API directory: %w", readErr)
 	}
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("tenant directory returned %d: %s", resp.StatusCode, string(body))
+		return nil, fmt.Errorf("tenant API directory returned %d: %s", resp.StatusCode, string(body))
 	}
 
-	var tenant TenantInfo
-	if err := json.Unmarshal(body, &tenant); err != nil {
-		return nil, fmt.Errorf("parsing tenant %s: %w", tenantGUID, err)
+	var dir TenantAPIDirectory
+	if err := json.Unmarshal(body, &dir); err != nil {
+		return nil, fmt.Errorf("parsing tenant API directory: %w", err)
 	}
-	if tenant.GUID == "" {
-		tenant.GUID = tenantGUID
+	return &dir, nil
+}
+
+// FetchTenantAPIDirectoryViaMCPContext calls MCP tool uteamup_tenant_api_directory_get
+// with empty arguments ({}) on /mcp or /mcp/read-only at the shared origin.
+// No tenant header is sent; the server derives the tenant from the persisted credential binding.
+func FetchTenantAPIDirectoryViaMCPContext(ctx context.Context, accessToken, baseURL, mcpPath string, insecure bool) (*TenantAPIDirectory, error) {
+	origin, err := security.Origin(baseURL)
+	if err != nil {
+		return nil, err
 	}
-	return &tenant, nil
+	normalizedPath := strings.TrimRight(strings.TrimSpace(mcpPath), "/")
+	if normalizedPath != "/mcp" && normalizedPath != "/mcp/read-only" {
+		return nil, fmt.Errorf("unsupported MCP directory path %q", mcpPath)
+	}
+
+	reqBody, err := json.Marshal(map[string]any{
+		"jsonrpc": "2.0",
+		"id":      1,
+		"method":  "tools/call",
+		"params": map[string]any{
+			"name":      mcpTenantAPIDirectoryTool,
+			"arguments": map[string]any{},
+		},
+	})
+	if err != nil {
+		return nil, fmt.Errorf("marshaling MCP directory request: %w", err)
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, origin+normalizedPath, bytes.NewReader(reqBody))
+	if err != nil {
+		return nil, fmt.Errorf("creating MCP directory request: %w", err)
+	}
+	req.Header.Set("Authorization", "Bearer "+accessToken)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
+
+	resp, err := tenantHTTPClient(origin, insecure).Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("calling MCP %s on %s: %w", mcpTenantAPIDirectoryTool, normalizedPath, err)
+	}
+	defer resp.Body.Close()
+
+	body, readErr := security.ReadAll(resp.Body)
+	if readErr != nil {
+		return nil, fmt.Errorf("reading MCP directory response: %w", readErr)
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("MCP directory (%s) returned %d: %s", normalizedPath, resp.StatusCode, string(body))
+	}
+
+	rawPayload, err := extractMCPDirectoryPayload(resp.Header.Get("Content-Type"), body)
+	if err != nil {
+		return nil, err
+	}
+	var dir TenantAPIDirectory
+	if err := json.Unmarshal(rawPayload, &dir); err != nil {
+		return nil, fmt.Errorf("parsing MCP tenant API directory: %w", err)
+	}
+	return &dir, nil
+}
+
+func extractMCPDirectoryPayload(contentType string, body []byte) ([]byte, error) {
+	payload := body
+	if strings.Contains(strings.ToLower(contentType), "text/event-stream") {
+		var lastEvent []byte
+		scanner := bufio.NewScanner(bytes.NewReader(body))
+		var current strings.Builder
+		flush := func() {
+			if current.Len() == 0 {
+				return
+			}
+			data := strings.TrimSpace(current.String())
+			current.Reset()
+			if data != "" && data != "[DONE]" && json.Valid([]byte(data)) {
+				lastEvent = []byte(data)
+			}
+		}
+		for scanner.Scan() {
+			line := scanner.Text()
+			switch {
+			case strings.HasPrefix(line, "data: "):
+				current.WriteString(strings.TrimPrefix(line, "data: "))
+			case strings.HasPrefix(line, "data:"):
+				current.WriteString(strings.TrimPrefix(line, "data:"))
+			case line == "":
+				flush()
+			}
+		}
+		flush()
+		if err := scanner.Err(); err != nil {
+			return nil, fmt.Errorf("reading MCP directory SSE stream: %w", err)
+		}
+		if len(lastEvent) == 0 {
+			return nil, fmt.Errorf("MCP directory SSE stream contained no JSON payload")
+		}
+		payload = lastEvent
+	}
+
+	var rpcResp struct {
+		JSONRPC string          `json:"jsonrpc"`
+		Result  json.RawMessage `json:"result,omitempty"`
+		Error   *struct {
+			Code    int    `json:"code"`
+			Message string `json:"message"`
+		} `json:"error,omitempty"`
+	}
+	if err := json.Unmarshal(payload, &rpcResp); err == nil && (rpcResp.JSONRPC == "2.0" || rpcResp.Error != nil || len(rpcResp.Result) > 0) {
+		if rpcResp.Error != nil {
+			return nil, fmt.Errorf("MCP directory JSON-RPC error (%d): %s", rpcResp.Error.Code, rpcResp.Error.Message)
+		}
+		payload = rpcResp.Result
+	}
+
+	var toolResult struct {
+		Content []struct {
+			Type string `json:"type"`
+			Text string `json:"text,omitempty"`
+		} `json:"content"`
+		StructuredContent json.RawMessage `json:"structuredContent,omitempty"`
+		IsError           bool            `json:"isError,omitempty"`
+	}
+	if err := json.Unmarshal(payload, &toolResult); err == nil && (len(toolResult.Content) > 0 || len(toolResult.StructuredContent) > 0 || toolResult.IsError) {
+		if toolResult.IsError {
+			for _, item := range toolResult.Content {
+				if item.Type == "text" && strings.TrimSpace(item.Text) != "" {
+					return nil, fmt.Errorf("MCP %s returned error: %s", mcpTenantAPIDirectoryTool, strings.TrimSpace(item.Text))
+				}
+			}
+			return nil, fmt.Errorf("MCP %s returned an error", mcpTenantAPIDirectoryTool)
+		}
+		for _, item := range toolResult.Content {
+			if item.Type == "text" && json.Valid([]byte(item.Text)) {
+				return []byte(item.Text), nil
+			}
+		}
+		if len(toolResult.StructuredContent) > 0 && json.Valid(toolResult.StructuredContent) {
+			return toolResult.StructuredContent, nil
+		}
+		return nil, fmt.Errorf("MCP %s returned no JSON directory payload", mcpTenantAPIDirectoryTool)
+	}
+
+	if !json.Valid(payload) {
+		return nil, fmt.Errorf("MCP %s returned invalid JSON", mcpTenantAPIDirectoryTool)
+	}
+	return payload, nil
+}
+
+func isValidTenantGUID(guid string) bool {
+	trimmed := strings.TrimSpace(guid)
+	return samlTenantGUID.MatchString(trimmed) && trimmed != "00000000-0000-0000-0000-000000000000"
+}
+
+func routeFromAPIDirectory(dir *TenantAPIDirectory, boundTenantGUID, requestedTenantGUID string) (*DedicatedRoute, error) {
+	if dir == nil {
+		return nil, fmt.Errorf("tenant API directory returned an empty response")
+	}
+	resolvedGUID := strings.TrimSpace(dir.TenantGUID)
+	if !isValidTenantGUID(resolvedGUID) {
+		return nil, fmt.Errorf("tenant API directory returned an invalid tenantGuid")
+	}
+	if boundTenantGUID != "" && !strings.EqualFold(boundTenantGUID, resolvedGUID) {
+		return nil, fmt.Errorf("tenant API directory tenantGuid %s does not match authenticated API-key tenant binding %s", resolvedGUID, boundTenantGUID)
+	}
+	if requestedTenantGUID != "" && !strings.EqualFold(requestedTenantGUID, resolvedGUID) {
+		return nil, fmt.Errorf("requested tenant %s conflicts with authenticated API-key tenant binding %s", requestedTenantGUID, resolvedGUID)
+	}
+	rawURL := ""
+	if dir.DedicatedAPIURL != nil {
+		rawURL = *dir.DedicatedAPIURL
+	}
+	return NewDedicatedRoute(resolvedGUID, dir.IsDedicatedAPIEnabled, rawURL)
 }
 
 // FetchProfileDirectoryContext calls GET /api/auth/profile on the shared API to read
@@ -183,11 +361,15 @@ func FetchProfileDirectoryContext(ctx context.Context, accessToken, baseURL stri
 // tenantGUID and returns its validated DedicatedRoute.
 //
 // Authority rules:
-//   - API-key sessions query GET /api/tenant/{guid} on the shared API (never /my-tenants).
+//   - Tenant API-key sessions use the minimal self-only UTE-2973 contract:
+//     REST GET /api/tenant/api-directory for Local API-key JWTs (no tenant param/header),
+//     or MCP tool uteamup_tenant_api_directory_get ({}) on /mcp or /mcp/read-only for
+//     resource-bound MCP JWTs (never replaying an MCP JWT into REST). Conflicting tenant
+//     hints are denied fail-closed.
 //   - User sessions query GET /api/tenant/my-tenants on the shared API, and fall back to
 //     GET /api/auth/profile only when the profile's defaultTenantGuid matches tenantGUID.
 //   - Only an explicitly enabled tenant with a validated HTTPS URL resolves to a
-//     dedicated target. An enabled tenant with a missing or malformed URL fails closed.
+//     dedicated target. An enabled tenant with a null, empty, or malformed URL fails closed.
 func ResolveTenantDedicatedRoute(ctx context.Context, token *TokenData, sharedBaseURL, tenantGUID string, insecure bool) (*DedicatedRoute, error) {
 	if token == nil || token.AccessToken == "" {
 		return nil, fmt.Errorf("authenticated session is required to resolve tenant directory")
@@ -197,17 +379,41 @@ func ResolveTenantDedicatedRoute(ctx context.Context, token *TokenData, sharedBa
 		return nil, err
 	}
 
-	targetGUID := strings.TrimSpace(tenantGUID)
-	if targetGUID == "" {
-		targetGUID = strings.TrimSpace(token.TenantGUID)
-	}
+	requestedGUID := strings.TrimSpace(tenantGUID)
 
-	if token.AuthMethod == "apikey" {
-		tenant, err := FetchTenantByGUIDContext(ctx, token.AccessToken, origin, targetGUID, insecure)
+	if IsAPIKeyPrincipal(token) {
+		boundGUID := strings.TrimSpace(token.TenantGUID)
+		if claims, claimsErr := readAccessTokenMetadata(token.AccessToken); claimsErr == nil {
+			claimGUID := strings.TrimSpace(claims.TenantGUID)
+			if claimGUID != "" {
+				if !isValidTenantGUID(claimGUID) {
+					return nil, fmt.Errorf("API-key token carries an invalid TenantGuid claim")
+				}
+				if boundGUID != "" && !strings.EqualFold(boundGUID, claimGUID) {
+					return nil, fmt.Errorf("cached tenant %s conflicts with API-key token binding %s", boundGUID, claimGUID)
+				}
+				boundGUID = claimGUID
+			}
+		}
+		if requestedGUID != "" && boundGUID != "" && !strings.EqualFold(requestedGUID, boundGUID) {
+			return nil, fmt.Errorf("requested tenant %s conflicts with authenticated API-key tenant binding %s", requestedGUID, boundGUID)
+		}
+
+		var dir *TenantAPIDirectory
+		if mcpPath, isMCPOnly := MCPResourcePath(token.AccessToken); isMCPOnly {
+			dir, err = FetchTenantAPIDirectoryViaMCPContext(ctx, token.AccessToken, origin, mcpPath, insecure)
+		} else {
+			dir, err = FetchTenantAPIDirectoryContext(ctx, token.AccessToken, origin, insecure)
+		}
 		if err != nil {
 			return nil, err
 		}
-		return NewDedicatedRoute(tenant.GUID, tenant.IsDedicatedAPIEnabled, tenant.DedicatedAPIURL)
+		return routeFromAPIDirectory(dir, boundGUID, requestedGUID)
+	}
+
+	targetGUID := requestedGUID
+	if targetGUID == "" {
+		targetGUID = strings.TrimSpace(token.TenantGUID)
 	}
 
 	tenants, myTenantsErr := FetchAllTenantsContext(ctx, token.AccessToken, origin, insecure)
