@@ -246,7 +246,7 @@ func TestWorkorderCreateUsesOneGuidSafeIdempotentMCPContract(t *testing.T) {
 	for _, flag := range create.Flags {
 		flags[flag.Name] = flag
 	}
-	for _, name := range []string{"title", "description", "priority", "entry-review", "idempotency-key"} {
+	for _, name := range []string{"title", "description", "entry-review", "idempotency-key"} {
 		flag, ok := flags[name]
 		if !ok || !flag.Required {
 			t.Errorf("create flag --%s must exist and be required", name)
@@ -263,8 +263,8 @@ func TestWorkorderCreateUsesOneGuidSafeIdempotentMCPContract(t *testing.T) {
 			t.Errorf("legacy integer/model flag --%s must not be public", legacy)
 		}
 	}
-	if priority := flags["priority"]; priority.Type != "int" || priority.Default != nil || !priority.Required {
-		t.Errorf("priority = %+v, want explicit required int with no default", priority)
+	if priority := flags["priority"]; priority.Type != "int" || priority.Default != nil || priority.Required {
+		t.Errorf("priority = %+v, want optional int with no client default", priority)
 	}
 }
 
