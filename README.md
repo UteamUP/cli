@@ -977,12 +977,12 @@ MIT
 
 ### Reviewed operational entries
 
-`workorder create` requires an explicit `--priority` and an `--entry-review`
-JSON file describing classified intent, confirmation and safety assessment.
-Supply the agreed `--due-utc` and an optional `--start-utc`. When you omit the
-start, the server uses 00:00 UTC today. You can also omit both dates with an
-agreed scheduling disposition configured on the server. `--document-guids`
-links uploaded photographs and documents. The server verifies the linkage.
+`workorder create` takes an `--entry-review` JSON file with intent, confirmation
+and safety assessment. Routine priority defaults to medium. Supply an explicit
+`--priority` for a safety concern. The server defaults omitted start and due
+dates to 00:00 UTC today and tomorrow respectively, or uses an agreed scheduling
+policy when both dates are omitted. `--document-guids` links uploaded photographs
+and documents. The server verifies the linkage.
 
 `journal create-reviewed --from-json request.json` sends the root
 `{ "model": { ... }, "entryReview": { ... } }` envelope through the same MCP

@@ -14,8 +14,8 @@ func TestOperationalEntryWorkorderLeavesDateDefaultsToTheServer(t *testing.T) {
 			t.Fatalf("--%s cannot invent a date or prevent a configured scheduling disposition: %+v", name, flag)
 		}
 	}
-	if p := flags["priority"]; !p.Required || p.Default != nil {
-		t.Fatalf("criticality must be explicit: %+v", p)
+	if p := flags["priority"]; p.Required || p.Default != nil {
+		t.Fatalf("the server must decide when priority may default: %+v", p)
 	}
 	if docs := flags["document-guids"]; docs.BodyName != "documentGuids" || docs.Type != "stringSlice" {
 		t.Fatalf("photo linkage must use public document GUIDs: %+v", docs)
