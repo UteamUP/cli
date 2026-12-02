@@ -124,8 +124,11 @@ func (c *APIClient) CallTool(ctx context.Context, toolName string, args map[stri
 	}
 
 	mcpPath := "/mcp"
-	if resourcePath, isMCPOnly := auth.MCPResourcePath(token.AccessToken); isMCPOnly {
-		mcpPath = resourcePath
+	if res, isMCPOnly, bindErr := auth.ParseMCPResourceBinding(token.AccessToken); isMCPOnly {
+		if bindErr != nil {
+			return nil, clierrors.NewAuthError(bindErr.Error(), nil)
+		}
+		mcpPath = res.Path
 	}
 
 	var target requestTarget
@@ -135,8 +138,8 @@ func (c *APIClient) CallTool(ctx context.Context, toolName string, args map[stri
 		if originErr != nil {
 			return nil, originErr
 		}
-		if c.tenant != "" && token.TenantGUID != "" && !strings.EqualFold(c.tenant, token.TenantGUID) {
-			return nil, fmt.Errorf("requested tenant %s conflicts with authenticated API-key tenant binding %s", c.tenant, token.TenantGUID)
+		if _, hintErr := auth.ValidateCredentialTenantHint(token, c.tenant); hintErr != nil {
+			return nil, hintErr
 		}
 		target = c.sharedTarget(sharedOrigin, c.tenantGUID(token))
 	} else {
@@ -159,6 +162,9 @@ func (c *APIClient) CallTool(ctx context.Context, toolName string, args map[stri
 	}
 
 	execute := func(t requestTarget) (json.RawMessage, error) {
+		if err := auth.ValidateMCPTokenForTarget(token.AccessToken, t.origin, mcpPath); err != nil {
+			return nil, err
+		}
 		var result json.RawMessage
 		endpointURL := security.JoinAPIEndpoint(t.baseURL, mcpPath)
 		httpClient := c.httpClientForOrigin(t.origin)
