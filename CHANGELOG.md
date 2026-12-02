@@ -5,6 +5,13 @@ All notable changes to the UteamUP CLI will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.15.0](https://github.com/UteamUP/cli/compare/6.14.0...6.15.0) (2026-12-02)
+
+
+### Features
+
+* **client:** route selected dedicated tenants to DedicatedApiUrl (UTE-2965) ([#230](https://github.com/UteamUP/cli/issues/230)) ([75ce966](https://github.com/UteamUP/cli/commit/75ce966d3e56d68d8ec3855d05671906a79c2a2c))
+
 ## [6.14.0](https://github.com/UteamUP/cli/compare/6.13.0...6.14.0) (2026-12-01)
 
 
