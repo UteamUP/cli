@@ -5,6 +5,13 @@ All notable changes to the UteamUP CLI will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.17.0](https://github.com/UteamUP/cli/compare/6.16.0...6.17.0) (2026-12-02)
+
+
+### Features
+
+* **auth:** enforce per-origin MCP audiences and TokenUse isolation (UTE-2965) ([#234](https://github.com/UteamUP/cli/issues/234)) ([4a3c713](https://github.com/UteamUP/cli/commit/4a3c713a10729714f6ae9ad96aa6c52b4d4e2b75))
+
 ## [6.16.0](https://github.com/UteamUP/cli/compare/6.15.0...6.16.0) (2026-12-02)
 
 
