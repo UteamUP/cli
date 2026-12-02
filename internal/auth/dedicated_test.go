@@ -428,6 +428,7 @@ func TestResolveTenantDedicatedRoute_APIKeyRevokedOrMCPDeniedFailsClosed(t *test
 	mcpJWT := makeTestJWT(t, map[string]any{
 		"sub":        "apikey-mcp-revoked",
 		"TenantGuid": vesturbergTenantGUID,
+		"TokenUse":   "McpOAuth",
 		"aud":        server.URL + "/mcp/read-only",
 		"exp":        time.Now().Add(time.Hour).Unix(),
 	})
@@ -439,6 +440,141 @@ func TestResolveTenantDedicatedRoute_APIKeyRevokedOrMCPDeniedFailsClosed(t *test
 	}, server.URL, "", true); err == nil || !strings.Contains(err.Error(), "API key revoked") {
 		t.Fatalf("revoked MCP key err = %v, want tool error", err)
 	}
+}
+
+func TestResolveTenantDedicatedRoute_PerOriginMCPAudienceAndTokenUseMcpUserIsolation(t *testing.T) {
+	t.Run("linked McpUser resolves via MCP tool on matching origin and is refused on REST", func(t *testing.T) {
+		for _, tc := range []struct {
+			mcpPath string
+			scope   string
+		}{
+			{mcpPath: "/mcp", scope: "mcp"},
+			{mcpPath: "/mcp/read-only", scope: "mcp:read"},
+		} {
+			t.Run(tc.mcpPath, func(t *testing.T) {
+				restHits := 0
+				mcpHits := 0
+				server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if strings.HasPrefix(r.URL.Path, "/api/") {
+						restHits++
+						w.WriteHeader(http.StatusUnauthorized)
+						return
+					}
+					if r.URL.Path != tc.mcpPath {
+						t.Fatalf("unexpected path %s, want %s", r.URL.Path, tc.mcpPath)
+					}
+					mcpHits++
+					dirJSON := fmt.Sprintf(`{"tenantGuid":%q,"isDedicatedApiEnabled":true,"dedicatedApiUrl":"https://vesturberg.api.uteamup.com"}`, vesturbergTenantGUID)
+					rpcResp, _ := json.Marshal(map[string]any{
+						"jsonrpc": "2.0",
+						"id":      1,
+						"result": map[string]any{
+							"content": []map[string]any{{"type": "text", "text": dirJSON}},
+							"isError": false,
+						},
+					})
+					w.Header().Set("Content-Type", "application/json")
+					_, _ = w.Write(rpcResp)
+				}))
+				defer server.Close()
+
+				linkedJWT := makeTestJWT(t, map[string]any{
+					"sub":          "user-42",
+					"AuthType":     "McpUser",
+					"McpGrantGuid": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+					"scope":        tc.scope,
+					"TenantGuid":   vesturbergTenantGUID,
+					"aud":          server.URL + tc.mcpPath,
+					"exp":          time.Now().Add(time.Hour).Unix(),
+				})
+
+				if !IsMCPOnlyToken(linkedJWT) {
+					t.Fatal("linked McpUser JWT must be recognized as MCP-only")
+				}
+				if _, err := FetchTenantAPIDirectoryContext(context.Background(), linkedJWT, server.URL, true); err == nil || !strings.Contains(err.Error(), "refusing to replay") {
+					t.Fatalf("FetchTenantAPIDirectoryContext err = %v, want REST replay refusal", err)
+				}
+
+				route, err := ResolveTenantDedicatedRoute(context.Background(), &TokenData{
+					APIOrigin:   server.URL,
+					AccessToken: linkedJWT,
+					TenantGUID:  vesturbergTenantGUID,
+				}, server.URL, "", true)
+				if err != nil {
+					t.Fatalf("ResolveTenantDedicatedRoute(McpUser %s): %v", tc.mcpPath, err)
+				}
+				if !route.Enabled || route.BaseURL != "https://vesturberg.api.uteamup.com" || restHits != 0 || mcpHits != 1 {
+					t.Fatalf("route=%+v restHits=%d mcpHits=%d", route, restHits, mcpHits)
+				}
+			})
+		}
+	})
+
+	t.Run("foreign-origin MCP token, TokenUse without MCP aud, and ambiguous multi-resource aud fail closed without network calls", func(t *testing.T) {
+		hits := 0
+		server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			hits++
+			w.WriteHeader(http.StatusInternalServerError)
+		}))
+		defer server.Close()
+
+		cases := []struct {
+			name   string
+			claims map[string]any
+		}{
+			{
+				name: "foreign origin MCP token on shared directory",
+				claims: map[string]any{
+					"sub":        "apikey-foreign",
+					"TenantGuid": vesturbergTenantGUID,
+					"TokenUse":   "McpOAuth",
+					"aud":        "https://vesturberg.api.uteamup.com/mcp/read-only",
+					"exp":        time.Now().Add(time.Hour).Unix(),
+				},
+			},
+			{
+				name: "TokenUse with non-MCP REST aud never reaches REST or MCP",
+				claims: map[string]any{
+					"sub":        "apikey-tokenuse",
+					"TenantGuid": vesturbergTenantGUID,
+					"TokenUse":   "McpOAuth",
+					"aud":        server.URL + "/api",
+					"exp":        time.Now().Add(time.Hour).Unix(),
+				},
+			},
+			{
+				name: "ambiguous multi-resource aud fails closed",
+				claims: map[string]any{
+					"sub":        "apikey-multi-aud",
+					"TenantGuid": vesturbergTenantGUID,
+					"TokenUse":   "McpOAuth",
+					"aud":        []string{server.URL + "/mcp", server.URL + "/mcp/read-only"},
+					"exp":        time.Now().Add(time.Hour).Unix(),
+				},
+			},
+		}
+
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				jwt := makeTestJWT(t, tc.claims)
+				if _, err := FetchTenantAPIDirectoryContext(context.Background(), jwt, server.URL, true); err == nil {
+					t.Fatal("expected REST directory refusal, got nil")
+				}
+				if _, err := ResolveTenantDedicatedRoute(context.Background(), &TokenData{
+					APIOrigin:   server.URL,
+					AccessToken: jwt,
+					AuthMethod:  "apikey",
+					TenantGUID:  vesturbergTenantGUID,
+				}, server.URL, "", true); err == nil {
+					t.Fatal("expected ResolveTenantDedicatedRoute failure, got nil")
+				}
+			})
+		}
+
+		if hits != 0 {
+			t.Fatalf("server received %d requests for invalid/foreign MCP tokens, want 0", hits)
+		}
+	})
 }
 
 func TestLoginWithCredentialsCapturesDedicatedRouteFromMyTenants(t *testing.T) {

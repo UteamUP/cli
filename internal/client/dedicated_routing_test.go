@@ -691,15 +691,65 @@ func TestDedicatedRouting_UnavailableEndpointMovesToUpdatedDedicatedURLAndFailsO
 	})
 }
 
-func TestDedicatedRouting_MCPResourceBoundTokensDiscoverViaMCPToolAndRefuseRESTReplay(t *testing.T) {
-	for _, mcpPath := range []string{"/mcp", "/mcp/read-only"} {
-		t.Run(mcpPath, func(t *testing.T) {
+func TestDedicatedRouting_MCPResourceBoundTokensEnforcePerOriginAudienceAndRefuseRESTReplay(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		mcpPath string
+		claims  func(origin string) map[string]any
+		method  string
+	}{
+		{
+			name:    "api-key full /mcp",
+			mcpPath: "/mcp",
+			method:  "apikey",
+			claims: func(origin string) map[string]any {
+				return map[string]any{
+					"sub":        "apikey-mcp-client",
+					"TenantGuid": testVesturbergGUID,
+					"TokenUse":   "McpOAuth",
+					"aud":        origin + "/mcp",
+					"exp":        time.Now().Add(time.Hour).Unix(),
+				}
+			},
+		},
+		{
+			name:    "api-key read-only /mcp/read-only",
+			mcpPath: "/mcp/read-only",
+			method:  "apikey",
+			claims: func(origin string) map[string]any {
+				return map[string]any{
+					"sub":        "apikey-mcp-ro-client",
+					"TenantGuid": testVesturbergGUID,
+					"TokenUse":   "McpOAuth",
+					"aud":        origin + "/mcp/read-only",
+					"exp":        time.Now().Add(time.Hour).Unix(),
+				}
+			},
+		},
+		{
+			name:    "linked McpUser read-only /mcp/read-only",
+			mcpPath: "/mcp/read-only",
+			method:  "",
+			claims: func(origin string) map[string]any {
+				return map[string]any{
+					"sub":          "user-linked-42",
+					"AuthType":     "McpUser",
+					"McpGrantGuid": "11111111-2222-3333-4444-555555555555",
+					"scope":        "mcp:read",
+					"TenantGuid":   testVesturbergGUID,
+					"aud":          origin + "/mcp/read-only",
+					"exp":          time.Now().Add(time.Hour).Unix(),
+				}
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			setupIsolatedHome(t)
 
 			dedicatedHits := 0
 			dedicated := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if r.URL.Path != mcpPath {
-					t.Errorf("dedicated path = %s, want %s", r.URL.Path, mcpPath)
+				if r.URL.Path != tc.mcpPath {
+					t.Errorf("dedicated path = %s, want %s", r.URL.Path, tc.mcpPath)
 				}
 				if r.Header.Get("X-Tenant-Guid") != testVesturbergGUID {
 					t.Errorf("dedicated X-Tenant-Guid = %q, want %q", r.Header.Get("X-Tenant-Guid"), testVesturbergGUID)
@@ -710,8 +760,10 @@ func TestDedicatedRouting_MCPResourceBoundTokensDiscoverViaMCPToolAndRefuseRESTR
 			}))
 			defer dedicated.Close()
 
+			dedicatedEnabled := true
 			sharedRESTHits := 0
 			sharedDirCalls := 0
+			sharedDataCalls := 0
 			shared := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if strings.HasPrefix(r.URL.Path, "/api/") {
 					sharedRESTHits++
@@ -719,11 +771,8 @@ func TestDedicatedRouting_MCPResourceBoundTokensDiscoverViaMCPToolAndRefuseRESTR
 					w.WriteHeader(http.StatusUnauthorized)
 					return
 				}
-				if r.URL.Path != mcpPath {
-					t.Fatalf("shared path = %s, want %s", r.URL.Path, mcpPath)
-				}
-				if r.Header.Get("X-Tenant-Guid") != "" {
-					t.Errorf("directory MCP call unexpectedly sent X-Tenant-Guid=%q", r.Header.Get("X-Tenant-Guid"))
+				if r.URL.Path != tc.mcpPath {
+					t.Fatalf("shared path = %s, want %s", r.URL.Path, tc.mcpPath)
 				}
 				var rpcReq struct {
 					Params struct {
@@ -734,36 +783,50 @@ func TestDedicatedRouting_MCPResourceBoundTokensDiscoverViaMCPToolAndRefuseRESTR
 				if err := json.NewDecoder(r.Body).Decode(&rpcReq); err != nil {
 					t.Fatalf("decode MCP request: %v", err)
 				}
-				if rpcReq.Params.Name != "uteamup_tenant_api_directory_get" || len(rpcReq.Params.Arguments) != 0 {
-					t.Fatalf("unexpected shared MCP call %+v", rpcReq.Params)
+				if rpcReq.Params.Name == "uteamup_tenant_api_directory_get" {
+					if r.Header.Get("X-Tenant-Guid") != "" {
+						t.Errorf("directory MCP call unexpectedly sent X-Tenant-Guid=%q", r.Header.Get("X-Tenant-Guid"))
+					}
+					if len(rpcReq.Params.Arguments) != 0 {
+						t.Fatalf("unexpected directory args: %+v", rpcReq.Params.Arguments)
+					}
+					sharedDirCalls++
+					var dirJSON string
+					if dedicatedEnabled {
+						dirJSON = fmt.Sprintf(`{"tenantGuid":%q,"isDedicatedApiEnabled":true,"dedicatedApiUrl":%q}`, testVesturbergGUID, dedicated.URL)
+					} else {
+						dirJSON = fmt.Sprintf(`{"tenantGuid":%q,"isDedicatedApiEnabled":false,"dedicatedApiUrl":null}`, testVesturbergGUID)
+					}
+					respBytes, _ := json.Marshal(map[string]any{
+						"jsonrpc": "2.0",
+						"id":      1,
+						"result": map[string]any{
+							"content": []map[string]any{{"type": "text", "text": dirJSON}},
+							"isError": false,
+						},
+					})
+					w.Header().Set("Content-Type", "application/json")
+					_, _ = w.Write(respBytes)
+					return
 				}
-				sharedDirCalls++
-				dirJSON := fmt.Sprintf(`{"tenantGuid":%q,"isDedicatedApiEnabled":true,"dedicatedApiUrl":%q}`, testVesturbergGUID, dedicated.URL)
-				respBytes, _ := json.Marshal(map[string]any{
-					"jsonrpc": "2.0",
-					"id":      1,
-					"result": map[string]any{
-						"content": []map[string]any{{"type": "text", "text": dirJSON}},
-						"isError": false,
-					},
-				})
+
+				if dedicatedEnabled {
+					t.Errorf("data tool %s fell back to shared API while dedicated is enabled", rpcReq.Params.Name)
+				}
+				sharedDataCalls++
 				w.Header().Set("Content-Type", "application/json")
-				_, _ = w.Write(respBytes)
+				_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"{\"source\":\"shared-mcp\"}"}],"isError":false}}`))
 			}))
 			defer shared.Close()
 
-			mcpJWT := makeClientTestJWT(t, map[string]any{
-				"sub":        "apikey-mcp-client",
-				"TenantGuid": testVesturbergGUID,
-				"aud":        shared.URL + mcpPath,
-				"exp":        time.Now().Add(time.Hour).Unix(),
-			})
-
+			// 1. Shared-origin-bound MCP JWT: refused on REST, discovers via shared MCP directory,
+			//    refuses cross-origin replay to dedicated API (never leaks token or falls back to shared).
+			sharedBoundJWT := makeClientTestJWT(t, tc.claims(shared.URL))
 			if err := auth.SaveToken(&auth.TokenData{
 				APIOrigin:   shared.URL,
 				Profile:     "production",
-				AccessToken: mcpJWT,
-				AuthMethod:  "apikey",
+				AccessToken: sharedBoundJWT,
+				AuthMethod:  tc.method,
 				ExpiresAt:   time.Now().Add(time.Hour),
 				TenantGUID:  testVesturbergGUID,
 			}); err != nil {
@@ -774,7 +837,6 @@ func TestDedicatedRouting_MCPResourceBoundTokensDiscoverViaMCPToolAndRefuseRESTR
 				WithProfile("production").
 				WithDirectoryDiscovery(true)
 
-			// Replaying resource-bound MCP JWT into REST must fail closed before any network call.
 			if _, err := c.CallREST(context.Background(), http.MethodGet, "/api/asset", nil, nil, "list"); err == nil || !strings.Contains(err.Error(), "refusing to replay") {
 				t.Fatalf("CallREST with MCP JWT err = %v, want replay refusal", err)
 			}
@@ -782,17 +844,16 @@ func TestDedicatedRouting_MCPResourceBoundTokensDiscoverViaMCPToolAndRefuseRESTR
 				t.Fatalf("CallRESTDownload with MCP JWT err = %v, want replay refusal", err)
 			}
 
-			// CallTool discovers dedicated URL via uteamup_tenant_api_directory_get on shared mcpPath
-			// and sends the data tool directly to dedicated mcpPath.
-			res, err := c.CallTool(context.Background(), "UteamupAssetList", map[string]any{})
-			if err != nil {
-				t.Fatalf("CallTool(%s): %v", mcpPath, err)
+			// Directory discovery runs on shared, resolves dedicated.URL, and refuses to replay the
+			// shared-origin-bound MCP token to dedicated.URL (McpOAuth__ServerBaseUrl per-origin audience).
+			if _, err := c.CallTool(context.Background(), "UteamupAssetList", map[string]any{}); err == nil || !strings.Contains(err.Error(), "refusing to replay resource-bound MCP token") {
+				t.Fatalf("CallTool cross-origin replay err = %v, want per-origin audience refusal", err)
 			}
-			if !strings.Contains(string(res), "dedicated-mcp") {
-				t.Fatalf("CallTool response = %s", string(res))
+			if dedicatedHits != 0 || sharedDataCalls != 0 || sharedDirCalls != 1 {
+				t.Fatalf("after cross-origin refusal: dedicatedHits=%d sharedDataCalls=%d sharedDirCalls=%d, want 0, 0, 1", dedicatedHits, sharedDataCalls, sharedDirCalls)
 			}
 
-			// Explicit directory tool call stays on shared origin (not dedicated) with no tenant header.
+			// Explicit directory tool call stays on shared origin (matching token audience) and succeeds.
 			dirRes, err := c.CallTool(context.Background(), "uteamup_tenant_api_directory_get", map[string]any{})
 			if err != nil {
 				t.Fatalf("explicit CallTool(uteamup_tenant_api_directory_get): %v", err)
@@ -801,8 +862,60 @@ func TestDedicatedRouting_MCPResourceBoundTokensDiscoverViaMCPToolAndRefuseRESTR
 				t.Fatalf("directory tool response = %s", string(dirRes))
 			}
 
-			if sharedRESTHits != 0 || sharedDirCalls != 2 || dedicatedHits != 1 {
-				t.Fatalf("sharedRESTHits=%d sharedDirCalls=%d dedicatedHits=%d, want 0, 2, 1", sharedRESTHits, sharedDirCalls, dedicatedHits)
+			// 2. Dedicated-origin-bound MCP JWT: routes data tool directly to dedicated.URL + mcpPath,
+			//    and refuses replay to shared origin (directory tool) or REST.
+			dedicatedBoundJWT := makeClientTestJWT(t, tc.claims(dedicated.URL))
+			if err := auth.SaveToken(&auth.TokenData{
+				APIOrigin:           shared.URL,
+				Profile:             "production",
+				AccessToken:         dedicatedBoundJWT,
+				AuthMethod:          tc.method,
+				ExpiresAt:           time.Now().Add(time.Hour),
+				TenantGUID:          testVesturbergGUID,
+				DedicatedAPIEnabled: true,
+				DedicatedAPIURL:     dedicated.URL,
+				DedicatedTenantGUID: testVesturbergGUID,
+				DedicatedResolved:   true,
+			}); err != nil {
+				t.Fatal(err)
+			}
+			c.ClearDedicatedRouteCache()
+
+			res, err := c.CallTool(context.Background(), "UteamupAssetList", map[string]any{})
+			if err != nil {
+				t.Fatalf("CallTool with dedicated-bound MCP JWT (%s): %v", tc.mcpPath, err)
+			}
+			if !strings.Contains(string(res), "dedicated-mcp") || dedicatedHits != 1 {
+				t.Fatalf("dedicated CallTool res=%s dedicatedHits=%d", string(res), dedicatedHits)
+			}
+			if _, err := c.CallTool(context.Background(), "uteamup_tenant_api_directory_get", map[string]any{}); err == nil || !strings.Contains(err.Error(), "refusing to replay resource-bound MCP token") {
+				t.Fatalf("dedicated-bound token on shared directory err = %v, want per-origin refusal", err)
+			}
+
+			// 3. When shared directory disables dedicated routing (false/null), shared-bound MCP token
+			//    calls data tools on shared.URL + mcpPath cleanly.
+			dedicatedEnabled = false
+			if err := auth.SaveToken(&auth.TokenData{
+				APIOrigin:   shared.URL,
+				Profile:     "production",
+				AccessToken: sharedBoundJWT,
+				AuthMethod:  tc.method,
+				ExpiresAt:   time.Now().Add(time.Hour),
+				TenantGUID:  testVesturbergGUID,
+			}); err != nil {
+				t.Fatal(err)
+			}
+			c.ClearDedicatedRouteCache()
+
+			sharedRes, err := c.CallTool(context.Background(), "UteamupAssetList", map[string]any{})
+			if err != nil {
+				t.Fatalf("CallTool on disabled dedicated route (%s): %v", tc.mcpPath, err)
+			}
+			if !strings.Contains(string(sharedRes), "shared-mcp") || sharedDataCalls != 1 {
+				t.Fatalf("shared CallTool res=%s sharedDataCalls=%d", string(sharedRes), sharedDataCalls)
+			}
+			if sharedRESTHits != 0 {
+				t.Fatalf("sharedRESTHits = %d, want 0", sharedRESTHits)
 			}
 		})
 	}
@@ -847,17 +960,43 @@ func TestDedicatedRouting_APIKeyConflictingTenantHintDeniedFailClosed(t *testing
 		t.Fatal(err)
 	}
 
-	c := NewAPIClient(shared.URL, 2*time.Second, true, RetryOptions{MaxRetries: 0}, logging.New(logging.LevelError)).
-		WithProfile("production").
-		WithTenant(testSecondDedGUID).
-		WithDirectoryDiscovery(true)
+	for _, autoDiscover := range []bool{false, true} {
+		c := NewAPIClient(shared.URL, 2*time.Second, true, RetryOptions{MaxRetries: 0}, logging.New(logging.LevelError)).
+			WithProfile("production").
+			WithTenant(testSecondDedGUID).
+			WithDirectoryDiscovery(autoDiscover)
 
-	if _, err := c.CallREST(context.Background(), http.MethodGet, "/api/asset", nil, nil, "list"); err == nil || !strings.Contains(err.Error(), "conflicts") {
-		t.Fatalf("conflicting tenant REST err = %v, want conflict denial", err)
+		if _, err := c.CallREST(context.Background(), http.MethodGet, "/api/asset", nil, nil, "list"); err == nil || !strings.Contains(err.Error(), "conflicts") {
+			t.Fatalf("autoDiscover=%v conflicting tenant REST err = %v, want conflict denial", autoDiscover, err)
+		}
+		if _, err := c.CallREST(context.Background(), http.MethodGet, "/api/tenant/api-directory", nil, nil, "dir"); err == nil || !strings.Contains(err.Error(), "conflicts") {
+			t.Fatalf("autoDiscover=%v conflicting tenant api-directory err = %v, want conflict denial", autoDiscover, err)
+		}
+		if _, err := c.CallTool(context.Background(), "UteamupAssetList", map[string]any{}); err == nil || !strings.Contains(err.Error(), "conflicts") {
+			t.Fatalf("autoDiscover=%v conflicting tenant MCP err = %v, want conflict denial", autoDiscover, err)
+		}
+		if _, err := c.CallTool(context.Background(), "uteamup_tenant_api_directory_get", map[string]any{}); err == nil || !strings.Contains(err.Error(), "conflicts") {
+			t.Fatalf("autoDiscover=%v conflicting tenant MCP directory err = %v, want conflict denial", autoDiscover, err)
+		}
 	}
-	if _, err := c.CallTool(context.Background(), "UteamupAssetList", map[string]any{}); err == nil || !strings.Contains(err.Error(), "conflicts") {
-		t.Fatalf("conflicting tenant MCP err = %v, want conflict denial", err)
+
+	// Also verify JWT-only TenantGuid claim (when cached token.TenantGUID is empty) rejects conflicting hint.
+	if err := auth.SaveToken(&auth.TokenData{
+		APIOrigin:   shared.URL,
+		Profile:     "production",
+		AccessToken: apiKeyJWT,
+		AuthMethod:  "apikey",
+		ExpiresAt:   time.Now().Add(time.Hour),
+	}); err != nil {
+		t.Fatal(err)
 	}
+	cClaimOnly := NewAPIClient(shared.URL, 2*time.Second, true, RetryOptions{MaxRetries: 0}, logging.New(logging.LevelError)).
+		WithProfile("production").
+		WithTenant(testSecondDedGUID)
+	if _, err := cClaimOnly.CallTool(context.Background(), "uteamup_tenant_api_directory_get", map[string]any{}); err == nil || !strings.Contains(err.Error(), "conflicts") {
+		t.Fatalf("JWT-claim-only conflicting tenant MCP directory err = %v, want conflict denial", err)
+	}
+
 	if dedicatedHits != 0 || sharedHits != 0 {
 		t.Fatalf("conflicting tenant hint still sent requests: dedicatedHits=%d sharedHits=%d", dedicatedHits, sharedHits)
 	}

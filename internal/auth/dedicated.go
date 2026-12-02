@@ -114,14 +114,18 @@ func FetchAllTenantsContext(ctx context.Context, accessToken, baseURL string, in
 // FetchTenantAPIDirectoryContext calls GET /api/tenant/api-directory on the shared API.
 // This minimal self-only contract accepts a Local tenant API-key JWT and requires no
 // tenant path parameter or tenant header; the tenant comes from the server's persisted
-// credential binding. Resource-bound MCP tokens are refused and never replayed into REST.
+// credential binding. Resource-bound MCP tokens (and any TokenUse / McpUser JWT) are
+// refused fail-closed and never replayed into REST.
 func FetchTenantAPIDirectoryContext(ctx context.Context, accessToken, baseURL string, insecure bool) (*TenantAPIDirectory, error) {
 	origin, err := security.Origin(baseURL)
 	if err != nil {
 		return nil, err
 	}
-	if mcpPath, isMCPOnly := MCPResourcePath(accessToken); isMCPOnly {
-		return nil, fmt.Errorf("refusing to replay resource-bound MCP token (%s) into REST /api/tenant/api-directory", mcpPath)
+	if res, isMCPOnly, _ := ParseMCPResourceBinding(accessToken); isMCPOnly {
+		if res != nil {
+			return nil, fmt.Errorf("refusing to replay resource-bound MCP token (%s) into REST /api/tenant/api-directory", res.URL())
+		}
+		return nil, fmt.Errorf("refusing to replay MCP-scoped token into REST /api/tenant/api-directory")
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, origin+"/api/tenant/api-directory", nil)
 	if err != nil {
@@ -154,6 +158,7 @@ func FetchTenantAPIDirectoryContext(ctx context.Context, accessToken, baseURL st
 // FetchTenantAPIDirectoryViaMCPContext calls MCP tool uteamup_tenant_api_directory_get
 // with empty arguments ({}) on /mcp or /mcp/read-only at the shared origin.
 // No tenant header is sent; the server derives the tenant from the persisted credential binding.
+// Resource-bound MCP tokens are verified against the target origin and path before sending.
 func FetchTenantAPIDirectoryViaMCPContext(ctx context.Context, accessToken, baseURL, mcpPath string, insecure bool) (*TenantAPIDirectory, error) {
 	origin, err := security.Origin(baseURL)
 	if err != nil {
@@ -162,6 +167,9 @@ func FetchTenantAPIDirectoryViaMCPContext(ctx context.Context, accessToken, base
 	normalizedPath := strings.TrimRight(strings.TrimSpace(mcpPath), "/")
 	if normalizedPath != "/mcp" && normalizedPath != "/mcp/read-only" {
 		return nil, fmt.Errorf("unsupported MCP directory path %q", mcpPath)
+	}
+	if err := ValidateMCPTokenForTarget(accessToken, origin, normalizedPath); err != nil {
+		return nil, err
 	}
 
 	reqBody, err := json.Marshal(map[string]any{
@@ -382,26 +390,17 @@ func ResolveTenantDedicatedRoute(ctx context.Context, token *TokenData, sharedBa
 	requestedGUID := strings.TrimSpace(tenantGUID)
 
 	if IsAPIKeyPrincipal(token) {
-		boundGUID := strings.TrimSpace(token.TenantGUID)
-		if claims, claimsErr := readAccessTokenMetadata(token.AccessToken); claimsErr == nil {
-			claimGUID := strings.TrimSpace(claims.TenantGUID)
-			if claimGUID != "" {
-				if !isValidTenantGUID(claimGUID) {
-					return nil, fmt.Errorf("API-key token carries an invalid TenantGuid claim")
-				}
-				if boundGUID != "" && !strings.EqualFold(boundGUID, claimGUID) {
-					return nil, fmt.Errorf("cached tenant %s conflicts with API-key token binding %s", boundGUID, claimGUID)
-				}
-				boundGUID = claimGUID
-			}
-		}
-		if requestedGUID != "" && boundGUID != "" && !strings.EqualFold(requestedGUID, boundGUID) {
-			return nil, fmt.Errorf("requested tenant %s conflicts with authenticated API-key tenant binding %s", requestedGUID, boundGUID)
+		boundGUID, hintErr := ValidateCredentialTenantHint(token, requestedGUID)
+		if hintErr != nil {
+			return nil, hintErr
 		}
 
 		var dir *TenantAPIDirectory
-		if mcpPath, isMCPOnly := MCPResourcePath(token.AccessToken); isMCPOnly {
-			dir, err = FetchTenantAPIDirectoryViaMCPContext(ctx, token.AccessToken, origin, mcpPath, insecure)
+		if mcpRes, isMCPOnly, bindErr := ParseMCPResourceBinding(token.AccessToken); isMCPOnly {
+			if bindErr != nil {
+				return nil, bindErr
+			}
+			dir, err = FetchTenantAPIDirectoryViaMCPContext(ctx, token.AccessToken, origin, mcpRes.Path, insecure)
 		} else {
 			dir, err = FetchTenantAPIDirectoryContext(ctx, token.AccessToken, origin, insecure)
 		}

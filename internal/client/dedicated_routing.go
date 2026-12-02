@@ -85,14 +85,20 @@ func isSharedAuthorityPath(endpointPath string) bool {
 }
 
 // ensureRESTTokenAllowed refuses to replay an MCP-resource-bound JWT (/mcp or
-// /mcp/read-only) into REST endpoints.
+// /mcp/read-only), TokenUse-marked token, or linked McpUser token into REST endpoints.
 func ensureRESTTokenAllowed(token *auth.TokenData, endpointPath string) error {
 	if token == nil {
 		return nil
 	}
-	if mcpPath, isMCPOnly := auth.MCPResourcePath(token.AccessToken); isMCPOnly {
+	if res, isMCPOnly, _ := auth.ParseMCPResourceBinding(token.AccessToken); isMCPOnly {
+		if res != nil {
+			return clierrors.NewAuthError(
+				fmt.Sprintf("refusing to replay resource-bound MCP token (%s) into REST %s; authenticate with a REST API-key or user session", res.URL(), endpointPath),
+				nil,
+			)
+		}
 		return clierrors.NewAuthError(
-			fmt.Sprintf("refusing to replay resource-bound MCP token (%s) into REST %s; authenticate with a REST API-key or user session", mcpPath, endpointPath),
+			fmt.Sprintf("refusing to replay MCP-scoped token into REST %s; authenticate with a REST API-key or user session", endpointPath),
 			nil,
 		)
 	}
@@ -147,6 +153,13 @@ func (c *APIClient) resolveRequestTarget(ctx context.Context, token *auth.TokenD
 	sharedOrigin, err := security.Origin(c.baseURL)
 	if err != nil {
 		return requestTarget{}, err
+	}
+	trimmedPath := strings.TrimRight(strings.TrimSpace(endpointPath), "/")
+	if auth.IsMCPOnlyToken(token.AccessToken) ||
+		(auth.IsAPIKeyPrincipal(token) && strings.EqualFold(trimmedPath, "/api/tenant/api-directory")) {
+		if _, hintErr := auth.ValidateCredentialTenantHint(token, c.tenant); hintErr != nil {
+			return requestTarget{}, hintErr
+		}
 	}
 	effectiveTenant := strings.TrimSpace(c.tenantGUID(token))
 	if isSharedAuthorityPath(endpointPath) {
@@ -305,6 +318,10 @@ func isDedicatedEndpointFailure(err error) bool {
 		return false
 	}
 	if errors.Is(err, context.Canceled) {
+		return false
+	}
+	var authErr *clierrors.AuthError
+	if errors.As(err, &authErr) {
 		return false
 	}
 	var apiErr *clierrors.APIError
