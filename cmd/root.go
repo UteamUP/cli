@@ -1,8 +1,11 @@
 package cmd
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -82,6 +85,9 @@ Examples:
 			fmt.Fprintln(os.Stderr, "Not authenticated. Run \"uteamup login\" or \"ut login\" first.")
 			os.Exit(1)
 		}
+		if err := ensureDedicatedRouteResolved(cmd.Context(), token); err != nil {
+			return err
+		}
 		return nil
 	},
 }
@@ -150,8 +156,59 @@ func selectedProfileConfig(cfg *config.Config, requested string) (*config.Profil
 	if value := os.Getenv("UTEAMUP_LOG_LEVEL"); value != "" {
 		profile.LogLevel = value
 	}
+	if value := os.Getenv("UTEAMUP_TENANT_GUID"); value != "" {
+		profile.TenantGUID = value
+	}
 
 	return &profile, name, nil
+}
+
+// ensureDedicatedRouteResolved populates dedicated API routing on legacy or
+// not-yet-resolved sessions by querying the authoritative shared API directory.
+func ensureDedicatedRouteResolved(ctx context.Context, token *auth.TokenData) error {
+	if token == nil || token.DedicatedResolved || strings.TrimSpace(token.TenantGUID) == "" {
+		return nil
+	}
+	baseURL := "https://api.uteamup.com"
+	selectedProfile := ""
+	if cfg, err := config.Load(); err == nil {
+		profile, name, profErr := selectedProfileConfig(cfg, profileName)
+		if profErr != nil {
+			return profErr
+		}
+		selectedProfile = name
+		if profile.BaseURL != "" {
+			baseURL = profile.BaseURL
+		}
+	} else if profileName != "" {
+		return fmt.Errorf("loading config profile %q: %w", profileName, err)
+	} else if envBaseURL := os.Getenv("UTEAMUP_API_BASE_URL"); envBaseURL != "" {
+		baseURL = envBaseURL
+	}
+	if err := token.ValidateBinding(baseURL, selectedProfile); err != nil {
+		// Do not send a token bound to another profile or origin; let command fail closed.
+		return nil
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	route, err := auth.ResolveTenantDedicatedRoute(ctx, token, baseURL, token.TenantGUID, insecure)
+	if err != nil {
+		var urlErr *auth.DedicatedAPIURLError
+		if errors.As(err, &urlErr) && route != nil {
+			_ = token.ApplyDedicatedRoute(route.TenantGUID, route.Enabled, "")
+			_ = auth.SaveToken(token)
+		}
+		return err
+	}
+	if applyErr := token.ApplyDedicatedRoute(route.TenantGUID, route.Enabled, route.BaseURL); applyErr != nil {
+		_ = auth.SaveToken(token)
+		return applyErr
+	}
+	if saveErr := auth.SaveToken(token); saveErr != nil {
+		fmt.Fprintf(os.Stderr, "warning: dedicated API route was resolved but could not be saved: %v\n", saveErr)
+	}
+	return nil
 }
 
 func newDomainAPIClient(logger *logging.Logger, exportCfg *registry.ExportConfig) (*client.APIClient, error) {

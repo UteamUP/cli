@@ -15,16 +15,48 @@ const tokenFileName = "token.json"
 
 // TokenData holds cached authentication tokens and tenant context.
 type TokenData struct {
-	APIOrigin    string    `json:"apiOrigin"`
-	AccessToken  string    `json:"accessToken"`
-	RefreshToken string    `json:"refreshToken,omitempty"`
-	ExpiresAt    time.Time `json:"expiresAt"`
-	AuthMethod   string    `json:"authMethod"` // "login", "saml", "browser", or "apikey"
-	Email        string    `json:"email,omitempty"`
-	Profile      string    `json:"profile"`
-	TenantID     int       `json:"tenantId,omitempty"`
-	TenantGUID   string    `json:"tenantGuid,omitempty"`
-	TenantName   string    `json:"tenantName,omitempty"`
+	APIOrigin           string    `json:"apiOrigin"`
+	AccessToken         string    `json:"accessToken"`
+	RefreshToken        string    `json:"refreshToken,omitempty"`
+	ExpiresAt           time.Time `json:"expiresAt"`
+	AuthMethod          string    `json:"authMethod"` // "login", "saml", "browser", or "apikey"
+	Email               string    `json:"email,omitempty"`
+	Profile             string    `json:"profile"`
+	TenantID            int       `json:"tenantId,omitempty"`
+	TenantGUID          string    `json:"tenantGuid,omitempty"`
+	TenantName          string    `json:"tenantName,omitempty"`
+	DedicatedAPIEnabled bool      `json:"dedicatedApiEnabled,omitempty"`
+	DedicatedAPIURL     string    `json:"dedicatedApiUrl,omitempty"`
+	DedicatedTenantGUID string    `json:"dedicatedTenantGuid,omitempty"`
+	DedicatedResolved   bool      `json:"dedicatedResolved,omitempty"`
+}
+
+// ClearDedicatedRoute wipes all cached dedicated-API routing state from the token.
+func (t *TokenData) ClearDedicatedRoute() {
+	if t == nil {
+		return
+	}
+	t.DedicatedAPIEnabled = false
+	t.DedicatedAPIURL = ""
+	t.DedicatedTenantGUID = ""
+	t.DedicatedResolved = false
+}
+
+// ApplyDedicatedRoute clears any previous dedicated route and records the
+// authoritative directory result for tenantGUID. If enabled is true and rawURL is
+// missing or invalid, DedicatedAPIEnabled stays true with an empty DedicatedAPIURL
+// so data requests fail closed instead of falling back to the shared API.
+func (t *TokenData) ApplyDedicatedRoute(tenantGUID string, enabled bool, rawURL string) error {
+	if t == nil {
+		return nil
+	}
+	t.ClearDedicatedRoute()
+	route, err := NewDedicatedRoute(tenantGUID, enabled, rawURL)
+	t.DedicatedTenantGUID = route.TenantGUID
+	t.DedicatedResolved = true
+	t.DedicatedAPIEnabled = route.Enabled
+	t.DedicatedAPIURL = route.BaseURL
+	return err
 }
 
 // IsUserSession reports whether the token is a person's session (password, company SSO or

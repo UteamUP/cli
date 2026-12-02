@@ -152,6 +152,7 @@ func (a *Client) redeemBrowserCode(ctx context.Context, code, verifier string) (
 	if samlTenantGUID.MatchString(redeemed.TenantGUID) && redeemed.TenantGUID != "00000000-0000-0000-0000-000000000000" {
 		if tenant, err := FetchTenantInfoContext(ctx, token.AccessToken, a.baseURL, redeemed.TenantGUID, a.insecure); err == nil {
 			token.TenantID, token.TenantGUID, token.TenantName = tenant.ID, tenant.GUID, tenant.Name
+			_ = token.ApplyDedicatedRoute(tenant.GUID, tenant.IsDedicatedAPIEnabled, tenant.DedicatedAPIURL)
 			return token, nil
 		}
 	}

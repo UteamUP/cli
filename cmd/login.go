@@ -132,6 +132,9 @@ func runLogin(cmd *cobra.Command, args []string) error {
 	if originErr != nil {
 		return originErr
 	}
+	// Clear any cached dedicated origin before authenticating or switching accounts
+	// so stale routing state can never leak across accounts or profiles.
+	_ = auth.ClearCachedDedicatedRoute()
 	authClient := auth.NewClient(origin, insecure, logger)
 
 	var token *auth.TokenData
@@ -205,6 +208,11 @@ func runLogin(cmd *cobra.Command, args []string) error {
 		if err != nil {
 			return fmt.Errorf("API key authentication failed: %w", err)
 		}
+		if route, routeErr := auth.ResolveTenantDedicatedRoute(loginContext, token, origin, token.TenantGUID, insecure); routeErr == nil && route != nil {
+			_ = token.ApplyDedicatedRoute(route.TenantGUID, route.Enabled, route.BaseURL)
+		} else if route != nil && route.Enabled {
+			_ = token.ApplyDedicatedRoute(route.TenantGUID, true, "")
+		}
 	} else {
 		// Interactive login flow
 		email, password, err := auth.PromptCredentials()
@@ -250,6 +258,13 @@ func runLogin(cmd *cobra.Command, args []string) error {
 			fmt.Printf("Tenant: %s (%s)\n", security.SafeText(token.TenantName), token.TenantGUID)
 		} else {
 			fmt.Printf("Tenant: %s\n", security.SafeText(token.TenantName))
+		}
+	}
+	if token.DedicatedAPIEnabled {
+		if token.DedicatedAPIURL != "" {
+			fmt.Printf("Dedicated API: %s\n", security.SafeText(token.DedicatedAPIURL))
+		} else {
+			fmt.Fprintln(cmd.ErrOrStderr(), "Warning: dedicated API is enabled for this tenant, but its URL is invalid; data requests will fail closed until fixed.")
 		}
 	}
 	fmt.Printf("Token expires: %s\n", token.ExpiresAt.Format("2006-01-02 15:04:05 UTC"))

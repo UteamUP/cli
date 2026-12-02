@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
-	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -19,6 +18,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 
@@ -85,6 +85,9 @@ type APIClient struct {
 	retryOpts          RetryOptions
 	logger             *logging.Logger
 	requestID          int
+	autoDiscover       bool
+	mu                 sync.Mutex
+	resolvedRoute      *cachedDedicatedRoute
 }
 
 // NewAPIClient creates a new APIClient.
@@ -99,14 +102,7 @@ func NewAPIClient(baseURL string, timeout time.Duration, insecure bool, retryOpt
 }
 
 func (c *APIClient) httpClient() *http.Client {
-	transport := http.DefaultTransport.(*http.Transport).Clone()
-	// --insecure is honoured for loopback only. Against a remote host the request is
-	// ignored rather than refused, so an existing habit does not break the command — it
-	// just stops disabling verification where an interceptor could read the bearer token.
-	if auth.SkipTLSVerifyFor(c.baseURL, c.insecure) {
-		transport.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12, InsecureSkipVerify: true} //nolint:gosec // loopback-only, see auth.SkipTLSVerifyFor
-	}
-	return &http.Client{Transport: security.Transport{Base: transport, Origin: c.baseURL}, Timeout: c.timeout, CheckRedirect: security.Redirect}
+	return c.httpClientForOrigin(c.baseURL)
 }
 
 // CallTool sends a JSON-RPC 2.0 tools/call request to the /mcp endpoint.
@@ -127,10 +123,14 @@ func (c *APIClient) CallTool(ctx context.Context, toolName string, args map[stri
 				"Run \"ut login --api-key-auth\" (or --api-key-file with --api-secret-file) and retry", toolName), nil)
 	}
 
-	c.requestID++
+	target, err := c.resolveRequestTarget(ctx, token, "/mcp")
+	if err != nil {
+		return nil, err
+	}
+
 	rpcReq := JSONRPCRequest{
 		JSONRPC: "2.0",
-		ID:      c.requestID,
+		ID:      c.nextRequestID(),
 		Method:  "tools/call",
 		Params:  ToolCallParams{Name: toolName, Arguments: args},
 	}
@@ -140,70 +140,83 @@ func (c *APIClient) CallTool(ctx context.Context, toolName string, args map[stri
 		return nil, fmt.Errorf("marshaling request: %w", err)
 	}
 
-	var result json.RawMessage
+	execute := func(t requestTarget) (json.RawMessage, error) {
+		var result json.RawMessage
+		endpointURL := security.JoinAPIEndpoint(t.baseURL, "/mcp")
+		httpClient := c.httpClientForOrigin(t.origin)
 
-	err = RetryWithBackoff(ctx, c.logger, fmt.Sprintf("tool/%s", toolName), c.retryOptionsForRequest(http.MethodPost), func() error {
-		req, err := http.NewRequestWithContext(ctx, "POST", c.baseURL+"/mcp", bytes.NewReader(body))
-		if err != nil {
-			return fmt.Errorf("creating request: %w", err)
-		}
-		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("Accept", "application/json, text/event-stream")
-		req.Header.Set("Authorization", "Bearer "+token.AccessToken)
-
-		// Send tenant context headers (required by backend)
-		if tenantGUID := c.tenantGUID(token); tenantGUID != "" {
-			req.Header.Set("X-Tenant-Guid", tenantGUID)
-		}
-
-		c.logger.Debug("POST %s/mcp tool=%s tenant=%s", c.baseURL, toolName, c.tenantGUID(token))
-
-		resp, err := c.httpClient().Do(req)
-		if err != nil {
-			return fmt.Errorf("request failed: %w", err)
-		}
-		defer resp.Body.Close()
-
-		if resp.StatusCode >= 400 {
-			respBody, readErr := security.ReadAll(resp.Body)
-			if readErr != nil {
-				return readErr
-			}
-			return clierrors.NewAPIError(resp.StatusCode, resp.Status, string(respBody))
-		}
-
-		// Handle SSE or plain JSON
-		contentType := resp.Header.Get("Content-Type")
-		if strings.Contains(contentType, "text/event-stream") {
-			events, err := ParseSSE(resp.Body)
+		err := RetryWithBackoff(ctx, c.logger, fmt.Sprintf("tool/%s", toolName), c.retryOptionsForRequest(http.MethodPost), func() error {
+			req, err := http.NewRequestWithContext(ctx, "POST", endpointURL, bytes.NewReader(body))
 			if err != nil {
-				return fmt.Errorf("parsing SSE: %w", err)
+				return fmt.Errorf("creating request: %w", err)
 			}
-			result = ExtractResult(events)
-		} else {
-			respBody, err := security.ReadAll(resp.Body)
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Accept", "application/json, text/event-stream")
+			req.Header.Set("Authorization", "Bearer "+token.AccessToken)
+
+			// Send tenant context headers (required by backend)
+			if tenantGUID := c.tenantGUID(token); tenantGUID != "" {
+				req.Header.Set("X-Tenant-Guid", tenantGUID)
+			}
+
+			c.logger.Debug("POST %s tool=%s tenant=%s", endpointURL, toolName, c.tenantGUID(token))
+
+			resp, err := httpClient.Do(req)
 			if err != nil {
-				return fmt.Errorf("reading response: %w", err)
+				return fmt.Errorf("request failed: %w", err)
+			}
+			defer resp.Body.Close()
+
+			if resp.StatusCode >= 400 {
+				respBody, readErr := security.ReadAll(resp.Body)
+				if readErr != nil {
+					return readErr
+				}
+				return clierrors.NewAPIError(resp.StatusCode, resp.Status, string(respBody))
 			}
 
-			var rpcResp JSONRPCResponse
-			if err := json.Unmarshal(respBody, &rpcResp); err != nil {
-				// If not valid JSON-RPC, return raw body
-				result = json.RawMessage(respBody)
-				return nil
+			// Handle SSE or plain JSON
+			contentType := resp.Header.Get("Content-Type")
+			if strings.Contains(contentType, "text/event-stream") {
+				events, err := ParseSSE(resp.Body)
+				if err != nil {
+					return fmt.Errorf("parsing SSE: %w", err)
+				}
+				result = ExtractResult(events)
+			} else {
+				respBody, err := security.ReadAll(resp.Body)
+				if err != nil {
+					return fmt.Errorf("reading response: %w", err)
+				}
+
+				var rpcResp JSONRPCResponse
+				if err := json.Unmarshal(respBody, &rpcResp); err != nil {
+					// If not valid JSON-RPC, return raw body
+					result = json.RawMessage(respBody)
+					return nil
+				}
+
+				if rpcResp.Error != nil {
+					return clierrors.NewAPIError(rpcResp.Error.Code, "JSON-RPC Error", rpcResp.Error.Message)
+				}
+				result = rpcResp.Result
 			}
 
-			if rpcResp.Error != nil {
-				return clierrors.NewAPIError(rpcResp.Error.Code, "JSON-RPC Error", rpcResp.Error.Message)
-			}
-			result = rpcResp.Result
-		}
+			return nil
+		})
+		return result, err
+	}
 
-		return nil
-	})
-
+	result, err := execute(target)
 	if err != nil {
-		return nil, err
+		retryTarget, handledErr := c.handleDedicatedFailure(ctx, token, target, http.MethodPost, "/mcp", nil, err)
+		if handledErr != nil {
+			return nil, handledErr
+		}
+		result, err = execute(*retryTarget)
+		if err != nil {
+			return nil, err
+		}
 	}
 	return NormalizeToolResult(result)
 }
@@ -289,17 +302,16 @@ func (c *APIClient) CallREST(ctx context.Context, method, path string, params ma
 	}
 
 	// For GET/DELETE, encode params as query string; for POST/PUT, send as JSON body
-	fullURL := c.baseURL + path
+	var query string
 	var bodyBytes []byte
 
 	if method == "GET" || method == "DELETE" {
-		query := buildQueryString(params, actionName)
-		fullURL = appendQueryString(fullURL, query)
+		query = buildQueryString(params, actionName)
 	} else if bodyBytes, err = jsonBody(params); err != nil {
 		return nil, err
 	}
 
-	return c.sendREST(ctx, method, path, fullURL, bodyBytes, "application/json", token, extraHeaders)
+	return c.sendREST(ctx, method, path, query, bodyBytes, "application/json", token, extraHeaders)
 }
 
 // CallRESTJSON sends params as a JSON body whatever the method, for DELETE endpoints that
@@ -318,7 +330,7 @@ func (c *APIClient) CallRESTJSON(ctx context.Context, method, path string, param
 	if err != nil {
 		return nil, err
 	}
-	return c.sendREST(ctx, method, path, c.baseURL+path, bodyBytes, "application/json", token, extraHeaders)
+	return c.sendREST(ctx, method, path, "", bodyBytes, "application/json", token, extraHeaders)
 }
 
 // jsonBody marshals params without the positional id, which already sits in the URL.
@@ -357,7 +369,7 @@ func (c *APIClient) CallRESTForm(ctx context.Context, method, path string, param
 	if err != nil {
 		return nil, err
 	}
-	return c.sendREST(ctx, method, path, c.baseURL+path, bodyBytes, contentType, token, extraHeaders)
+	return c.sendREST(ctx, method, path, "", bodyBytes, contentType, token, extraHeaders)
 }
 
 // EncodeFormFields builds a multipart/form-data body from request params. Nested objects
@@ -451,67 +463,86 @@ func pascalCase(key string) string {
 }
 
 // sendREST performs one REST request with retries, auth, tenant and CSRF headers.
-func (c *APIClient) sendREST(ctx context.Context, method, path, fullURL string, bodyBytes []byte, contentType string, token *auth.TokenData, extraHeaders map[string]string) (json.RawMessage, error) {
-	var result json.RawMessage
+func (c *APIClient) sendREST(ctx context.Context, method, path, query string, bodyBytes []byte, contentType string, token *auth.TokenData, extraHeaders map[string]string) (json.RawMessage, error) {
+	target, err := c.resolveRequestTarget(ctx, token, path)
+	if err != nil {
+		return nil, err
+	}
 
-	err := RetryWithBackoff(ctx, c.logger, fmt.Sprintf("REST %s %s", method, path), c.retryOptionsForRequest(method), func() error {
-		// Each attempt must start at byte zero. Reusing a consumed reader turns
-		// an otherwise idempotent retry into an empty or truncated request.
-		var bodyReader io.Reader
-		if len(bodyBytes) > 0 {
-			bodyReader = bytes.NewReader(bodyBytes)
+	execute := func(t requestTarget) (json.RawMessage, error) {
+		var result json.RawMessage
+		endpointURL := security.JoinAPIEndpoint(t.baseURL, path)
+		fullURL := appendQueryString(endpointURL, query)
+		httpClient := c.httpClientForOrigin(t.origin)
+
+		err := RetryWithBackoff(ctx, c.logger, fmt.Sprintf("REST %s %s", method, path), c.retryOptionsForRequest(method), func() error {
+			// Each attempt must start at byte zero. Reusing a consumed reader turns
+			// an otherwise idempotent retry into an empty or truncated request.
+			var bodyReader io.Reader
+			if len(bodyBytes) > 0 {
+				bodyReader = bytes.NewReader(bodyBytes)
+			}
+			req, err := http.NewRequestWithContext(ctx, method, fullURL, bodyReader)
+			if err != nil {
+				return fmt.Errorf("creating request: %w", err)
+			}
+			req.Header.Set("Content-Type", contentType)
+			req.Header.Set("Authorization", "Bearer "+token.AccessToken)
+			// CSRF guard on mutating endpoints requires a non-simple-header marker —
+			// the backend rejects any POST/PUT/PATCH/DELETE without
+			// "X-Requested-With: XMLHttpRequest" with HTTP 400. The frontend
+			// apiCall() sets it unconditionally; mirror that here so the CLI's
+			// REST path (used by domains like bugsandfeatures update-status) isn't
+			// silently blocked.
+			req.Header.Set("X-Requested-With", "XMLHttpRequest")
+
+			// Send tenant context headers (same as frontend apiCall)
+			if tenantID := c.legacyTenantID(token); tenantID > 0 {
+				req.Header.Set("X-Tenant-ID", fmt.Sprintf("%d", tenantID))
+			}
+			if tenantGUID := c.tenantGUID(token); tenantGUID != "" {
+				req.Header.Set("X-Tenant-Guid", tenantGUID)
+			}
+
+			// Caller-supplied headers (e.g. `Idempotency-Key` from a `HeaderName`
+			// flag) win over the defaults; standard auth/tenant headers above
+			// remain in place because callers don't set them.
+			for k, v := range extraHeaders {
+				req.Header.Set(k, v)
+			}
+
+			c.logger.Debug("%s %s tenant=%s", method, endpointURL, c.tenantGUID(token))
+
+			resp, err := httpClient.Do(req)
+			if err != nil {
+				return fmt.Errorf("request failed: %w", err)
+			}
+			defer resp.Body.Close()
+
+			respBody, err := security.ReadAll(resp.Body)
+			if err != nil {
+				return fmt.Errorf("reading response: %w", err)
+			}
+
+			if resp.StatusCode >= 400 {
+				return clierrors.NewAPIError(resp.StatusCode, resp.Status, string(respBody))
+			}
+
+			result = json.RawMessage(respBody)
+			return nil
+		})
+		return result, err
+	}
+
+	result, err := execute(target)
+	if err != nil {
+		retryTarget, handledErr := c.handleDedicatedFailure(ctx, token, target, method, path, extraHeaders, err)
+		if handledErr != nil {
+			return nil, handledErr
 		}
-		req, err := http.NewRequestWithContext(ctx, method, fullURL, bodyReader)
-		if err != nil {
-			return fmt.Errorf("creating request: %w", err)
-		}
-		req.Header.Set("Content-Type", contentType)
-		req.Header.Set("Authorization", "Bearer "+token.AccessToken)
-		// CSRF guard on mutating endpoints requires a non-simple-header marker —
-		// the backend rejects any POST/PUT/PATCH/DELETE without
-		// "X-Requested-With: XMLHttpRequest" with HTTP 400. The frontend
-		// apiCall() sets it unconditionally; mirror that here so the CLI's
-		// REST path (used by domains like bugsandfeatures update-status) isn't
-		// silently blocked.
-		req.Header.Set("X-Requested-With", "XMLHttpRequest")
-
-		// Send tenant context headers (same as frontend apiCall)
-		if tenantID := c.legacyTenantID(token); tenantID > 0 {
-			req.Header.Set("X-Tenant-ID", fmt.Sprintf("%d", tenantID))
-		}
-		if tenantGUID := c.tenantGUID(token); tenantGUID != "" {
-			req.Header.Set("X-Tenant-Guid", tenantGUID)
-		}
-
-		// Caller-supplied headers (e.g. `Idempotency-Key` from a `HeaderName`
-		// flag) win over the defaults; standard auth/tenant headers above
-		// remain in place because callers don't set them.
-		for k, v := range extraHeaders {
-			req.Header.Set(k, v)
-		}
-
-		c.logger.Debug("%s %s tenant=%s", method, c.baseURL+path, c.tenantGUID(token))
-
-		resp, err := c.httpClient().Do(req)
-		if err != nil {
-			return fmt.Errorf("request failed: %w", err)
-		}
-		defer resp.Body.Close()
-
-		respBody, err := security.ReadAll(resp.Body)
-		if err != nil {
-			return fmt.Errorf("reading response: %w", err)
-		}
-
-		if resp.StatusCode >= 400 {
-			return clierrors.NewAPIError(resp.StatusCode, resp.Status, string(respBody))
-		}
-
-		result = json.RawMessage(respBody)
-		return nil
-	})
-
-	return result, err
+		return execute(*retryTarget)
+	}
+	return result, nil
 }
 
 // DownloadFile streams a backend-issued HTTPS download URL to a new local
@@ -721,53 +752,70 @@ func (c *APIClient) CallRESTUploadFiles(ctx context.Context, method, path, fileF
 		return nil, fmt.Errorf("building multipart body: %w", err)
 	}
 
-	fullURL := c.baseURL + path
-	fullURL = appendQueryString(fullURL, buildQueryString(params, actionName))
+	target, err := c.resolveRequestTarget(ctx, token, path)
+	if err != nil {
+		return nil, err
+	}
+	query := buildQueryString(params, actionName)
 
-	var result json.RawMessage
+	execute := func(t requestTarget) (json.RawMessage, error) {
+		var result json.RawMessage
+		endpointURL := security.JoinAPIEndpoint(t.baseURL, path)
+		fullURL := appendQueryString(endpointURL, query)
+		httpClient := c.httpClientForOrigin(t.origin)
 
-	err = RetryWithBackoff(ctx, c.logger, fmt.Sprintf("REST %s %s", method, path), c.retryOptionsForRequest(method), func() error {
-		req, err := http.NewRequestWithContext(ctx, method, fullURL, bytes.NewReader(buf.Bytes()))
-		if err != nil {
-			return fmt.Errorf("creating request: %w", err)
+		err := RetryWithBackoff(ctx, c.logger, fmt.Sprintf("REST %s %s", method, path), c.retryOptionsForRequest(method), func() error {
+			req, err := http.NewRequestWithContext(ctx, method, fullURL, bytes.NewReader(buf.Bytes()))
+			if err != nil {
+				return fmt.Errorf("creating request: %w", err)
+			}
+			req.Header.Set("Content-Type", writer.FormDataContentType())
+			req.Header.Set("Authorization", "Bearer "+token.AccessToken)
+			req.Header.Set("X-Requested-With", "XMLHttpRequest")
+
+			if tenantID := c.legacyTenantID(token); tenantID > 0 {
+				req.Header.Set("X-Tenant-ID", fmt.Sprintf("%d", tenantID))
+			}
+			if tenantGUID := c.tenantGUID(token); tenantGUID != "" {
+				req.Header.Set("X-Tenant-Guid", tenantGUID)
+			}
+
+			for k, v := range extraHeaders {
+				req.Header.Set(k, v)
+			}
+
+			c.logger.Debug("%s %s multipart files=%s tenant=%s", method, endpointURL, strings.Join(fileNames, ","), c.tenantGUID(token))
+
+			resp, err := httpClient.Do(req)
+			if err != nil {
+				return fmt.Errorf("request failed: %w", err)
+			}
+			defer resp.Body.Close()
+
+			respBody, err := security.ReadAll(resp.Body)
+			if err != nil {
+				return fmt.Errorf("reading response: %w", err)
+			}
+
+			if resp.StatusCode >= 400 {
+				return clierrors.NewAPIError(resp.StatusCode, resp.Status, string(respBody))
+			}
+
+			result = json.RawMessage(respBody)
+			return nil
+		})
+		return result, err
+	}
+
+	result, err := execute(target)
+	if err != nil {
+		retryTarget, handledErr := c.handleDedicatedFailure(ctx, token, target, method, path, extraHeaders, err)
+		if handledErr != nil {
+			return nil, handledErr
 		}
-		req.Header.Set("Content-Type", writer.FormDataContentType())
-		req.Header.Set("Authorization", "Bearer "+token.AccessToken)
-		req.Header.Set("X-Requested-With", "XMLHttpRequest")
-
-		if tenantID := c.legacyTenantID(token); tenantID > 0 {
-			req.Header.Set("X-Tenant-ID", fmt.Sprintf("%d", tenantID))
-		}
-		if tenantGUID := c.tenantGUID(token); tenantGUID != "" {
-			req.Header.Set("X-Tenant-Guid", tenantGUID)
-		}
-
-		for k, v := range extraHeaders {
-			req.Header.Set(k, v)
-		}
-
-		c.logger.Debug("%s %s multipart files=%s tenant=%s", method, c.baseURL+path, strings.Join(fileNames, ","), c.tenantGUID(token))
-
-		resp, err := c.httpClient().Do(req)
-		if err != nil {
-			return fmt.Errorf("request failed: %w", err)
-		}
-		defer resp.Body.Close()
-
-		respBody, err := security.ReadAll(resp.Body)
-		if err != nil {
-			return fmt.Errorf("reading response: %w", err)
-		}
-
-		if resp.StatusCode >= 400 {
-			return clierrors.NewAPIError(resp.StatusCode, resp.Status, string(respBody))
-		}
-
-		result = json.RawMessage(respBody)
-		return nil
-	})
-
-	return result, err
+		return execute(*retryTarget)
+	}
+	return result, nil
 }
 
 func uploadContentType(filePath string) string {
@@ -838,60 +886,79 @@ func (c *APIClient) CallRESTUploadLimited(
 		uploadFileName = "media.bin"
 	}
 
-	var result json.RawMessage
-	err = RetryWithBackoff(ctx, c.logger, fmt.Sprintf("REST %s %s", method, path), c.retryOptionsForMedia(method, path, extraHeaders), func() error {
-		body, multipartContentType, streamErr := openMultipartFileStream(
-			ctx,
-			fileField,
-			filePath,
-			uploadFileName,
-			contentType,
-			maxFileBytes,
-		)
-		if streamErr != nil {
-			return streamErr
-		}
-		defer body.Close()
+	target, err := c.resolveRequestTarget(ctx, token, path)
+	if err != nil {
+		return nil, err
+	}
 
-		req, reqErr := http.NewRequestWithContext(ctx, method, c.baseURL+path, body)
-		if reqErr != nil {
-			return fmt.Errorf("creating request: %w", reqErr)
-		}
-		req.Header.Set("Content-Type", multipartContentType)
-		for key, value := range extraHeaders {
-			req.Header.Set(key, value)
-		}
-		// Security-scoping headers always win over caller-supplied metadata.
-		req.Header.Set("Authorization", "Bearer "+token.AccessToken)
-		req.Header.Set("X-Requested-With", "XMLHttpRequest")
-		if tenantGUID := c.tenantGUID(token); tenantGUID != "" {
-			req.Header.Set("X-Tenant-Guid", tenantGUID)
-		}
+	execute := func(t requestTarget) (json.RawMessage, error) {
+		var result json.RawMessage
+		endpointURL := security.JoinAPIEndpoint(t.baseURL, path)
+		httpClient := c.httpClientForOrigin(t.origin)
 
-		c.logger.Debug("%s %s multipart upload", method, c.baseURL+path)
-		resp, requestErr := c.httpClient().Do(req)
-		if requestErr != nil {
-			return fmt.Errorf("request failed: %w", requestErr)
-		}
-		defer resp.Body.Close()
+		err := RetryWithBackoff(ctx, c.logger, fmt.Sprintf("REST %s %s", method, path), c.retryOptionsForMedia(method, path, extraHeaders), func() error {
+			body, multipartContentType, streamErr := openMultipartFileStream(
+				ctx,
+				fileField,
+				filePath,
+				uploadFileName,
+				contentType,
+				maxFileBytes,
+			)
+			if streamErr != nil {
+				return streamErr
+			}
+			defer body.Close()
 
-		if resp.StatusCode >= http.StatusBadRequest {
-			_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxUploadErrorBytes))
-			return clierrors.NewAPIError(resp.StatusCode, resp.Status, "request rejected")
-		}
+			req, reqErr := http.NewRequestWithContext(ctx, method, endpointURL, body)
+			if reqErr != nil {
+				return fmt.Errorf("creating request: %w", reqErr)
+			}
+			req.Header.Set("Content-Type", multipartContentType)
+			for key, value := range extraHeaders {
+				req.Header.Set(key, value)
+			}
+			// Security-scoping headers always win over caller-supplied metadata.
+			req.Header.Set("Authorization", "Bearer "+token.AccessToken)
+			req.Header.Set("X-Requested-With", "XMLHttpRequest")
+			if tenantGUID := c.tenantGUID(token); tenantGUID != "" {
+				req.Header.Set("X-Tenant-Guid", tenantGUID)
+			}
 
-		responseBody, readErr := io.ReadAll(io.LimitReader(resp.Body, maxUploadResponseBytes+1))
-		if readErr != nil {
-			return fmt.Errorf("reading response: %w", readErr)
-		}
-		if len(responseBody) > maxUploadResponseBytes {
-			return fmt.Errorf("response exceeds %d bytes", maxUploadResponseBytes)
-		}
-		result = json.RawMessage(responseBody)
-		return nil
-	})
+			c.logger.Debug("%s %s multipart upload", method, endpointURL)
+			resp, requestErr := httpClient.Do(req)
+			if requestErr != nil {
+				return fmt.Errorf("request failed: %w", requestErr)
+			}
+			defer resp.Body.Close()
 
-	return result, err
+			if resp.StatusCode >= http.StatusBadRequest {
+				_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxUploadErrorBytes))
+				return clierrors.NewAPIError(resp.StatusCode, resp.Status, "request rejected")
+			}
+
+			responseBody, readErr := io.ReadAll(io.LimitReader(resp.Body, maxUploadResponseBytes+1))
+			if readErr != nil {
+				return fmt.Errorf("reading response: %w", readErr)
+			}
+			if len(responseBody) > maxUploadResponseBytes {
+				return fmt.Errorf("response exceeds %d bytes", maxUploadResponseBytes)
+			}
+			result = json.RawMessage(responseBody)
+			return nil
+		})
+		return result, err
+	}
+
+	result, err := execute(target)
+	if err != nil {
+		retryTarget, handledErr := c.handleDedicatedFailure(ctx, token, target, method, path, extraHeaders, err)
+		if handledErr != nil {
+			return nil, handledErr
+		}
+		return execute(*retryTarget)
+	}
+	return result, nil
 }
 
 func validateUploadFile(filePath string, maxFileBytes int64) error {
@@ -1015,7 +1082,15 @@ func appendQueryString(rawURL, query string) string {
 	return rawURL + "?" + query
 }
 
-func (c *APIClient) WithProfile(profile string) *APIClient { c.profile = profile; return c }
+func (c *APIClient) WithProfile(profile string) *APIClient {
+	c.mu.Lock()
+	if c.profile != profile {
+		c.resolvedRoute = nil
+	}
+	c.profile = profile
+	c.mu.Unlock()
+	return c
+}
 
 // WithTrustedBlobOrigins allows downloads from custom Blob endpoints explicitly
 // trusted by the selected config profile. Entries are exact HTTPS origins.
@@ -1027,7 +1102,13 @@ func (c *APIClient) WithTrustedBlobOrigins(origins []string) *APIClient {
 // WithTenant pins the tenant a request names, overriding the one saved with the login: the profile's
 // tenantGuid or UTEAMUP_TENANT_GUID. The backend still refuses a tenant the caller is not a member of.
 func (c *APIClient) WithTenant(tenantGUID string) *APIClient {
-	c.tenant = strings.TrimSpace(tenantGUID)
+	c.mu.Lock()
+	next := strings.TrimSpace(tenantGUID)
+	if !strings.EqualFold(c.tenant, next) {
+		c.resolvedRoute = nil
+	}
+	c.tenant = next
+	c.mu.Unlock()
 	return c
 }
 
@@ -1056,10 +1137,15 @@ func (c *APIClient) CallRESTDownload(ctx context.Context, method, path, outputPa
 	if !token.IsValid() {
 		return 0, &clierrors.NotAuthenticatedError{}
 	}
-	fullURL := c.baseURL + path
-	var body io.Reader
+	target, err := c.resolveRequestTarget(ctx, token, path)
+	if err != nil {
+		return 0, err
+	}
+
+	var query string
+	var bodyBytes []byte
 	if method == http.MethodGet || method == http.MethodDelete {
-		fullURL = appendQueryString(fullURL, buildQueryString(params, action))
+		query = buildQueryString(params, action)
 	} else {
 		bodyParams := make(map[string]any)
 		for key, value := range params {
@@ -1071,37 +1157,55 @@ func (c *APIClient) CallRESTDownload(ctx context.Context, method, path, outputPa
 		if err != nil {
 			return 0, fmt.Errorf("marshaling download request: %w", err)
 		}
-		body = bytes.NewReader(encoded)
+		bodyBytes = encoded
 	}
-	request, err := http.NewRequestWithContext(ctx, method, fullURL, body)
-	if err != nil {
-		return 0, err
-	}
-	if body != nil {
-		request.Header.Set("Content-Type", "application/json")
-	}
-	for name, value := range headers {
-		request.Header.Set(name, value)
-	}
-	request.Header.Set("Authorization", "Bearer "+token.AccessToken)
-	request.Header.Set("X-Requested-With", "XMLHttpRequest")
-	if tenantGUID := c.tenantGUID(token); tenantGUID != "" {
-		request.Header.Set("X-Tenant-Guid", tenantGUID)
-	}
-	response, err := c.httpClient().Do(request)
-	if err != nil {
-		return 0, err
-	}
-	defer response.Body.Close()
-	if response.StatusCode >= 400 {
-		body, readErr := security.ReadAll(response.Body)
-		if readErr != nil {
-			return 0, readErr
+
+	execute := func(t requestTarget) (int64, error) {
+		fullURL := appendQueryString(security.JoinAPIEndpoint(t.baseURL, path), query)
+		var body io.Reader
+		if len(bodyBytes) > 0 {
+			body = bytes.NewReader(bodyBytes)
 		}
-		return 0, clierrors.NewAPIError(response.StatusCode, response.Status, string(body))
+		request, err := http.NewRequestWithContext(ctx, method, fullURL, body)
+		if err != nil {
+			return 0, err
+		}
+		if body != nil {
+			request.Header.Set("Content-Type", "application/json")
+		}
+		for name, value := range headers {
+			request.Header.Set(name, value)
+		}
+		request.Header.Set("Authorization", "Bearer "+token.AccessToken)
+		request.Header.Set("X-Requested-With", "XMLHttpRequest")
+		if tenantGUID := c.tenantGUID(token); tenantGUID != "" {
+			request.Header.Set("X-Tenant-Guid", tenantGUID)
+		}
+		response, err := c.httpClientForOrigin(t.origin).Do(request)
+		if err != nil {
+			return 0, err
+		}
+		defer response.Body.Close()
+		if response.StatusCode >= 400 {
+			respBody, readErr := security.ReadAll(response.Body)
+			if readErr != nil {
+				return 0, readErr
+			}
+			return 0, clierrors.NewAPIError(response.StatusCode, response.Status, string(respBody))
+		}
+		if response.ContentLength > maxDownloadBytes {
+			return 0, fmt.Errorf("download exceeds limit")
+		}
+		return WriteDownloadFile(outputPath, response.Body)
 	}
-	if response.ContentLength > maxDownloadBytes {
-		return 0, fmt.Errorf("download exceeds limit")
+
+	written, err := execute(target)
+	if err != nil {
+		retryTarget, handledErr := c.handleDedicatedFailure(ctx, token, target, method, path, headers, err)
+		if handledErr != nil {
+			return 0, handledErr
+		}
+		return execute(*retryTarget)
 	}
-	return WriteDownloadFile(outputPath, response.Body)
+	return written, nil
 }

@@ -27,24 +27,28 @@ type OAuthTokenResponse struct {
 // LoginResponse represents the backend login endpoint response.
 // Maps to ProfileModel in C# backend.
 type LoginResponse struct {
-	Email           string `json:"email"`
-	AccessToken     string `json:"accessToken"`
-	RefreshToken    string `json:"refreshToken,omitempty"`
-	TokenExpiry     string `json:"tokenExpiry,omitempty"`
-	DefaultTenantID int    `json:"defaultTenantId,omitempty"`
-	HasTenants      bool   `json:"hasTenants"`
-	TenantCount     int    `json:"tenantCount"`
+	Email             string `json:"email"`
+	AccessToken       string `json:"accessToken"`
+	RefreshToken      string `json:"refreshToken,omitempty"`
+	TokenExpiry       string `json:"tokenExpiry,omitempty"`
+	DefaultTenantID   int    `json:"defaultTenantId,omitempty"`
+	DefaultTenantGUID string `json:"defaultTenantGuid,omitempty"`
+	DedicatedAPIURL   string `json:"dedicatedApiUrl,omitempty"`
+	HasTenants        bool   `json:"hasTenants"`
+	TenantCount       int    `json:"tenantCount"`
 }
 
 // TenantInfo represents a tenant from the my-tenants endpoint.
 // Maps to TenantResponseModel in C# backend.
 type TenantInfo struct {
-	ID       int    `json:"id"`
-	GUID     string `json:"guid"`
-	Name     string `json:"name"`
-	IsActive bool   `json:"isActive"`
-	PlanID   int    `json:"planId"`
-	PlanName string `json:"planName"`
+	ID                    int    `json:"id"`
+	GUID                  string `json:"guid"`
+	Name                  string `json:"name"`
+	IsActive              bool   `json:"isActive"`
+	PlanID                int    `json:"planId"`
+	PlanName              string `json:"planName"`
+	IsDedicatedAPIEnabled bool   `json:"isDedicatedApiEnabled"`
+	DedicatedAPIURL       string `json:"dedicatedApiUrl,omitempty"`
 }
 
 // HasPlan returns true if the tenant has an active subscription plan.
@@ -153,31 +157,7 @@ func FetchTenantInfoContext(ctx context.Context, accessToken, baseURL, tenantGUI
 // FetchAllTenants calls the my-tenants endpoint and returns all tenants
 // the user has access to. Used for interactive tenant selection.
 func FetchAllTenants(accessToken, baseURL string, insecure bool) ([]TenantInfo, error) {
-	req, err := http.NewRequest("GET", strings.TrimRight(baseURL, "/")+"/api/tenant/my-tenants", nil)
-	if err != nil {
-		return nil, fmt.Errorf("creating request: %w", err)
-	}
-	req.Header.Set("Authorization", "Bearer "+accessToken)
-	req.Header.Set("Content-Type", "application/json")
-
-	client := tenantHTTPClient(baseURL, insecure)
-	resp, err := client.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("fetching tenants: %w", err)
-	}
-	defer resp.Body.Close()
-
-	body, _ := security.ReadAll(resp.Body)
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("my-tenants returned %d: %s", resp.StatusCode, string(body))
-	}
-
-	var tenants []TenantInfo
-	if err := json.Unmarshal(body, &tenants); err != nil {
-		return nil, fmt.Errorf("parsing tenants: %w", err)
-	}
-
-	return tenants, nil
+	return FetchAllTenantsContext(context.Background(), accessToken, baseURL, insecure)
 }
 
 // Client handles authentication flows.
@@ -248,6 +228,7 @@ func (a *Client) completeMfaLogin(mfaToken, email string) (*TokenData, error) {
 // valid session, and refusing to log them in would strand exactly the people who need to
 // create their first tenant.
 func (a *Client) selectTenantForSession(token *TokenData, defaultTenantID int) {
+	token.ClearDedicatedRoute()
 	tenants, err := a.fetchMyTenants(token.AccessToken)
 	if err != nil {
 		a.logger.Warn("could not fetch tenants: %v", err)
@@ -267,6 +248,9 @@ func (a *Client) selectTenantForSession(token *TokenData, defaultTenantID int) {
 	token.TenantID = selected.ID
 	token.TenantGUID = selected.GUID
 	token.TenantName = selected.Name
+	if err := token.ApplyDedicatedRoute(selected.GUID, selected.IsDedicatedAPIEnabled, selected.DedicatedAPIURL); err != nil {
+		a.logger.Warn("dedicated API URL for tenant %s is invalid; data calls will fail closed: %v", selected.GUID, err)
+	}
 	a.logger.Info("selected tenant: %s (%s)", selected.Name, selected.GUID)
 }
 
