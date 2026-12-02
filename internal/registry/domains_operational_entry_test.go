@@ -2,7 +2,7 @@ package registry
 
 import "testing"
 
-func TestOperationalEntryWorkorderCarriesReviewWithoutInventingDates(t *testing.T) {
+func TestOperationalEntryWorkorderLeavesDateDefaultsToTheServer(t *testing.T) {
 	action := findAction(findDomain("workorder"), "create")
 	flags := flagsToMap(action.Flags)
 	review := flags["entry-review"]

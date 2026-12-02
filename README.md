@@ -979,9 +979,10 @@ MIT
 
 `workorder create` requires an explicit `--priority` and an `--entry-review`
 JSON file describing classified intent, confirmation and safety assessment.
-Supply agreed `--start-utc` / `--due-utc` dates, or a scheduling disposition
-that the backend has centrally configured. `--document-guids` links uploaded
-photographs/documents and the backend verifies their linkage.
+Supply the agreed `--due-utc` and an optional `--start-utc`. When you omit the
+start, the server uses 00:00 UTC today. You can also omit both dates with an
+agreed scheduling disposition configured on the server. `--document-guids`
+links uploaded photographs and documents. The server verifies the linkage.
 
 `journal create-reviewed --from-json request.json` sends the root
 `{ "model": { ... }, "entryReview": { ... } }` envelope through the same MCP

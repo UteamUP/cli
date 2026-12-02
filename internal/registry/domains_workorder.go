@@ -147,7 +147,7 @@ func init() {
 					{Name: "document-guids", BodyName: "documentGuids", Description: "Uploaded document GUIDs; linkage is verified before claiming success", Type: "stringSlice"},
 					{Name: "title", Description: "Work order title", Required: true, Type: "string"},
 					{Name: "description", Description: "Work to perform", Required: true, Type: "string"},
-					{Name: "start-utc", Description: "Agreed planned UTC start; omit only with an agreed server scheduling policy", Type: "string"},
+					{Name: "start-utc", Description: "Optional planned UTC start; the server defaults to 00:00 UTC today", Type: "string"},
 					{Name: "due-utc", Description: "Agreed completion time; omit only with an agreed server scheduling policy", Type: "string"},
 					{Name: "idempotency-key", Description: "Stable retry idempotency key", Required: true, Type: "string"},
 					{Name: "priority", Description: "Explicit criticality from 1 to 5; never inferred", Required: true, Type: "int"},
