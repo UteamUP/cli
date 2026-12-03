@@ -365,10 +365,35 @@ func FetchProfileDirectoryContext(ctx context.Context, accessToken, baseURL stri
 	return &profile, nil
 }
 
-// ResolveTenantDedicatedRoute queries the authoritative shared API directory for
-// tenantGUID and returns its validated DedicatedRoute.
+// PlatformAPIKeyRoute returns the shared route for a platform API-key token, or
+// nil for other sessions. The issuer uses the credential GUID as the subject
+// suffix for platform keys and the bound tenant GUID for tenant keys.
+// These claims only select a route. The backend authenticates and authorizes
+// each request.
+func PlatformAPIKeyRoute(token *TokenData) (*DedicatedRoute, error) {
+	if token == nil {
+		return nil, nil
+	}
+	claims, err := readAccessTokenMetadata(token.AccessToken)
+	if err != nil || claims.AuthType != "ApiKey" || !isValidTenantGUID(claims.APIKeyGUID) ||
+		!strings.EqualFold(claims.Sub, "apikey-"+claims.APIKeyGUID) ||
+		strings.EqualFold(claims.APIKeyGUID, claims.TenantGUID) {
+		return nil, nil
+	}
+	if !isValidTenantGUID(claims.TenantGUID) {
+		return nil, fmt.Errorf("platform API-key token has no valid default TenantGuid claim")
+	}
+	tenantGUID, err := BoundTenantGUID(token)
+	if err != nil {
+		return nil, err
+	}
+	return NewDedicatedRoute(tenantGUID, false, "")
+}
+
+// ResolveTenantDedicatedRoute returns the validated route for a session.
 //
 // Authority rules:
+//   - Platform API keys use the shared origin with their token's default tenant.
 //   - Tenant API-key sessions use the minimal self-only UTE-2973 contract:
 //     REST GET /api/tenant/api-directory for Local API-key JWTs (no tenant param/header),
 //     or MCP tool uteamup_tenant_api_directory_get ({}) on /mcp or /mcp/read-only for
@@ -385,6 +410,10 @@ func ResolveTenantDedicatedRoute(ctx context.Context, token *TokenData, sharedBa
 	origin, err := security.Origin(sharedBaseURL)
 	if err != nil {
 		return nil, err
+	}
+
+	if route, err := PlatformAPIKeyRoute(token); route != nil || err != nil {
+		return route, err
 	}
 
 	requestedGUID := strings.TrimSpace(tenantGUID)

@@ -15,6 +15,8 @@ import (
 
 	"github.com/uteamup/cli/internal/auth"
 	"github.com/uteamup/cli/internal/config"
+	"github.com/uteamup/cli/internal/logging"
+	"github.com/uteamup/cli/internal/registry"
 )
 
 func makeCmdTestJWT(t *testing.T, claims map[string]any) string {
@@ -344,8 +346,10 @@ func TestEnsureDedicatedRouteResolvedUsesUTE2973ContractForAPIKeyPrincipals(t *t
 		APIOrigin: server.URL,
 		Profile:   cfg.ActiveProfile,
 		AccessToken: makeCmdTestJWT(t, map[string]any{
-			"sub":        "apikey-cli-1",
+			"sub":        "apikey-" + cmdVesturbergGUID,
 			"TenantGuid": cmdVesturbergGUID,
+			"ApiKeyGuid": "33333333-3333-4333-8333-333333333333",
+			"AuthType":   "ApiKey",
 			"aud":        server.URL + "/api",
 			"exp":        time.Now().Add(time.Hour).Unix(),
 		}),
@@ -389,5 +393,83 @@ func TestEnsureDedicatedRouteResolvedUsesUTE2973ContractForAPIKeyPrincipals(t *t
 	}
 	if restDirHits != 1 || mcpReadOnlyDirHits != 1 {
 		t.Fatalf("restDirHits=%d mcpReadOnlyDirHits=%d, want 1 and 1", restDirHits, mcpReadOnlyDirHits)
+	}
+}
+
+func TestPlatformAPIKeyRoutesDataWithoutTenantDirectory(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("UTEAMUP_API_BASE_URL", "")
+	t.Setenv("UTEAMUP_TENANT_GUID", "")
+
+	prevInsecure, prevProfile := insecure, profileName
+	insecure, profileName = true, ""
+	t.Cleanup(func() { insecure, profileName = prevInsecure, prevProfile })
+
+	const credentialGUID = "33333333-3333-4333-8333-333333333333"
+	jwt := makeCmdTestJWT(t, map[string]any{
+		"sub":        "apikey-" + credentialGUID,
+		"ApiKeyGuid": credentialGUID,
+		"TenantGuid": cmdSharedGUID,
+		"AuthType":   "ApiKey",
+	})
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/bugsandfeatures" {
+			t.Errorf("unexpected bootstrap request: %s", r.URL.Path)
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		if r.Header.Get("Authorization") != "Bearer "+jwt || r.Header.Get("X-Tenant-Guid") != cmdSharedGUID {
+			t.Error("data request missing the platform token or its default tenant")
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"items":[]}`))
+	}))
+	defer server.Close()
+
+	cfg := config.DefaultConfig()
+	profile := cfg.Profiles[cfg.ActiveProfile]
+	profile.BaseURL = server.URL
+	cfg.Profiles[cfg.ActiveProfile] = profile
+	if err := config.Save(cfg); err != nil {
+		t.Fatal(err)
+	}
+	token := &auth.TokenData{
+		APIOrigin:   server.URL,
+		Profile:     cfg.ActiveProfile,
+		AccessToken: jwt,
+		AuthMethod:  "apikey",
+		ExpiresAt:   time.Now().Add(time.Hour),
+	}
+	if err := auth.SaveToken(token); err != nil {
+		t.Fatal(err)
+	}
+	if err := ensureDedicatedRouteResolved(context.Background(), token); err != nil {
+		t.Fatalf("platform key preflight: %v", err)
+	}
+	saved, err := auth.LoadToken()
+	if err != nil || saved == nil || !saved.DedicatedResolved || saved.DedicatedAPIEnabled || saved.TenantGUID != cmdSharedGUID {
+		t.Fatal("platform session did not save a shared route for its default tenant")
+	}
+
+	// Data requests also ignore previously cached dedicated destinations.
+	dedicated := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Error("platform token was sent to a dedicated origin")
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	defer dedicated.Close()
+	if err := saved.ApplyDedicatedRoute(cmdSharedGUID, true, dedicated.URL); err != nil {
+		t.Fatal(err)
+	}
+	if err := auth.SaveToken(saved); err != nil {
+		t.Fatal(err)
+	}
+	apiClient, err := newDomainAPIClient(logging.New(logging.LevelError), &registry.ExportConfig{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := apiClient.CallREST(context.Background(), http.MethodGet, "/api/bugsandfeatures", nil, nil, "list"); err != nil {
+		t.Fatalf("calling data endpoint on the shared origin: %v", err)
 	}
 }
