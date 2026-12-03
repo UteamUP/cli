@@ -97,6 +97,7 @@ type accessTokenMetadata struct {
 	Exp        int64       `json:"exp"`
 	Sub        string      `json:"sub"`
 	TenantGUID string      `json:"TenantGuid"`
+	APIKeyGUID string      `json:"ApiKeyGuid"`
 	Aud        jwtAudience `json:"aud"`
 	TokenUse   string      `json:"TokenUse"`
 	AuthType   string      `json:"AuthType"`

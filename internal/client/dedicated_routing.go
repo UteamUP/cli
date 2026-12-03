@@ -162,6 +162,17 @@ func (c *APIClient) resolveRequestTarget(ctx context.Context, token *auth.TokenD
 		}
 	}
 	effectiveTenant := strings.TrimSpace(c.tenantGUID(token))
+	// Platform keys stay on their bound shared origin even if a saved route
+	// points to a dedicated API. The server validates any tenant override.
+	if route, err := auth.PlatformAPIKeyRoute(token); route != nil || err != nil {
+		if err != nil {
+			return requestTarget{}, err
+		}
+		if effectiveTenant == "" {
+			effectiveTenant = route.TenantGUID
+		}
+		return c.sharedTarget(sharedOrigin, effectiveTenant), nil
+	}
 	if isSharedAuthorityPath(endpointPath) {
 		return c.sharedTarget(sharedOrigin, effectiveTenant), nil
 	}
