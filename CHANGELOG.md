@@ -5,6 +5,23 @@ All notable changes to the UteamUP CLI will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.18.1](https://github.com/UteamUP/cli/compare/6.18.0...6.18.1) (2026-12-03)
+
+
+### Bug Fixes
+
+* defer missing workorder inputs to MCP defaults ([0ed5339](https://github.com/UteamUP/cli/commit/0ed53396f90b5e1ff91af39da80df88e1dba5d9c))
+
+
+### Documentation
+
+* **workorder:** document server default for start-utc ([95304e5](https://github.com/UteamUP/cli/commit/95304e5d9aebbd8c7979f77dfc993dedcb88ba61))
+
+
+### Tests
+
+* **workorder:** expect optional priority on create ([c32a2ff](https://github.com/UteamUP/cli/commit/c32a2ff8f1ea7429bdfd00059df55349ceb9b406))
+
 ## [6.18.0](https://github.com/UteamUP/cli/compare/6.17.0...6.18.0) (2026-12-02)
 
 
