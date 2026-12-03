@@ -5,6 +5,13 @@ All notable changes to the UteamUP CLI will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.18.2](https://github.com/UteamUP/cli/compare/6.18.1...6.18.2) (2026-12-03)
+
+
+### Bug Fixes
+
+* **auth:** keep platform API keys on the shared origin ([#238](https://github.com/UteamUP/cli/issues/238)) ([792d859](https://github.com/UteamUP/cli/commit/792d8598a72703a5f1697c722c5b9bb9e17c57f4))
+
 ## [6.18.1](https://github.com/UteamUP/cli/compare/6.18.0...6.18.1) (2026-12-03)
 
 
