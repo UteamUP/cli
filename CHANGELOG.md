@@ -5,6 +5,13 @@ All notable changes to the UteamUP CLI will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.18.4](https://github.com/UteamUP/cli/compare/6.18.3...6.18.4) (2026-12-06)
+
+
+### Bug Fixes
+
+* **cli:** route Bugs & Features queue to shared API (UTE-3384) ([#241](https://github.com/UteamUP/cli/issues/241)) ([bfa73fc](https://github.com/UteamUP/cli/commit/bfa73fc5238080a65ac3724d1a64bfad0786af1d))
+
 ## [6.18.3](https://github.com/UteamUP/cli/compare/6.18.2...6.18.3) (2026-12-03)
 
 
