@@ -1001,3 +1001,79 @@ func TestDedicatedRouting_APIKeyConflictingTenantHintDeniedFailClosed(t *testing
 		t.Fatalf("conflicting tenant hint still sent requests: dedicatedHits=%d sharedHits=%d", dedicatedHits, sharedHits)
 	}
 }
+
+func TestDedicatedRouting_BugsAndFeaturesQueueUsesSharedOrigin(t *testing.T) {
+	setupIsolatedHome(t)
+
+	shared := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/bugsandfeatures" {
+			t.Errorf("unexpected shared path: %s", r.URL.Path)
+		}
+		if r.Header.Get("X-Tenant-Guid") != testVesturbergGUID ||
+			r.Header.Get("Authorization") != "Bearer reporter-token" ||
+			r.Header.Get("X-Requested-With") != "XMLHttpRequest" {
+			t.Error("shared request lost authentication, tenant or CSRF headers")
+		}
+		w.Header().Set("Content-Type", "application/json")
+		switch r.Method {
+		case http.MethodGet:
+			if r.URL.Query().Get("page") != "1" {
+				t.Error("shared list request lost pagination")
+			}
+			_, _ = w.Write([]byte(`{"items":["shared"]}`))
+		case http.MethodPost:
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{"created":true}`))
+		default:
+			t.Errorf("unexpected shared method: %s", r.Method)
+		}
+	}))
+	defer shared.Close()
+
+	dedicated := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/asset" {
+			http.Error(w, "unexpected request on dedicated origin", http.StatusUnauthorized)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"items":["dedicated"]}`))
+	}))
+	defer dedicated.Close()
+
+	if err := auth.SaveToken(&auth.TokenData{
+		APIOrigin:           shared.URL,
+		Profile:             "production",
+		AccessToken:         "reporter-token",
+		ExpiresAt:           time.Now().Add(time.Hour),
+		TenantGUID:          testVesturbergGUID,
+		DedicatedResolved:   true,
+		DedicatedAPIEnabled: true,
+		DedicatedAPIURL:     dedicated.URL,
+		DedicatedTenantGUID: testVesturbergGUID,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	c := NewAPIClient(shared.URL, 2*time.Second, true, RetryOptions{MaxRetries: 0}, logging.New(logging.LevelError)).
+		WithProfile("production")
+	ctx := context.Background()
+	for _, tc := range []struct {
+		method, path string
+		params       map[string]any
+		want         string
+	}{
+		{http.MethodPost, "/api/bugsandfeatures", map[string]any{"title": "Example"}, `{"created":true}`},
+		{http.MethodGet, "/api/bugsandfeatures", map[string]any{"page": 1}, `{"items":["shared"]}`},
+		{http.MethodGet, "/api/asset", nil, `{"items":["dedicated"]}`},
+	} {
+		t.Run(tc.method+" "+tc.path, func(t *testing.T) {
+			got, err := c.CallREST(ctx, tc.method, tc.path, tc.params, nil, "routing regression")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(got) != tc.want {
+				t.Errorf("response = %s; want %s", got, tc.want)
+			}
+		})
+	}
+}
