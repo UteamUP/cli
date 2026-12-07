@@ -171,6 +171,18 @@ func init() {
 				},
 			},
 			{
+				Name:        "update-preferred-model",
+				Description: "Set or clear the Paperclip model preference for a submission (global-admin only). Preference applies to new Paperclip intake runs for this report without changing global agent defaults. Supported pairs: (openai, gpt-6.2-sol) | (anthropic, claude-sonnet-4-6) | null to clear.",
+				ToolName:    "uteamup_bugsandfeatures_update_preferred_model",
+				HTTPMethod:  "PATCH",
+				RESTPath:    "{externalGuid}/preferred-model",
+				Args:        []ArgDef{{Name: "externalGuid", Description: "ExternalGuid", Required: true, Type: "string"}},
+				Flags: []FlagDef{
+					{Name: "provider", BodyName: "provider", Description: "AI provider (openai or anthropic). Omit both provider and model to clear the preference.", Type: "string"},
+					{Name: "model", BodyName: "model", Description: "Model ID: gpt-6.2-sol (for openai) or claude-sonnet-4-6 (for anthropic). Required when provider is set.", Type: "string"},
+				},
+			},
+			{
 				Name:        "delete",
 				Description: "Permanently delete a submission (global-admin only; for junk entries — use Reject/Archive for normal lifecycle)",
 				ToolName:    "uteamup_bugsandfeatures_delete",
