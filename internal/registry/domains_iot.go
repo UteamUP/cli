@@ -67,6 +67,28 @@ func init() {
 				Args: []ArgDef{{Name: "alertGuid", Description: "Alert public GUID", Required: true, Type: "uuid"}},
 			},
 			{
+				Name: "device-alert-type-ignore", Description: "Ignore one alert type for an IoT device. Needs IOT.Update",
+				ToolName: "UteamupIoTDeviceAlertTypeIgnore", RESTBasePath: iotDeviceAPIPath,
+				HTTPMethod: "POST", RESTPath: "devices/{deviceGuid}/alerts/ignore", RejectExtraArgs: true,
+				Args: []ArgDef{
+					{Name: "deviceGuid", Description: "Device public GUID", Required: true, Type: "non-empty-uuid"},
+					{Name: "alertType", Description: "Alert type number (1 threshold, 2 offline, 3 sensor failure, 4 connection lost, 5 low battery, 6 maintenance, 99 custom)", Required: true, Type: "int"},
+				},
+				Flags: []FlagDef{
+					{Name: "close-open-alerts", BodyName: "closeOpenAlerts", Description: "Close matching open alerts", Type: "bool", Default: true},
+					{Name: "resolution-notes", BodyName: "resolutionNotes", Description: "Optional note for closed alerts", Type: "string"},
+				},
+			},
+			{
+				Name: "device-alert-type-resume", Description: "Resume one ignored alert type for an IoT device. Needs IOT.Update",
+				ToolName: "UteamupIoTDeviceAlertTypeResume", RESTBasePath: iotDeviceAPIPath,
+				HTTPMethod: "POST", RESTPath: "devices/{deviceGuid}/alerts/resume", RejectExtraArgs: true,
+				Args: []ArgDef{
+					{Name: "deviceGuid", Description: "Device public GUID", Required: true, Type: "non-empty-uuid"},
+					{Name: "alertType", QueryName: "alertType", Description: "Alert type number (1 threshold, 2 offline, 3 sensor failure, 4 connection lost, 5 low battery, 6 maintenance, 99 custom)", Required: true, Type: "int"},
+				},
+			},
+			{
 				Name: "alert-workorder", Description: "Read the workorder linked to an IoT alert",
 				ToolName: "UteamupIoTAlertWorkorderGet", RESTBasePath: iotDeviceAPIPath,
 				HTTPMethod: "GET", RESTPath: "alerts/{alertGuid}/workorder",
