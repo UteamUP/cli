@@ -57,6 +57,22 @@ func TestIoTDeviceArchiveAndRestorePostToTheGuidRoutes(t *testing.T) {
 	}
 }
 
+func TestIoTDeviceAlertTypeRequiresAnExplicitType(t *testing.T) {
+	const guid = "11111111-1111-4111-8111-111111111111"
+	for _, action := range []string{"device-alert-type-ignore", "device-alert-type-resume"} {
+		if request, err := runIoTAction(t, action, guid); err == nil || request != nil {
+			t.Fatalf("%s must require an alert type; err=%v request=%v", action, err, request)
+		}
+	}
+	request, err := runIoTAction(t, "device-alert-type-resume", guid, "2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if request.Method != http.MethodPost || request.URL.Path != "/api/iot/devices/"+guid+"/alerts/resume" || request.URL.Query().Get("alertType") != "2" {
+		t.Fatalf("resume sent %s %s", request.Method, request.URL)
+	}
+}
+
 func TestIoTDeviceArchiveRefusesEmptyAndMalformedGuidsBeforeSending(t *testing.T) {
 	for _, action := range []string{"device-archive", "device-restore"} {
 		for _, guid := range []string{"00000000-0000-0000-0000-000000000000", "not-a-guid"} {
