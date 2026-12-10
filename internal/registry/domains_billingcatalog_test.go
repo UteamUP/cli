@@ -41,3 +41,35 @@ func TestBillingCatalogDomainRoutes(t *testing.T) {
 		}
 	}
 }
+
+// The CLI mirrors the backend MCP tool UteamupBillingMarkupPolicyGet and the REST read
+// GET /api/billing/admin/governance/markup-policy (global-admin markup on cost per product family).
+func TestBillingCatalogMarkupPolicyRoute(t *testing.T) {
+	t.Parallel()
+	domain := findDomain("billing-catalog")
+	if domain == nil {
+		t.Fatal("billing-catalog domain is not registered")
+	}
+	var policy *Action
+	for i := range domain.Actions {
+		if domain.Actions[i].Name == "markup-policy" {
+			policy = &domain.Actions[i]
+		}
+	}
+	if policy == nil {
+		t.Fatal("markup-policy action is not registered")
+	}
+	if policy.ToolName != "UteamupBillingMarkupPolicyGet" {
+		t.Fatalf("ToolName = %q, want UteamupBillingMarkupPolicyGet", policy.ToolName)
+	}
+	if policy.HTTPMethod != "" && policy.HTTPMethod != "GET" {
+		t.Fatalf("HTTPMethod = %q, want a derived GET: the markup policy is changed only in Global Admin", policy.HTTPMethod)
+	}
+	path, consumed := buildRESTPath(domain, *policy, map[string]any{})
+	if path != "/api/billing/admin/governance/markup-policy" {
+		t.Fatalf("path = %q, want /api/billing/admin/governance/markup-policy", path)
+	}
+	if len(consumed) != 0 {
+		t.Fatalf("consumed %d path args, want 0", len(consumed))
+	}
+}

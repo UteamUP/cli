@@ -13,6 +13,12 @@ func init() {
 				ToolName:    "UteamupBillingCatalogApprovalsPending",
 				RESTPath:    "pending-approvals",
 			},
+			{
+				Name:        "markup-policy",
+				Description: "Show the markup on cost per product family and the dedicated database costs and prices",
+				ToolName:    "UteamupBillingMarkupPolicyGet",
+				RESTPath:    "markup-policy",
+			},
 		},
 	})
 }
