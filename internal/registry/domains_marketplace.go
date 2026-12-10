@@ -66,6 +66,19 @@ func init() {
 				},
 			},
 			{
+				Name:        "listing-update",
+				Description: "Change the price, quantity or description of your own listing; omitted flags stay unchanged",
+				ToolName:    "UteamupMarketplaceListingUpdate",
+				HTTPMethod:  "PATCH",
+				RESTPath:    "items/{guid}/terms",
+				Flags: []FlagDef{
+					{Name: "guid", Short: "g", Description: "Listing GUID", Required: true, Type: "string"},
+					{Name: "base-price", BodyName: "basePrice", Description: "New base price in the listing's currency", Type: "decimal"},
+					{Name: "quantity", BodyName: "quantity", Description: "New quantity; a stock-backed listing must be withdrawn and relisted instead", Type: "decimal"},
+					{Name: "description", BodyName: "description", Description: "New description (up to 2000 characters)", Type: "string"},
+				},
+			},
+			{
 				Name:        "list-from-stock",
 				Description: "List surplus stock on Trade from an existing stock item",
 				ToolName:    "UteamupMarketplaceListFromStock",

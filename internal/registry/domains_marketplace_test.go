@@ -33,6 +33,7 @@ func TestMarketplaceActionsWired(t *testing.T) {
 		"browse":                   "UteamupMarketplaceBrowse",
 		"listing-get":              "UteamupMarketplaceListingGet",
 		"listing-report":           "UteamupMarketplaceListingReport",
+		"listing-update":           "UteamupMarketplaceListingUpdate",
 		"list-from-stock":          "UteamupMarketplaceListFromStock",
 		"messages-list":            "UteamupMarketplaceMessagesList",
 		"message-send":             "UteamupMarketplaceMessageSend",
@@ -259,6 +260,7 @@ func TestMarketplaceActionsResolveToRealRoutes(t *testing.T) {
 		"browse":                   "/api/marketplace/listings",
 		"listing-get":              "/api/marketplace/listings/LISTING",
 		"listing-report":           "/api/marketplace/listings/LISTING/report",
+		"listing-update":           "/api/marketplace/items/LISTING/terms",
 		"list-from-stock":          "/api/marketplace/listings/from-stock/STOCK",
 		"message-send":             "/api/marketplace/messages",
 		"message-thread":           "/api/marketplace/messages/LISTING/thread",
@@ -319,6 +321,7 @@ func TestMarketplaceNonGETActionsDeclareTheirMethod(t *testing.T) {
 	// writes must say so or it silently ships as a GET.
 	want := map[string]string{
 		"listing-report":           "POST",
+		"listing-update":           "PATCH",
 		"list-from-stock":          "POST",
 		"message-send":             "POST",
 		"requirement-draft-create": "POST",
@@ -500,5 +503,48 @@ func TestMarketplaceFacetsMirrorBrowseFilterFlags(t *testing.T) {
 	}
 	if facets.HTTPMethod != "" {
 		t.Errorf("facets is a read and must stay a GET, got %q", facets.HTTPMethod)
+	}
+}
+
+func TestMarketplaceListingUpdateFlags(t *testing.T) {
+	d := findMarketplaceDomain()
+	if d == nil {
+		t.Fatal("expected marketplace domain to be registered")
+	}
+	var update *Action
+	for i := range d.Actions {
+		if d.Actions[i].Name == "listing-update" {
+			update = &d.Actions[i]
+		}
+	}
+	if update == nil {
+		t.Fatal("missing marketplace action \"listing-update\"")
+	}
+	flags := map[string]FlagDef{}
+	for _, f := range update.Flags {
+		flags[f.Name] = f
+	}
+	if !flags["guid"].Required {
+		t.Error("listing-update must require --guid")
+	}
+	// Every term is optional so an omitted flag leaves the listing's value unchanged.
+	for name, body := range map[string]string{"base-price": "basePrice", "quantity": "quantity", "description": "description"} {
+		f, ok := flags[name]
+		if !ok {
+			t.Errorf("listing-update is missing --%s", name)
+			continue
+		}
+		if f.Required || f.Default != nil {
+			t.Errorf("--%s must be optional with no default, or an edit would overwrite it", name)
+		}
+		if f.BodyName != body {
+			t.Errorf("--%s sends %q, want %q", name, f.BodyName, body)
+		}
+	}
+	// Money and stock quantities go as exact decimals, sent only when the flag is given.
+	for _, name := range []string{"base-price", "quantity"} {
+		if flags[name].Type != "decimal" {
+			t.Errorf("--%s must be a decimal flag, got %q", name, flags[name].Type)
+		}
 	}
 }
