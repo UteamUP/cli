@@ -59,6 +59,8 @@ func init() {
 				Name:        "update-by-guid",
 				Description: "Update a code catalog entry by stable ExternalGuid",
 				ToolName:    "UteamupCodingsystemUpdateEntryByGuid",
+				HTTPMethod:  "PUT",
+				RESTPath:    "entries/by-guid/{guid}",
 				Args: []ArgDef{
 					{Name: "guid", Description: "Entry ExternalGuid", Required: true, Type: "string"},
 				},
@@ -69,6 +71,8 @@ func init() {
 					{Name: "component-type-description", Description: "New component type description", Type: "string"},
 					{Name: "drawing-reference", Description: "New drawing reference", Type: "string"},
 					{Name: "aspect", Description: "IEC 81346-2 aspect override — one of None (clears the override), Function, Location, Product, Terminal. Omit to leave the existing override unchanged.", Type: "string"},
+					{Name: "criticality", Description: "The code's own criticality class: A, B or C. Pass --criticality \"\" to clear it so the code inherits its parent's class. Omit to leave it unchanged.", Type: "string"},
+					{Name: "is-provisional", Description: "Pass --is-provisional=false to approve a provisional code (needs Coding.Update). Omit to leave it unchanged.", Type: "bool"},
 				},
 			},
 			{
@@ -197,6 +201,54 @@ func init() {
 				ToolName:    "UteamupCodecatalogIdentificationLetters",
 				HTTPMethod:  "GET",
 				RESTPath:    "identification-letters",
+			},
+			{
+				Name:        "overview",
+				Description: "Code 360°: everything linked to a code and all of its child codes — open work orders and alerts, drawings and hotspots, meters, stock items, maintenance plans and images — with the code's (inherited) criticality and requirements. Counts you may not view come back empty.",
+				ToolName:    "UteamupCodecatalogOverview",
+				HTTPMethod:  "GET",
+				RESTPath:    "entries/by-guid/{guid}/overview",
+				Args: []ArgDef{
+					{Name: "guid", Description: "Code catalog entry ExternalGuid", Required: true, Type: "non-empty-uuid"},
+				},
+			},
+			{
+				Name:        "requirements",
+				Description: "List the skills and certificates needed to work on a code — its own and those inherited from parent codes.",
+				ToolName:    "UteamupCodecatalogRequirements",
+				HTTPMethod:  "GET",
+				RESTPath:    "entries/by-guid/{guid}/requirements",
+				Args: []ArgDef{
+					{Name: "guid", Description: "Code catalog entry ExternalGuid", Required: true, Type: "non-empty-uuid"},
+				},
+			},
+			{
+				Name:        "set-requirements",
+				Description: "Replace the skills and certificates set on a code itself; child codes inherit them. Both lists are replaced: an omitted list is cleared. Inherited requirements are changed on the parent code.",
+				ToolName:    "UteamupCodecatalogSetRequirements",
+				HTTPMethod:  "PUT",
+				RESTPath:    "entries/by-guid/{guid}/requirements",
+				Args: []ArgDef{
+					{Name: "guid", Description: "Code catalog entry ExternalGuid", Required: true, Type: "non-empty-uuid"},
+				},
+				Flags: []FlagDef{
+					{Name: "skills-file", BodyName: "skills", Description: "JSON file with the complete skill list: [{\"skillGuid\": \"...\", \"minimumProficiencyLevel\": 3}] (level 1-5 is optional; [] clears the skills)", Type: "string", JSONFile: true},
+					{Name: "certificates", BodyName: "certificateGuids", Description: "Certificate GUIDs — repeatable or comma-separated (replaces the current set)", Type: "stringSlice"},
+				},
+			},
+			{
+				Name:        "criticality-queue",
+				Description: "Priority list: open work orders and alerts on coded assets, ordered by the code's criticality class (A → B → C → none, inherited from the parent when not set on the code) and then by due or trigger time.",
+				ToolName:    "UteamupCodecatalogCriticalityQueue",
+				HTTPMethod:  "GET",
+				RESTPath:    "criticality-queue",
+				Flags: []FlagDef{
+					{Name: "page", Short: "p", Description: "Page number, from 1", Default: 1, Type: "int"},
+					{Name: "page-size", Short: "s", Description: "Rows per page (1-100)", Default: 25, Type: "int"},
+					{Name: "criticality", Description: "Only this class: A, B, C, D or none", Type: "string", AllowedValues: []string{"A", "B", "C", "D", "none"}},
+					{Name: "kind", Description: "Only work orders or only alerts: workorder or alert", Type: "string", AllowedValues: []string{"workorder", "alert"}},
+					{Name: "search", Description: "Text matched against the code, code name and record title (max 100 characters)", Type: "string"},
+				},
 			},
 		},
 	})
