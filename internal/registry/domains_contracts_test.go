@@ -1,6 +1,9 @@
 package registry
 
-import "testing"
+import (
+	"net/http"
+	"testing"
+)
 
 func findLabourRateDomain(t *testing.T) *Domain {
 	t.Helper()
@@ -183,4 +186,69 @@ func TestContractCreateAndUpdateSendFormData(t *testing.T) {
 		return
 	}
 	t.Fatal("expected the contract domain to be registered")
+}
+
+// A home lists its insurance policies with GET /api/contracts?type=insurance; the type is a fixed
+// set so a free value cannot reshape the query, and the tenant comes from the session.
+func TestContractListByTypeFiltersOnTheContractsRoot(t *testing.T) {
+	d := findDomain("contract")
+	if d == nil {
+		t.Fatal("expected the contract domain to be registered")
+	}
+	action := findAction(d, "list-by-type")
+	if action == nil {
+		t.Fatal("contract domain is missing list-by-type")
+	}
+	if action.HTTPMethod != "GET" || !action.UseDomainBasePath || action.ToolName != "uteamup_contract_list_by_type" {
+		t.Errorf("list-by-type = %s (base %v) via %s", action.HTTPMethod, action.UseDomainBasePath, action.ToolName)
+	}
+	if path, _ := buildRESTPath(d, *action, map[string]any{}); path != "/api/contracts" {
+		t.Errorf("list-by-type path = %q, want /api/contracts", path)
+	}
+	flags := flagsToMap(action.Flags)
+	typeFlag := flags["type"]
+	if typeFlag.QueryName != "type" || !typeFlag.Required || !containsExact(typeFlag.AllowedValues, "insurance") {
+		t.Errorf("--type must be a required query value that allows insurance, got %+v", typeFlag)
+	}
+	if containsExact(typeFlag.AllowedValues, "7") {
+		t.Error("--type must take names, not enum numbers")
+	}
+	if flags["archived"].QueryName != "archived" || len(flags) != 2 {
+		t.Errorf("list-by-type flags = %+v, want only --type and --archived", flags)
+	}
+}
+
+func TestContractListByTypeSendsTheTypeAsQuery(t *testing.T) {
+	factory, logger := associationTestFactory(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != "/api/contracts" {
+			t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
+		}
+		if r.URL.Query().Get("type") != "insurance" || r.URL.Query().Get("archived") != "true" {
+			t.Errorf("query = %s, want type=insurance and archived=true", r.URL.RawQuery)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`[]`))
+	})
+	format := "json"
+	d := findDomain("contract")
+	command := buildActionCommand(d, *findAction(d, "list-by-type"), factory, logger, &format, nil)
+	command.SetArgs([]string{"--type", "insurance", "--archived"})
+	if err := command.Execute(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestContractListByTypeRejectsAnUnknownType(t *testing.T) {
+	factory, logger := associationTestFactory(t, func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("no request may be sent, got %s %s", r.Method, r.URL.Path)
+	})
+	format := "json"
+	d := findDomain("contract")
+	command := buildActionCommand(d, *findAction(d, "list-by-type"), factory, logger, &format, nil)
+	command.SilenceUsage = true
+	command.SilenceErrors = true
+	command.SetArgs([]string{"--type", "policy"})
+	if err := command.Execute(); err == nil {
+		t.Fatal("expected an unknown type to be refused")
+	}
 }

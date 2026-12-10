@@ -69,11 +69,12 @@ func TestShareManagementActionsAllRequireTheEntityType(t *testing.T) {
 		if !flag.Required {
 			t.Errorf("%s: --entity-type must be required", name)
 		}
-		if len(flag.AllowedValues) != 3 ||
+		if len(flag.AllowedValues) != 4 ||
 			!containsExact(flag.AllowedValues, "asset") ||
 			!containsExact(flag.AllowedValues, "assetgroup") ||
-			!containsExact(flag.AllowedValues, "workpermit") {
-			t.Errorf("%s: --entity-type AllowedValues = %v, want [asset assetgroup workpermit]", name, flag.AllowedValues)
+			!containsExact(flag.AllowedValues, "workpermit") ||
+			!containsExact(flag.AllowedValues, "homeproperty") {
+			t.Errorf("%s: --entity-type AllowedValues = %v, want [asset assetgroup workpermit homeproperty]", name, flag.AllowedValues)
 		}
 	}
 
@@ -127,6 +128,8 @@ func TestShareRoutesExpandFromTheirFlagsAndArgs(t *testing.T) {
 	}{
 		{"create", map[string]any{"entityType": "assetgroup"}, "/api/share/assetgroup"},
 		{"create", map[string]any{"entityType": "workpermit"}, "/api/share/workpermit"},
+		{"create", map[string]any{"entityType": "homeproperty"}, "/api/share/homeproperty"},
+		{"list", map[string]any{"entityType": "homeproperty", "targetGuid": "p-1"}, "/api/share/homeproperty/by-target/p-1"},
 		{"list", map[string]any{"entityType": "asset", "targetGuid": "a-1"}, "/api/share/asset/by-target/a-1"},
 		{"update", map[string]any{"shareGuid": "s-1"}, "/api/share/s-1"},
 		{"revoke", map[string]any{"shareGuid": "s-1"}, "/api/share/s-1"},

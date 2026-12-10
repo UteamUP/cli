@@ -2,7 +2,7 @@ package registry
 
 func init() {
 	// Routes mirror EntityShareController (/api/share/*). The management routes are
-	// per-kind (api/share/asset, api/share/assetgroup, api/share/workpermit), so --entity-type fills the route
+	// per-kind (api/share/asset, api/share/assetgroup, api/share/workpermit, api/share/homeproperty), so --entity-type fills the route
 	// segment as well as naming the permission pair the backend requires. Its
 	// AllowedValues are the escaping: RESTPath expansion does not escape, so an
 	// unconstrained flag there would let a caller reshape the route.
@@ -12,14 +12,14 @@ func init() {
 	// they are exercising, exactly as the MCP tools do — but it travels on the query
 	// string there so it never lands in a body the update model does not declare.
 	shareGuid := ArgDef{Name: "shareGuid", Description: "Share GUID", Required: true, Type: "non-empty-uuid"}
-	const entityTypeDescription = "What is being shared: asset, assetgroup or workpermit"
+	const entityTypeDescription = "What is being shared: asset, assetgroup, workpermit or homeproperty (a UteamUP Home property's condition sheet)"
 	routeEntityType := FlagDef{
 		Name:          "entity-type",
 		BodyName:      "entityType",
 		Description:   entityTypeDescription,
 		Required:      true,
 		Type:          "string",
-		AllowedValues: []string{"asset", "assetgroup", "workpermit"},
+		AllowedValues: []string{"asset", "assetgroup", "workpermit", "homeproperty"},
 	}
 	queryEntityType := FlagDef{
 		Name:          "entity-type",
@@ -27,7 +27,7 @@ func init() {
 		Description:   entityTypeDescription + " — names the permission pair this call exercises",
 		Required:      true,
 		Type:          "string",
-		AllowedValues: []string{"asset", "assetgroup", "workpermit"},
+		AllowedValues: []string{"asset", "assetgroup", "workpermit", "homeproperty"},
 	}
 
 	Register(&Domain{
@@ -48,7 +48,7 @@ func init() {
 					{Name: "email", Description: "Email of an existing UteamUP user (omit for an anonymous link)", Type: "string"},
 					{Name: "access-level", BodyName: "accessLevel", Description: "Ceiling: read (default), update or write. No section may exceed it", Default: "read", Type: "string"},
 					{Name: "section", BodyName: "sections", Description: "Per-section scope as key=level, repeatable (e.g. --section diagram=update --section meters=none). Omit for the safe default grid", Type: "stringSlice"},
-					{Name: "expires-in-days", BodyName: "expiresInDays", Description: "Days until the share expires, 1-365 (default 30)", Type: "int"},
+					{Name: "expires-in-days", BodyName: "expiresInDays", Description: "Days until the share expires, 1-365 (default 30; 14 for a homeproperty)", Type: "int"},
 					{Name: "note", Description: "Optional note shown to the recipient", Type: "string"},
 				},
 			},

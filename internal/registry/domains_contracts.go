@@ -1,5 +1,15 @@
 package registry
 
+var contractTypes = []string{"service", "maintenance", "purchase", "lease", "license", "subscription", "other", "insurance"}
+
+// The insurance policy fields travel in the --from-json object like every other contract field.
+const contractInsuranceFieldsHelp = "An insurance policy is type Insurance with renewalDate, policyKind " +
+	"(Fire, Property, Contents, Liability or Other), insurerName, deductible, sumInsured and coveredPerils " +
+	"(comma-separated codes, e.g. water,fire,storm)"
+
+const contractUpdateHelp = "Update a contract by public GUID; omitted payer fields preserve attribution, empty payerType " +
+	"clears it; omitted insurance fields keep their values. " + contractInsuranceFieldsHelp
+
 func init() {
 	// APIPath is explicit because buildRESTPath would otherwise derive "/api/contract" from the
 	// singular domain name, while ContractsController is [Route("api/[controller]")] and so
@@ -12,6 +22,18 @@ func init() {
 		Actions: []Action{
 			{Name: "list", Description: "List records", ToolName: "UteamupContractList", Flags: paginationFlags()},
 			{
+				Name:              "list-by-type",
+				Description:       "List contracts of one type; --type insurance lists a home's insurance policies with insurer, cover and renewal date",
+				ToolName:          "uteamup_contract_list_by_type",
+				HTTPMethod:        "GET",
+				UseDomainBasePath: true,
+				RejectExtraArgs:   true,
+				Flags: []FlagDef{
+					{Name: "type", QueryName: "type", Description: "Contract type", Required: true, Type: "string", AllowedValues: contractTypes},
+					{Name: "archived", QueryName: "archived", Description: "List only archived contracts", Type: "bool"},
+				},
+			},
+			{
 				Name:        "get",
 				Description: "Get a contract by public GUID, with its people, price and billing period",
 				ToolName:    "UteamupContractGetByGuid",
@@ -20,10 +42,10 @@ func init() {
 				Args:        []ArgDef{{Name: "contractGuid", Description: "Public contract GUID", Required: true, Type: "string"}},
 			},
 			// ContractsController binds [FromForm] models, so create and update send form fields.
-			{Name: "create", Description: "Create a contract; optional payerType Company/Private/External and payerName", ToolName: "UteamupContractCreate", FormBody: true, Flags: []FlagDef{jsonFlag()}},
+			{Name: "create", Description: "Create a contract; optional payerType Company/Private/External and payerName. " + contractInsuranceFieldsHelp, ToolName: "UteamupContractCreate", FormBody: true, Flags: []FlagDef{jsonFlag()}},
 			{
 				Name:        "update",
-				Description: "Update a contract by public GUID; omitted payer fields preserve attribution, empty payerType clears it",
+				Description: contractUpdateHelp,
 				ToolName:    "UteamupContractUpdateByGuid",
 				HTTPMethod:  "PUT",
 				RESTPath:    "by-guid/{contractGuid}",
