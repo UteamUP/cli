@@ -16,8 +16,22 @@ func TestLabourMarketplaceWorkspaceDomain(t *testing.T) {
 	if domain.APIPath != "/api/labour-marketplace" {
 		t.Fatalf("unexpected API path %q", domain.APIPath)
 	}
-	if len(domain.Actions) != 6 {
-		t.Fatalf("expected six actions, got %d", len(domain.Actions))
+	if len(domain.Actions) != 8 {
+		t.Fatalf("expected eight actions, got %d", len(domain.Actions))
+	}
+	tenders := *findAction(domain, "project-tenders")
+	if tenders.RESTPath != "projects/{projectGuid}/tenders" || tenders.HTTPMethod != "GET" || !tenders.RejectExtraArgs {
+		t.Fatalf("unexpected project tenders contract %#v", tenders)
+	}
+	if len(tenders.Args) != 1 || tenders.Args[0].Type != "non-empty-uuid" || !tenders.Args[0].Required || len(tenders.Flags) != 0 {
+		t.Fatal("project tenders must require exactly one project GUID and accept nothing else")
+	}
+	states := *findAction(domain, "project-tender-states")
+	if states.RESTPath != "projects/tender-states" || states.HTTPMethod != "GET" || !states.RejectExtraArgs {
+		t.Fatalf("unexpected tender states contract %#v", states)
+	}
+	if len(states.Args) != 0 || len(states.Flags) != 0 {
+		t.Fatal("tender states are scoped server-side and must not accept selectors")
 	}
 	action := *findAction(domain, "me")
 	if action.Name != "me" || action.ToolName != "UteamupLabourMarketplaceWorkspaceMe" {

@@ -64,6 +64,15 @@ func init() {
 					{Name: "reason", Description: "Auditable reason for the roster change", Type: "string", Required: true},
 				},
 			},
+			{
+				Name: "project-tenders", Description: "List the Lagerbanki tenders of one project with offers, award and the shared 3D area",
+				ToolName: "UteamupLabourProjectTenders", HTTPMethod: "GET", RESTPath: "projects/{projectGuid}/tenders", RejectExtraArgs: true,
+				Args: []ArgDef{{Name: "projectGuid", Description: "Project public GUID", Required: true, Type: "non-empty-uuid"}},
+			},
+			{
+				Name: "project-tender-states", Description: "Show which visible projects are out to tender or have a contractor hired",
+				ToolName: "UteamupLabourProjectTenderStates", HTTPMethod: "GET", RESTPath: "projects/tender-states", RejectExtraArgs: true,
+			},
 		},
 	})
 }
