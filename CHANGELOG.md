@@ -5,6 +5,13 @@ All notable changes to the UteamUP CLI will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.21.0](https://github.com/UteamUP/cli/compare/6.20.0...6.21.0) (2026-12-11)
+
+
+### Features
+
+* **registry:** add workorder-quote-request (RFQ) commands (UTE-4320) ([#245](https://github.com/UteamUP/cli/issues/245)) ([e6cbaef](https://github.com/UteamUP/cli/commit/e6cbaef436f219e4d930f7dc4917e206127b6920))
+
 ## [6.18.4](https://github.com/UteamUP/cli/compare/6.18.3...6.18.4) (2026-12-06)
 
 
