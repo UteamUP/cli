@@ -108,6 +108,20 @@ func init() {
 				{Name: "q", Description: "Case-insensitive text match over FileName + Title", Default: ""},
 				{Name: "limit", Description: "Max rows (1-10000)", Default: 5000, Type: "int"},
 			}},
+			Action{Name: "photos", Description: "List photos newest first for the photo gallery, with duplicate collapsing, code filters and project periods", ToolName: "UteamupDocumentPhotos", HTTPMethod: "GET", RESTPath: "photos", Flags: []FlagDef{
+				{Name: "from", Description: "Range start (ISO 8601), inclusive", Type: "string"},
+				{Name: "to", Description: "Range end (ISO 8601), exclusive", Type: "string"},
+				{Name: "code-guid", Description: "Only photos tagged with this industry code GUID", Type: "uuid"},
+				{Name: "untagged-only", Description: "Only photos without any industry code", Type: "bool"},
+				{Name: "include-duplicates", Description: "Include every copy of identical photos (default keeps the oldest)", Type: "bool"},
+				{Name: "project-guid", Description: "Project GUID whose stages are returned as periods", Type: "uuid"},
+				{Name: "page", Short: "p", Description: "Page number, from 1", Default: 1, Type: "int"},
+				{Name: "page-size", Short: "s", Description: "Photos per page (1-200)", Default: 50, Type: "int"},
+			}},
+			Action{Name: "attach-many", Description: "Tag many documents (for example photos) with one industry code; safe to repeat", ToolName: "UteamupDocumentplacementAttachMany", HTTPMethod: "POST", RESTBasePath: "/api/documentplacement", RESTPath: "attach-many", Flags: []FlagDef{
+				{Name: "code-guid", BodyName: "codeGuid", Description: "Industry code GUID", Required: true, Type: "non-empty-uuid"},
+				{Name: "documents", BodyName: "documentGuids", Description: "Document GUIDs, 1-500 — repeatable or comma-separated", Required: true, Type: "stringSlice"},
+			}},
 			Action{Name: "get-library-history", Description: "Read library membership and exact versions at an instant, with explicit unknown history", ToolName: "UteamupDocumentGetLibraryHistory", HTTPMethod: "GET", RESTPath: "library-history", Flags: []FlagDef{
 				{Name: "at", Description: "Historical ISO 8601 instant; omitted on the first page to use server time"},
 				{Name: "cursor", Description: "Opaque continuation from the previous page; preserves instant and scope"},
