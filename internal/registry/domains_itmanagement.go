@@ -17,6 +17,13 @@ func init() {
 				RESTPath:    "dashboard",
 			},
 			{
+				Name:        "advisory-assessment",
+				Description: "List public CISA KEV, NVD and MSRC advisories matching the tenant's Azure resource types (candidates only, never confirmed findings)",
+				ToolName:    "UteamupITManagementSecurityAdvisoryAssessment",
+				HTTPMethod:  "GET",
+				RESTPath:    "security/advisories/assessment",
+			},
+			{
 				Name:        "alerts",
 				Description: "List IT alerts with state, severity, source, asset and time filters",
 				ToolName:    "UteamupITManagementAlertsList",
