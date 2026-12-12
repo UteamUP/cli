@@ -156,3 +156,44 @@ func assertMaintenanceFlag(
 
 	t.Fatalf("action %q is missing flag %q", action.Name, name)
 }
+
+func TestMaintenancePlanItemWritesSendTheManualReference(t *testing.T) {
+	const documentGUID = "44444444-4444-4444-8444-444444444444"
+	tests := []struct {
+		args     []string
+		method   string
+		wantPath string
+	}{
+		{[]string{"item-add", codingTestGUID}, "POST", "/api/v1/maintenanceplans/" + codingTestGUID + "/items"},
+		{[]string{"item-update", codingTestGUID}, "PUT", "/api/v1/maintenanceplans/items/" + codingTestGUID},
+	}
+	for _, test := range tests {
+		t.Run(test.args[0], func(t *testing.T) {
+			args := append(test.args, "--name", "Oil change", "--manual-document-guid", documentGUID, "--manual-page-number", "42")
+			request, err := runCodingCommand(t, "asset-maintenance-plan", args...)
+			if err != nil {
+				t.Fatalf("%s: %v", test.args[0], err)
+			}
+			if request.method != test.method || request.path != test.wantPath {
+				t.Fatalf("request = %s %s, want %s %s", request.method, request.path, test.method, test.wantPath)
+			}
+			if request.body["manualDocumentGuid"] != documentGUID {
+				t.Errorf("manualDocumentGuid = %#v, want %s", request.body["manualDocumentGuid"], documentGUID)
+			}
+			if request.body["manualPageNumber"] != float64(42) {
+				t.Errorf("manualPageNumber = %#v, want 42", request.body["manualPageNumber"])
+			}
+		})
+	}
+}
+
+func TestMaintenancePlanItemRejectsAnInvalidManualDocumentGuid(t *testing.T) {
+	request, err := runCodingCommand(t, "asset-maintenance-plan", "item-add", codingTestGUID,
+		"--name", "Oil change", "--manual-document-guid", "nope")
+	if err == nil {
+		t.Fatal("expected a GUID validation error")
+	}
+	if request != nil {
+		t.Fatalf("sent %s %s despite the invalid GUID", request.method, request.path)
+	}
+}

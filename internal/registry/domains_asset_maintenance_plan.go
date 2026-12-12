@@ -38,6 +38,8 @@ func init() {
 		{Name: "workorder-template-external-guid", BodyName: "workorderTemplateExternalGuid", Description: "Optional workorder template external GUID", Type: "string"},
 		{Name: "required-for-warranty", BodyName: "isRequiredForWarranty", Description: "Whether completion is required for warranty", Type: "bool"},
 		{Name: "required-for-certification", BodyName: "isRequiredForCertification", Description: "Whether completion is required for certification", Type: "bool"},
+		{Name: "manual-document-guid", BodyName: "manualDocumentGuid", Description: "Manual (document GUID in this company) the task comes from", Type: "uuid"},
+		{Name: "manual-page-number", BodyName: "manualPageNumber", Description: "Page in the manual (1-100000)", Type: "int"},
 	}
 
 	templateFlags := []FlagDef{
