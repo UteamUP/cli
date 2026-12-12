@@ -4,56 +4,106 @@ package registry
 // (UTE-4318) and the GUID routes on WorkorderQuoteRequestController
 // (api/workorder-quote-requests/*).
 //
-// create and send go through MCP: the REST create body is keyed by integer
-// work order id, and the REST send route sends immediately, whereas the MCP
-// send tool previews first and only emails suppliers when confirmed=true.
+// Create and send use the shared MCP inputs for both sources. The send tool
+// previews the email until the caller explicitly confirms delivery.
 func init() {
 	Register(&Domain{
 		Name:        "workorder-quote-request",
 		Aliases:     []string{"rfq", "quote-request", "workorder-quote-requests"},
-		Description: "Requests for quote (RFQ) sent to suppliers for a work order",
+		Description: "Supplier quote requests and customer offers for work orders and projects",
 		APIPath:     "/api/workorder-quote-requests",
 		Actions: []Action{
 			{
 				Name:        "list",
-				Description: "List the RFQs of a work order, with supplier statuses and received replies",
+				Description: "List quotes and supplier replies for a work order",
 				ToolName:    "UteamupWorkorderQuoteRequestList",
 				RESTPath:    "workorder/by-guid/{workorderGuid}",
 				Args:        []ArgDef{{Name: "workorderGuid", Description: "Work order GUID", Required: true, Type: "uuid"}},
 			},
 			{
 				Name:        "get",
-				Description: "Get an RFQ by GUID, with supplier statuses and received replies/quotes",
+				Description: "Get a work order quote and its recipient statuses",
 				ToolName:    "UteamupWorkorderQuoteRequestGet",
 				RESTPath:    "by-guid/{quoteRequestGuid}",
 				Args:        []ArgDef{{Name: "quoteRequestGuid", Description: "Quote request GUID", Required: true, Type: "uuid"}},
 			},
 			{
+				Name:        "project-list",
+				Description: "List quotes for a project",
+				ToolName:    "UteamupWorkorderQuoteRequestList",
+				RESTPath:    "project/{projectGuid}",
+				Args:        []ArgDef{{Name: "projectGuid", Description: "Project GUID", Required: true, Type: "uuid"}},
+			},
+			{
+				Name:        "project-get",
+				Description: "Get a quote created directly on a project",
+				ToolName:    "UteamupWorkorderQuoteRequestGet",
+				RESTPath:    "project/{projectGuid}/{quoteRequestGuid}",
+				Args: []ArgDef{
+					{Name: "projectGuid", Description: "Project GUID", Required: true, Type: "uuid"},
+					{Name: "quoteRequestGuid", Description: "Quote GUID", Required: true, Type: "uuid"},
+				},
+			},
+			{
 				Name:        "create",
-				Description: "Create a draft RFQ linked to a work order (never sends; use send)",
+				Description: "Save a supplier request or customer offer as a draft",
 				ToolName:    "UteamupWorkorderQuoteRequestCreate",
 				MCPOnly:     true,
 				Flags: []FlagDef{
-					{Name: "workorder-guid", BodyName: "workorderGuid", Description: "Work order GUID", Type: "non-empty-uuid", Required: true},
+					{Name: "workorder-guid", BodyName: "workorderGuid", Description: "Work order GUID, or provide --project-guid", Type: "non-empty-uuid"},
+					{Name: "project-guid", BodyName: "projectGuid", Description: "Project GUID, or provide --workorder-guid", Type: "non-empty-uuid"},
 					{Name: "subject", Description: "Email subject line", Type: "string", Required: true},
 					{Name: "body", Description: "Email body text", Type: "string", Required: true},
 					{Name: "vendor-guids", BodyName: "vendorGuids", Description: "Vendor GUIDs to include as suppliers (comma-separated or repeated)", Type: "stringSlice"},
 					{Name: "supplier-emails", BodyName: "supplierEmails", Description: "Supplier email addresses (comma-separated or repeated)", Type: "stringSlice"},
 					{Name: "specifications", Description: "Technical specifications", Type: "string"},
-					{Name: "document-guids", BodyName: "documentGuids", Description: "GUIDs of work order documents/photos to attach", Type: "stringSlice"},
+					{Name: "document-guids", BodyName: "documentGuids", Description: "GUIDs of documents attached to the source record", Type: "stringSlice"},
 					{Name: "attachment-urls", BodyName: "attachmentUrls", Description: "Attachment URLs", Type: "stringSlice"},
-					{Name: "sender-mode", BodyName: "senderMode", Description: "Uteamup (default, replies route back to the work order) or UserEmail", Type: "string"},
+					{Name: "sender-mode", BodyName: "senderMode", Description: "UserEmail (default) or Uteamup for configured automatic reply routing", Type: "string"},
 					{Name: "sender-email", BodyName: "senderEmail", Description: "Sender email when sender-mode is UserEmail", Type: "string"},
+					{Name: "customer-offer-file", BodyName: "customerOffer", Description: "JSON file with email, amount and currency for a customer offer", Type: "string", JSONFile: true},
 				},
 			},
 			{
 				Name:        "send",
-				Description: "Preview a draft RFQ; add --confirmed to email it to its suppliers",
+				Description: "Preview a draft quote. Add --confirmed to email the listed recipients",
 				ToolName:    "UteamupWorkorderQuoteRequestSend",
 				MCPOnly:     true,
 				Args:        []ArgDef{{Name: "quoteRequestGuid", Description: "Quote request GUID", Required: true, Type: "uuid"}},
 				Flags: []FlagDef{
 					{Name: "confirmed", Description: "Send the email (default false returns a preview only)", Type: "bool", Default: false},
+					{Name: "project-guid", BodyName: "projectGuid", Description: "Project GUID for a quote created on a project", Type: "non-empty-uuid"},
+				},
+			},
+			{
+				Name:        "project-accept",
+				Description: "Accept a supplier quote on a project and create a purchase order",
+				ToolName:    "UteamupWorkorderQuoteRequestAccept",
+				HTTPMethod:  "POST",
+				RESTPath:    "project/{projectGuid}/{quoteRequestGuid}/suppliers/by-guid/{supplierGuid}/accept",
+				Args: []ArgDef{
+					{Name: "projectGuid", Description: "Project GUID", Required: true, Type: "uuid"},
+					{Name: "quoteRequestGuid", Description: "Quote GUID", Required: true, Type: "uuid"},
+					{Name: "supplierGuid", Description: "Supplier recipient GUID", Required: true, Type: "uuid"},
+				},
+				Flags: []FlagDef{
+					{Name: "accepted-amount", BodyName: "acceptedAmount", Description: "Accepted quote amount", Type: "decimal"},
+					{Name: "currency", Description: "Currency code, e.g. ISK, EUR, USD", Type: "string"},
+					{Name: "notes", Description: "Acceptance notes", Type: "string"},
+				},
+			},
+			{
+				Name:        "record-reply",
+				Description: "Record a reply already received from a supplier",
+				ToolName:    "UteamupWorkorderQuoteRequestRecordReply",
+				MCPOnly:     true,
+				Args: []ArgDef{
+					{Name: "quoteRequestGuid", Description: "Quote GUID", Required: true, Type: "uuid"},
+					{Name: "supplierGuid", Description: "Supplier recipient GUID", Required: true, Type: "uuid"},
+				},
+				Flags: []FlagDef{
+					{Name: "reply-file", BodyName: "model", Description: "JSON file with bodyText and optional quotedAmount and currency", Type: "string", JSONFile: true, Required: true},
+					{Name: "project-guid", BodyName: "projectGuid", Description: "Project GUID for a quote created on a project", Type: "non-empty-uuid"},
 				},
 			},
 			{

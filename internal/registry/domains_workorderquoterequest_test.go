@@ -39,9 +39,13 @@ func TestQuoteRequestActionsMatchBackendContract(t *testing.T) {
 	}{
 		{"list", "UteamupWorkorderQuoteRequestList", "", "workorder/by-guid/{workorderGuid}", false},
 		{"get", "UteamupWorkorderQuoteRequestGet", "", "by-guid/{quoteRequestGuid}", false},
+		{"project-list", "UteamupWorkorderQuoteRequestList", "", "project/{projectGuid}", false},
+		{"project-get", "UteamupWorkorderQuoteRequestGet", "", "project/{projectGuid}/{quoteRequestGuid}", false},
 		{"create", "UteamupWorkorderQuoteRequestCreate", "", "", true},
 		{"send", "UteamupWorkorderQuoteRequestSend", "", "", true},
 		{"accept", "UteamupWorkorderQuoteRequestAccept", "POST", "by-guid/{quoteRequestGuid}/suppliers/by-guid/{supplierGuid}/accept", false},
+		{"project-accept", "UteamupWorkorderQuoteRequestAccept", "POST", "project/{projectGuid}/{quoteRequestGuid}/suppliers/by-guid/{supplierGuid}/accept", false},
+		{"record-reply", "UteamupWorkorderQuoteRequestRecordReply", "", "", true},
 	}
 	for _, c := range cases {
 		a := findAction(d, c.name)
@@ -123,23 +127,28 @@ func TestQuoteRequestCreateAndSendFlags(t *testing.T) {
 		"workorder-guid": "workorderGuid", "vendor-guids": "vendorGuids", "supplier-emails": "supplierEmails",
 		"document-guids": "documentGuids", "attachment-urls": "attachmentUrls",
 		"sender-mode": "senderMode", "sender-email": "senderEmail",
+		"project-guid": "projectGuid", "customer-offer-file": "customerOffer",
 	} {
 		f, ok := flags[name]
 		if !ok || f.BodyName != body {
 			t.Errorf("create: flag %s must map to %s, got %+v", name, body, f)
 		}
 	}
-	for _, name := range []string{"workorder-guid", "subject", "body"} {
+	for _, name := range []string{"subject", "body"} {
 		if !flags[name].Required {
 			t.Errorf("create: flag %s must be required", name)
 		}
+	}
+	if flags["workorder-guid"].Required || flags["project-guid"].Required || !flags["customer-offer-file"].JSONFile {
+		t.Error("create must support either source and read a structured customer offer")
 	}
 	if _, ok := flags["workorder-id"]; ok {
 		t.Error("create must not accept an integer work order id")
 	}
 
 	send := findAction(d, "send")
-	if len(send.Flags) != 1 || send.Flags[0].Name != "confirmed" || send.Flags[0].Type != "bool" || send.Flags[0].Default != false {
-		t.Errorf("send: expected a single bool --confirmed flag defaulting to false, got %+v", send.Flags)
+	if len(send.Flags) != 2 || send.Flags[0].Name != "confirmed" || send.Flags[0].Type != "bool" || send.Flags[0].Default != false ||
+		send.Flags[1].BodyName != "projectGuid" {
+		t.Errorf("send: expected --confirmed defaulting to false and optional --project-guid, got %+v", send.Flags)
 	}
 }
