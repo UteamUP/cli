@@ -449,6 +449,20 @@ func EncodeFormFields(params map[string]any, objectFields ...string) ([]byte, st
 			return nil, "", err
 		}
 	}
+	var buf bytes.Buffer
+	writer := multipart.NewWriter(&buf)
+	if err := writeFormFields(writer, params); err != nil {
+		return nil, "", err
+	}
+	if err := writer.Close(); err != nil {
+		return nil, "", fmt.Errorf("building form body: %w", err)
+	}
+	return buf.Bytes(), writer.FormDataContentType(), nil
+}
+
+// writeFormFields writes params as PascalCased form fields in key order; lists become
+// repeated keys, matching the web app's FormData.
+func writeFormFields(writer *multipart.Writer, params map[string]any) error {
 	keys := make([]string, 0, len(params))
 	for key := range params {
 		if key != "id" {
@@ -457,24 +471,19 @@ func EncodeFormFields(params map[string]any, objectFields ...string) ([]byte, st
 	}
 	sort.Strings(keys)
 
-	var buf bytes.Buffer
-	writer := multipart.NewWriter(&buf)
 	for _, key := range keys {
 		name := pascalCase(key)
 		values, err := formValues(key, params[key])
 		if err != nil {
-			return nil, "", err
+			return err
 		}
 		for _, value := range values {
 			if err := writer.WriteField(name, value); err != nil {
-				return nil, "", fmt.Errorf("building form body: %w", err)
+				return fmt.Errorf("building form body: %w", err)
 			}
 		}
 	}
-	if err := writer.Close(); err != nil {
-		return nil, "", fmt.Errorf("building form body: %w", err)
-	}
-	return buf.Bytes(), writer.FormDataContentType(), nil
+	return nil
 }
 
 func formValues(key string, value any) ([]string, error) {
@@ -791,6 +800,17 @@ const maxMultipartUploadBytes = 100 * 1024 * 1024
 // List<IFormFile> (e.g. journal image attach). The combined file size may not
 // exceed 100 MB. Params travel on the query string; headers mirror CallREST.
 func (c *APIClient) CallRESTUploadFiles(ctx context.Context, method, path, fileField string, filePaths []string, params map[string]any, extraHeaders map[string]string, actionName string) (json.RawMessage, error) {
+	return c.callRESTMultipart(ctx, method, path, fileField, filePaths, params, nil, extraHeaders, actionName)
+}
+
+// CallRESTUploadForm sends one local file plus params as multipart/form-data fields
+// in the same body, for endpoints that bind IFormFile together with a [FromForm]
+// model (for example the SCADA log import). Field names follow CallRESTForm.
+func (c *APIClient) CallRESTUploadForm(ctx context.Context, method, path, fileField, filePath string, params map[string]any, extraHeaders map[string]string, actionName string) (json.RawMessage, error) {
+	return c.callRESTMultipart(ctx, method, path, fileField, []string{filePath}, nil, params, extraHeaders, actionName)
+}
+
+func (c *APIClient) callRESTMultipart(ctx context.Context, method, path, fileField string, filePaths []string, queryParams, formParams map[string]any, extraHeaders map[string]string, actionName string) (json.RawMessage, error) {
 	if len(filePaths) == 0 {
 		return nil, fmt.Errorf("at least one file is required")
 	}
@@ -827,6 +847,9 @@ func (c *APIClient) CallRESTUploadFiles(ctx context.Context, method, path, fileF
 		}
 		fileNames = append(fileNames, filepath.Base(filePath))
 	}
+	if err := writeFormFields(writer, formParams); err != nil {
+		return nil, err
+	}
 	if err := writer.Close(); err != nil {
 		return nil, fmt.Errorf("building multipart body: %w", err)
 	}
@@ -838,7 +861,7 @@ func (c *APIClient) CallRESTUploadFiles(ctx context.Context, method, path, fileF
 	if err != nil {
 		return nil, err
 	}
-	query := buildQueryString(params, actionName)
+	query := buildQueryString(queryParams, actionName)
 
 	execute := func(t requestTarget) (json.RawMessage, error) {
 		var result json.RawMessage

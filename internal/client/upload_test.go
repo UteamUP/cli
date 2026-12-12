@@ -116,3 +116,59 @@ func TestCallRESTUploadLimitedRejectsOversizedFileBeforeRequest(t *testing.T) {
 		t.Fatal("expected oversized upload validation error")
 	}
 }
+
+func TestCallRESTUploadFormSendsFieldsInTheMultipartBody(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+
+	uploadPath := filepath.Join(t.TempDir(), "alarms.csv")
+	if err := os.WriteFile(uploadPath, []byte("15:14:02;042 MAV10CP001 trip"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	server := httptest.NewTLSServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		if request.URL.RawQuery != "" {
+			t.Errorf("fields leaked to the query string: %q", request.URL.RawQuery)
+		}
+		if err := request.ParseMultipartForm(1 << 20); err != nil {
+			t.Errorf("parsing multipart form: %v", err)
+			response.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		if got := request.FormValue("ClockSource"); got != "M+M PLC" {
+			t.Errorf("ClockSource = %q, want M+M PLC", got)
+		}
+		if got := request.FormValue("Year"); got != "2026" {
+			t.Errorf("Year = %q, want 2026", got)
+		}
+		file, header, err := request.FormFile("file")
+		if err != nil {
+			t.Errorf("reading multipart file: %v", err)
+			response.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		defer file.Close()
+		if header.Filename != "alarms.csv" {
+			t.Errorf("filename = %q, want alarms.csv", header.Filename)
+		}
+		response.Header().Set("Content-Type", "application/json")
+		_, _ = response.Write([]byte(`{}`))
+	}))
+	defer server.Close()
+	if err := auth.SaveToken(&auth.TokenData{
+		APIOrigin:   server.URL,
+		AccessToken: "secret-access-token",
+		ExpiresAt:   time.Now().Add(time.Hour),
+		TenantGUID:  "b966b8c7-04a4-45d4-aa51-519ecf2ef13a",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	apiClient := NewAPIClient(server.URL, time.Second, true, RetryOptions{MaxRetries: 0}, logging.New(logging.LevelError))
+	_, err := apiClient.CallRESTUploadForm(context.Background(), "POST", "/api/scadalog/imports", "file", uploadPath,
+		map[string]any{"clockSource": "M+M PLC", "year": 2026}, nil, "import")
+	if err != nil {
+		t.Fatal(err)
+	}
+}
