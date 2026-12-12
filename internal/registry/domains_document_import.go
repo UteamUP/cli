@@ -2,7 +2,8 @@ package registry
 
 // Document-import CLI surface — mirrors the MCP tools in
 // UteamUP_API/MCP/Tools/DocumentImportTools.cs and the SharePoint folder import in
-// DocumentIntakeTools.cs. Multipart upload and batch commit remain outside the CLI.
+// DocumentIntakeTools.cs, plus the email intake inbox and take-in. Multipart upload
+// (including .eml upload) and batch commit remain outside the CLI.
 
 func init() {
 	Register(&Domain{
@@ -40,6 +41,27 @@ func init() {
 				Flags: []FlagDef{
 					{Name: "folder", BodyName: "folderPath", Description: "The folder the items come from, as used for the preview", Type: "string"},
 					{Name: "items-file", BodyName: "items", Description: "JSON file with up to 200 items: [{\"itemId\": \"...\", \"title\": \"...\", \"kind\": \"drawing\", \"categoryGuid\": null, \"revision\": \"2.0\", \"author\": null, \"locationGuid\": null, \"codeGuids\": []}]", Required: true, Type: "string", JSONFile: true},
+				},
+			},
+			{
+				Name:        "email-inbox",
+				Description: "List uploaded .eml emails with sender, attachments and the industry codes detected in subject and body",
+				ToolName:    "UteamupDocumentimportEmailInbox",
+				HTTPMethod:  "GET",
+				RESTPath:    "email/inbox",
+				Flags: []FlagDef{
+					{Name: "status", QueryName: "status", Description: "pending (not yet taken in, default) or all", Default: "pending", Type: "string", AllowedValues: []string{"pending", "all"}},
+				},
+			},
+			{
+				Name:        "email-take-in",
+				Description: "Attach an uploaded email and all of its attachments to industry codes and mark it taken in",
+				ToolName:    "UteamupDocumentimportEmailTakeIn",
+				HTTPMethod:  "POST",
+				RESTPath:    "email/{documentGuid}/take-in",
+				Args:        []ArgDef{{Name: "documentGuid", Description: "Email intake document GUID", Required: true, Type: "uuid"}},
+				Flags: []FlagDef{
+					{Name: "codes", BodyName: "codeGuids", Description: "Industry code GUIDs — repeatable or comma-separated", Required: true, Type: "stringSlice"},
 				},
 			},
 		},

@@ -85,6 +85,11 @@ func init() {
 				},
 			},
 			{
+				Name: "item-used-on-codes", Description: "List the industry codes a stock item's part is used on, with the first drawing link per code",
+				ToolName: "UteamupStockItemUsedOnCodes", HTTPMethod: "GET", RESTPath: "items/{stockItemGuid}/used-on-codes",
+				Args: []ArgDef{{Name: "stockItemGuid", Description: "Stock item GUID", Required: true, Type: "uuid"}},
+			},
+			{
 				Name:        "list",
 				Description: "List stock locations",
 				ToolName:    "UteamupStockList",

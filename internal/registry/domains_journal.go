@@ -234,6 +234,39 @@ func init() {
 					{Name: "limit", Short: "l", Description: "Max results (server caps at 20)", Default: 8, Type: "int", QueryName: "limit"},
 				},
 			},
+			{
+				Name:        "measurement-suggestions",
+				Description: "List numbers found in journal text (value + unit near a code) that wait for confirmation before becoming meter readings",
+				ToolName:    "UteamupJournalMeasurementSuggestionsList",
+				HTTPMethod:  "GET",
+				RESTPath:    "measurement-suggestions",
+				Flags: []FlagDef{
+					{Name: "status", QueryName: "status", Description: "pending (default), confirmed, rejected or all", Default: "pending", Type: "string", AllowedValues: []string{"pending", "confirmed", "rejected", "all"}},
+					{Name: "journal-guid", QueryName: "journalGuid", Description: "Only suggestions from this journal entry", Type: "uuid"},
+					{Name: "page", Short: "p", QueryName: "page", Description: "Page number, from 1", Default: 1, Type: "int"},
+					{Name: "page-size", Short: "s", QueryName: "pageSize", Description: "Suggestions per page", Default: 50, Type: "int"},
+				},
+			},
+			{
+				Name:        "measurement-suggestion-confirm",
+				Description: "Confirm a pending measurement suggestion and record it as a meter reading; pass --value to correct it first",
+				ToolName:    "UteamupJournalMeasurementSuggestionConfirm",
+				HTTPMethod:  "POST",
+				RESTPath:    "measurement-suggestions/{suggestionGuid}/confirm",
+				Args:        []ArgDef{{Name: "suggestionGuid", Description: "Measurement suggestion GUID", Required: true, Type: "uuid"}},
+				Flags: []FlagDef{
+					{Name: "value", BodyName: "value", Description: "Corrected value; omit to keep the parsed value", Type: "decimal"},
+					{Name: "reading-at", BodyName: "readingAt", Description: "Reading time (ISO 8601); omit to use the journal time", Type: "string"},
+				},
+			},
+			{
+				Name:        "measurement-suggestion-reject",
+				Description: "Reject a pending measurement suggestion so no reading is recorded",
+				ToolName:    "UteamupJournalMeasurementSuggestionReject",
+				HTTPMethod:  "POST",
+				RESTPath:    "measurement-suggestions/{suggestionGuid}/reject",
+				Args:        []ArgDef{{Name: "suggestionGuid", Description: "Measurement suggestion GUID", Required: true, Type: "uuid"}},
+			},
 		}, recordArchiveActions("journal entry", "Journal.Delete")...),
 	})
 }

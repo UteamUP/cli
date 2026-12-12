@@ -211,6 +211,14 @@ func init() {
 					{Name: "as-of", BodyName: "asOf", Description: "Optional UTC evidence cutoff", Type: "string"},
 				},
 			},
+			{
+				Name:        "book",
+				Description: "Get the maintenance book for an industry code: plan items grouped by interval, manual pages and parts with missing part numbers",
+				ToolName:    "UteamupMaintenanceplanBook",
+				HTTPMethod:  "GET",
+				RESTPath:    "by-code/{codeGuid}/book",
+				Args:        []ArgDef{{Name: "codeGuid", Description: "Industry code GUID", Required: true, Type: "uuid"}},
+			},
 		}, "maintenance plan", "maintenance plans", "MaintenancePlan.Delete"),
 	})
 }
