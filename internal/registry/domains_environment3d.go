@@ -113,6 +113,16 @@ func init() {
 				Args:        environment3DSceneArgs(),
 			},
 			{
+				Name:        "scenes-by-code",
+				Description: "List scenes in use that reference an industry code on the scene, a layer or a signal binding (at most 500, by name); needs Industrial Coding and Coding.Read",
+				ToolName:    "uteamup_environment3d_scene_list_by_code",
+				HTTPMethod:  "GET",
+				RESTPath:    "scenes/bycode/{codeGuid}",
+				Flags: []FlagDef{
+					{Name: "code-guid", Description: "Industry code GUID", Required: true, Type: "non-empty-uuid"},
+				},
+			},
+			{
 				Name:        "scenes-create",
 				Description: "Create a scene with the template's starting layers",
 				ToolName:    "UteamupEnvironment3DSceneCreate",

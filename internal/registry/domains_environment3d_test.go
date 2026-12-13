@@ -20,6 +20,8 @@ func TestEnvironment3DActionsMirrorTheBackendRoutes(t *testing.T) {
 		{"availability", "UteamupEnvironment3DAvailability", "GET", "/api/environment3d/availability", nil},
 		{"scenes-list", "UteamupEnvironment3DSceneList", "GET", "/api/environment3d/scenes", nil},
 		{"scenes-get", "UteamupEnvironment3DSceneGet", "GET", base, scene},
+		{"scenes-by-code", "uteamup_environment3d_scene_list_by_code", "GET", "/api/environment3d/scenes/bycode/" + environment3DSecondGUID,
+			map[string]any{"codeGuid": environment3DSecondGUID}},
 		{"scenes-create", "UteamupEnvironment3DSceneCreate", "POST", "/api/environment3d/scenes", nil},
 		{"scenes-update", "UteamupEnvironment3DSceneUpdate", "PUT", base, scene},
 		{"scenes-archive", "UteamupEnvironment3DSceneArchive", "POST", base + "/archive", scene},
@@ -83,6 +85,20 @@ func TestEnvironment3DScenesListSendsIncludeArchived(t *testing.T) {
 	}
 	if got := request.query.Get("includeArchived"); got != "true" {
 		t.Errorf("includeArchived = %q, want true", got)
+	}
+}
+
+func TestEnvironment3DScenesByCodePutsTheCodeInTheRoute(t *testing.T) {
+	request, err := runCodingCommand(t, "environment3d", "scenes-by-code", "--code-guid", environment3DSecondGUID)
+	if err != nil {
+		t.Fatalf("scenes-by-code: %v", err)
+	}
+	wantPath := "/api/environment3d/scenes/bycode/" + environment3DSecondGUID
+	if request.method != http.MethodGet || request.path != wantPath {
+		t.Fatalf("request = %s %s, want GET %s", request.method, request.path, wantPath)
+	}
+	if len(request.query) != 0 {
+		t.Errorf("query = %v, want the code only in the route", request.query)
 	}
 }
 
@@ -305,6 +321,9 @@ func TestEnvironment3DRejectsInvalidInputBeforeSending(t *testing.T) {
 		{"scenes-create", "--name", "Field", "--template-key", "plant", "--origin-x", "1,5"},
 		{"scenes-create", "--name", "Field", "--template-key", "plant", "--code-guid", "nope"},
 		{"scenes-get", "not-a-guid"},
+		{"scenes-by-code"},
+		{"scenes-by-code", "--code-guid", "not-a-guid"},
+		{"scenes-by-code", "--code-guid", "00000000-0000-0000-0000-000000000000"},
 		{"layers-add", codingTestGUID, "--kind", "volcano", "--name", "x"},
 		{"layers-add", codingTestGUID, "--name", "x"},
 		{"layers-update", codingTestGUID, "not-a-guid", "--kind", "terrain", "--name", "x"},

@@ -1267,7 +1267,7 @@ func init() {
 					{Name: "confirm", Description: "Explicitly confirm creating the stock items", Type: "bool", Required: true, MustBeTrue: true, LocalOnly: true},
 				},
 			},
-		), append(stockPlannedIncomingActions(), stockPurchaseActions()...)...),
+		), append(append(stockPlannedIncomingActions(), stockPurchaseActions()...), stockPartsListReviewActions()...)...),
 	})
 
 	// Warranty coverage lives off the asset route (~/api/asset/{guid}/warranty-coverage),
