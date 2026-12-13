@@ -5,6 +5,31 @@ All notable changes to the UteamUP CLI will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.22.0](https://github.com/UteamUP/cli/compare/6.21.0...6.22.0) (2026-12-13)
+
+
+### Features
+
+* **cli:** add borehole-profile commands ([6accfc6](https://github.com/UteamUP/cli/commit/6accfc6f58fc08088e4c821360f15931730cfe7b))
+* **cli:** add environment3d commands ([002c655](https://github.com/UteamUP/cli/commit/002c65579d07ba944f57756c86f06315ab63847f))
+* **cli:** add grid verdicts and code-tree fault exception commands ([128852e](https://github.com/UteamUP/cli/commit/128852e25d61d6cce2440c97087977dc6ca8f3e6))
+* **cli:** add grid-coordination commands ([adbf98a](https://github.com/UteamUP/cli/commit/adbf98ac1b5dee4f4f67f4ebc2b0f132e923ea54))
+* **cli:** add grid-state commands ([b697cad](https://github.com/UteamUP/cli/commit/b697cadeb382b55c25c6d2403522fe4ec951f63c))
+* **cli:** add incident-timeline and code-lesson commands ([312d344](https://github.com/UteamUP/cli/commit/312d344c1012e1450a5ce7f9278a841fc8039ec3))
+* **cli:** add industry coding phase 3 commands ([58bb9cb](https://github.com/UteamUP/cli/commit/58bb9cb2aeb14ceeac19bf69a0aff49a5821d048))
+* **cli:** add manual reference flags to maintenance plan items ([a3547a7](https://github.com/UteamUP/cli/commit/a3547a7b4f8768fba80f215a5437fdc4021d8bd0))
+* **cli:** add partner-coordination commands ([fd2e5fe](https://github.com/UteamUP/cli/commit/fd2e5fe111887b48a2a5b99b6442589eefb8aef1))
+* **cli:** add scada-log commands ([75b17c8](https://github.com/UteamUP/cli/commit/75b17c85b2c489227190e30e8e5c3b64b49480b2))
+* **cli:** add stakeholder-notice and notification-rule commands ([15ed4cc](https://github.com/UteamUP/cli/commit/15ed4ccd6e2244bf2e98c089ae0a97bd2f055287))
+* **cli:** add stock parts-list review and 3D scenes by code commands ([90fdea1](https://github.com/UteamUP/cli/commit/90fdea15ee76a4bd50dcd362f6b3fe9408ec401e))
+* **cli:** add weather on industry codes and incident weather snapshots ([6256667](https://github.com/UteamUP/cli/commit/625666722af6c714b2c9e874dfc2d20a1ff812fb))
+* support project and customer quotes in the CLI ([b58bf27](https://github.com/UteamUP/cli/commit/b58bf27044c6cc2b7cf44f172f5b858c84eaad30))
+
+
+### Bug Fixes
+
+* **cli:** send borehole import files as the summary and intervals form parts ([daf8499](https://github.com/UteamUP/cli/commit/daf8499455baaa40beb2ba2302eb55cb9542b129))
+
 ## [6.18.4](https://github.com/UteamUP/cli/compare/6.18.3...6.18.4) (2026-12-06)
 
 
