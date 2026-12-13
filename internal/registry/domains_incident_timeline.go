@@ -48,7 +48,7 @@ func init() {
 			},
 			{
 				Name:        "get",
-				Description: "Get the timeline of a root cause analysis: rows, events with zone, and lessons",
+				Description: "Get the timeline of a root cause analysis: rows, events with zone, lessons and weather snapshots (newest first)",
 				ToolName:    "UteamupRcaTimelineGet",
 				HTTPMethod:  "GET",
 				RESTPath:    "{rcaGuid}/timeline",
@@ -78,6 +78,14 @@ func init() {
 				ToolName:    "UteamupRcaTimelineEventRemove",
 				HTTPMethod:  "DELETE",
 				RESTPath:    "{rcaGuid}/timeline/events/{eventGuid}",
+				Args:        incidentTimelineEventArgs(),
+			},
+			{
+				Name:        "weather-snapshot",
+				Description: "Store the weather now at an event's industry code on the timeline (the code needs a geo reference)",
+				ToolName:    "UteamupIncidentTimelineWeatherSnapshot",
+				HTTPMethod:  "POST",
+				RESTPath:    "{rcaGuid}/timeline/events/{eventGuid}/weather-snapshot",
 				Args:        incidentTimelineEventArgs(),
 			},
 		},

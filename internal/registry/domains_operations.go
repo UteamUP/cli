@@ -77,9 +77,9 @@ func init() {
 	// and /api/weather/{id}, neither of which exists.
 	Register(&Domain{
 		Name:        "weather",
-		Description: "Get weather for tenant locations and sea-site work windows",
+		Description: "Get weather for tenant locations, sea-site work windows and industry codes",
 		APIPath:     "/api/weather",
-		Actions: []Action{
+		Actions: append([]Action{
 			{Name: "list", Description: "Current weather for every location with coordinates", ToolName: "UteamupWeatherGetAll", HTTPMethod: "GET", RESTPath: "locations"},
 			{Name: "get", Description: "Current weather for one location by GUID", ToolName: "UteamupWeatherGetForLocation", HTTPMethod: "GET", RESTPath: "locations/{locationGuid}", Args: []ArgDef{
 				{Name: "locationGuid", Description: "Public location GUID", Required: true, Type: "non-empty-uuid"},
@@ -98,6 +98,6 @@ func init() {
 			{Name: "windows", Description: "Next 72 hours of work windows for sites with weather limits (MET Norway, CC BY 4.0)", ToolName: "UteamupWeatherSiteWindows", HTTPMethod: "GET", RESTPath: "windows", Flags: []FlagDef{
 				{Name: "location-guid", Description: "Evaluate one location by public GUID", Type: "non-empty-uuid", QueryName: "locationGuid"},
 			}},
-		},
+		}, weatherCodeActions()...),
 	})
 }

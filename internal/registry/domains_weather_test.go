@@ -28,8 +28,9 @@ func TestWeatherDomainResolvesToRealControllerRoutes(t *testing.T) {
 	if domain.APIPath != "/api/weather" {
 		t.Fatalf("APIPath = %q, want /api/weather", domain.APIPath)
 	}
-	if len(domain.Actions) != len(tests) {
-		t.Fatalf("weather has %d actions, want %d (no unrouted verbs)", len(domain.Actions), len(tests))
+	// The industry-code actions are pinned in domains_weather_codes_test.go.
+	if want := len(tests) + len(weatherCodeActions()); len(domain.Actions) != want {
+		t.Fatalf("weather has %d actions, want %d (no unrouted verbs)", len(domain.Actions), want)
 	}
 
 	for _, test := range tests {
