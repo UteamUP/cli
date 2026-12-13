@@ -96,6 +96,28 @@ func init() {
 				},
 			},
 			{
+				Name:        "verdict",
+				Description: "Get the plant mode, risk class and work tone for one industry code on a date",
+				ToolName:    "UteamupGridStateVerdict",
+				HTTPMethod:  "GET",
+				RESTPath:    "verdict",
+				Flags: []FlagDef{
+					{Name: "code-guid", QueryName: "codeGuid", Description: "Industry code GUID", Required: true, Type: "non-empty-uuid"},
+					gridDateFlag(),
+				},
+			},
+			{
+				Name:        "workorder-verdicts",
+				Description: "Get the work tone for up to 200 work orders, from each work order's code or first linked asset's code",
+				ToolName:    "UteamupGridStateWorkorderVerdicts",
+				HTTPMethod:  "POST",
+				RESTPath:    "workorders/verdicts",
+				Flags: []FlagDef{
+					{Name: "workorder-guids", BodyName: "workorderGuids", Description: "Work order GUIDs — repeatable or comma-separated, at most 200", Required: true, Type: "stringSlice", MaxItems: 200},
+					{Name: "date", BodyName: "date", Description: "Date (YYYY-MM-DD); defaults to today", Type: "string"},
+				},
+			},
+			{
 				Name:        "plants-list",
 				Description: "List grid plants with their code roots",
 				ToolName:    "UteamupGridStatePlantList",

@@ -250,6 +250,40 @@ func init() {
 					{Name: "search", Description: "Text matched against the code, code name and record title (max 100 characters)", Type: "string"},
 				},
 			},
+			{
+				Name:        "fault-exemption-list",
+				Description: "List code-tree faults marked as accepted exceptions, so the coding tree no longer flags them",
+				ToolName:    "UteamupCodecatalogFaultExemptionList",
+				HTTPMethod:  "GET",
+				RESTPath:    "fault-exemptions",
+				Flags: []FlagDef{
+					{Name: "coding-system-guid", QueryName: "codingSystemGuid", Description: "Only codes of this coding system", Type: "uuid"},
+					{Name: "code-guid", QueryName: "codeGuid", Description: "Only this code", Type: "uuid"},
+				},
+			},
+			{
+				Name:        "fault-exemption-add",
+				Description: "Mark one fault of one code as an accepted exception, with the reason",
+				ToolName:    "UteamupCodecatalogFaultExemptionAdd",
+				HTTPMethod:  "POST",
+				RESTPath:    "fault-exemptions",
+				Flags: []FlagDef{
+					{Name: "code-guid", BodyName: "codeGuid", Description: "Code GUID", Required: true, Type: "non-empty-uuid"},
+					{Name: "fault-kind", BodyName: "faultKind", Description: "duplicate, invalidFormat, misplaced or provisional", Required: true, Type: "string",
+						AllowedValues: []string{"duplicate", "invalidFormat", "misplaced", "provisional"}},
+					{Name: "reason", BodyName: "reason", Description: "Why the fault is accepted, up to 500 characters", Required: true, Type: "string"},
+				},
+			},
+			{
+				Name:        "fault-exemption-remove",
+				Description: "Unmark a code-tree fault exception so the tree flags the fault again",
+				ToolName:    "UteamupCodecatalogFaultExemptionRemove",
+				HTTPMethod:  "DELETE",
+				RESTPath:    "fault-exemptions/{exemptionGuid}",
+				Flags: []FlagDef{
+					{Name: "guid", BodyName: "exemptionGuid", Description: "Exemption GUID", Required: true, Type: "non-empty-uuid"},
+				},
+			},
 		},
 	})
 }

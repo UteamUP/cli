@@ -114,6 +114,9 @@ type FlagDef struct {
 	// expansion does not escape, so an unconstrained flag there would let a
 	// caller reshape the route.
 	AllowedValues []string
+	// MaxItems, when positive, caps how many values a stringSlice flag may carry,
+	// so an oversized list fails before any request is sent.
+	MaxItems int
 }
 
 var uuidValuePattern = regexp.MustCompile(
@@ -453,6 +456,12 @@ func validateActionInput(cmd *cobra.Command, args []string, action Action) error
 			value, _ := cmd.Flags().GetString(flag.Name)
 			if strings.TrimSpace(value) == "" {
 				return fmt.Errorf("--%s cannot be empty", flag.Name)
+			}
+		}
+		if flag.MaxItems > 0 && flag.Type == "stringSlice" {
+			values, _ := cmd.Flags().GetStringSlice(flag.Name)
+			if len(values) > flag.MaxItems {
+				return fmt.Errorf("--%s accepts at most %d values", flag.Name, flag.MaxItems)
 			}
 		}
 		if flag.MustBeTrue {

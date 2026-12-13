@@ -2,6 +2,7 @@ package registry
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 )
 
@@ -19,6 +20,8 @@ func TestGridStateActionsMirrorTheBackendRoutes(t *testing.T) {
 		{"get", "UteamupGridStateGet", "GET", base, nil},
 		{"codes", "UteamupGridStateCodes", "GET", base + "/codes", nil},
 		{"workorders", "UteamupGridStateWorkorders", "GET", base + "/workorders", nil},
+		{"verdict", "UteamupGridStateVerdict", "GET", base + "/verdict", nil},
+		{"workorder-verdicts", "UteamupGridStateWorkorderVerdicts", "POST", base + "/workorders/verdicts", nil},
 		{"plants-list", "UteamupGridStatePlantList", "GET", base + "/plants", nil},
 		{"plants-create", "UteamupGridStatePlantCreate", "POST", base + "/plants", nil},
 		{"plants-update", "UteamupGridStatePlantUpdate", "PUT", base + "/plants/" + codingTestGUID, plant},
@@ -253,4 +256,78 @@ func TestGridStateRejectsInvalidInputBeforeSending(t *testing.T) {
 			t.Fatalf("%v: sent %s %s", args, request.method, request.path)
 		}
 	}
+}
+
+func TestGridStateVerdictSendsCodeAndDateAsQuery(t *testing.T) {
+	request, err := runCodingCommand(t, "grid-state", "verdict", "--code-guid", codingTestGUID, "--date", "2026-12-14")
+	if err != nil {
+		t.Fatalf("verdict: %v", err)
+	}
+	if request.method != http.MethodGet || request.path != "/api/gridstate/verdict" {
+		t.Fatalf("request = %s %s, want GET /api/gridstate/verdict", request.method, request.path)
+	}
+	if request.query.Get("codeGuid") != codingTestGUID || request.query.Get("date") != "2026-12-14" {
+		t.Errorf("query = %v, want codeGuid and date", request.query)
+	}
+	if len(request.body) != 0 {
+		t.Errorf("body = %#v, want none", request.body)
+	}
+}
+
+func TestGridStateWorkorderVerdictsSendsTheGuidsAndDateInTheBody(t *testing.T) {
+	request, err := runCodingCommand(t, "grid-state", "workorder-verdicts",
+		"--workorder-guids", codingTestGUID+","+timelineTestEventGUID, "--date", "2026-12-14")
+	if err != nil {
+		t.Fatalf("workorder-verdicts: %v", err)
+	}
+	if request.method != http.MethodPost || request.path != "/api/gridstate/workorders/verdicts" {
+		t.Fatalf("request = %s %s, want POST /api/gridstate/workorders/verdicts", request.method, request.path)
+	}
+	guids, ok := request.body["workorderGuids"].([]any)
+	if !ok || len(guids) != 2 || guids[0] != codingTestGUID || guids[1] != timelineTestEventGUID {
+		t.Errorf("workorderGuids = %#v, want both GUIDs in order", request.body["workorderGuids"])
+	}
+	if request.body["date"] != "2026-12-14" {
+		t.Errorf("date = %#v, want 2026-12-14", request.body["date"])
+	}
+	if len(request.query) != 0 {
+		t.Errorf("query = %v, want none", request.query)
+	}
+}
+
+func TestGridStateWorkorderVerdictsAcceptsExactly200Guids(t *testing.T) {
+	request, err := runCodingCommand(t, "grid-state", "workorder-verdicts", "--workorder-guids", repeatedGUIDList(200))
+	if err != nil {
+		t.Fatalf("200 work orders: %v", err)
+	}
+	if guids, _ := request.body["workorderGuids"].([]any); len(guids) != 200 {
+		t.Errorf("sent %d GUIDs, want 200", len(guids))
+	}
+}
+
+func TestGridStateVerdictsRejectInvalidInputBeforeSending(t *testing.T) {
+	cases := [][]string{
+		{"verdict"},
+		{"verdict", "--code-guid", "nope"},
+		{"verdict", "--code-guid", "00000000-0000-0000-0000-000000000000"},
+		{"workorder-verdicts"},
+		{"workorder-verdicts", "--workorder-guids", repeatedGUIDList(201)},
+	}
+	for _, args := range cases {
+		request, err := runCodingCommand(t, "grid-state", args...)
+		if err == nil {
+			t.Fatalf("%v: expected a validation error", args[0])
+		}
+		if request != nil {
+			t.Fatalf("%v: sent %s %s", args[0], request.method, request.path)
+		}
+	}
+}
+
+func repeatedGUIDList(count int) string {
+	guids := make([]string, count)
+	for index := range guids {
+		guids[index] = codingTestGUID
+	}
+	return strings.Join(guids, ",")
 }
