@@ -157,8 +157,8 @@ func TestBoreholeProfileSyncUosPostsWithoutABody(t *testing.T) {
 
 func TestBoreholeProfileImportsSendTheNamedCsvPart(t *testing.T) {
 	tests := []struct{ action, field, content string }{
-		{"import-summary", "summaryFile", "WELL ID,Status,Orifice_mm\nHE-21,Producing,175"},
-		{"import-intervals", "intervalsFile", "WELL ID,from,to,casing,diameter_in\nHE-21,0,350,casing,13.375"},
+		{"import-summary", "summary", "WELL ID,Status,Orifice_mm\nHE-21,Producing,175"},
+		{"import-intervals", "intervals", "WELL ID,from,to,casing,diameter_in\nHE-21,0,350,casing,13.375"},
 	}
 	for _, test := range tests {
 		t.Run(test.action, func(t *testing.T) {

@@ -113,7 +113,7 @@ func init() {
 				HTTPMethod:  "POST",
 				RESTPath:    "import",
 				Flags: []FlagDef{
-					{Name: "file", Short: "f", BodyName: "summaryFile", Description: "Path to the summary CSV", Required: true, Type: "string", UploadFile: true},
+					{Name: "file", Short: "f", BodyName: "summary", Description: "Path to the summary CSV", Required: true, Type: "string", UploadFile: true},
 				},
 			},
 			{
@@ -123,7 +123,7 @@ func init() {
 				HTTPMethod:  "POST",
 				RESTPath:    "import",
 				Flags: []FlagDef{
-					{Name: "file", Short: "f", BodyName: "intervalsFile", Description: "Path to the intervals CSV", Required: true, Type: "string", UploadFile: true},
+					{Name: "file", Short: "f", BodyName: "intervals", Description: "Path to the intervals CSV", Required: true, Type: "string", UploadFile: true},
 				},
 			},
 		},
