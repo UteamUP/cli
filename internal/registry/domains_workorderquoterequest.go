@@ -15,7 +15,7 @@ func init() {
 		Actions: []Action{
 			{
 				Name:        "list",
-				Description: "List quotes and supplier replies for a work order",
+				Description: "List quote requests, offers and supplier or customer replies for a work order",
 				ToolName:    "UteamupWorkorderQuoteRequestList",
 				RESTPath:    "workorder/by-guid/{workorderGuid}",
 				Args:        []ArgDef{{Name: "workorderGuid", Description: "Work order GUID", Required: true, Type: "uuid"}},
@@ -29,7 +29,7 @@ func init() {
 			},
 			{
 				Name:        "project-list",
-				Description: "List quotes for a project",
+				Description: "List project quotes and correspondence, including permitted linked work orders",
 				ToolName:    "UteamupWorkorderQuoteRequestList",
 				RESTPath:    "project/{projectGuid}",
 				Args:        []ArgDef{{Name: "projectGuid", Description: "Project GUID", Required: true, Type: "uuid"}},
@@ -43,6 +43,26 @@ func init() {
 					{Name: "projectGuid", Description: "Project GUID", Required: true, Type: "uuid"},
 					{Name: "quoteRequestGuid", Description: "Quote GUID", Required: true, Type: "uuid"},
 				},
+			},
+			{
+				Name:        "orders",
+				Description: "List work order purchases in time order with their quote and supplier GUIDs",
+				ToolName:    "UteamupWorkorderQuoteRequestOrders",
+				RESTPath:    "workorder/by-guid/{workorderGuid}/purchase-orders",
+				Args:        []ArgDef{{Name: "workorderGuid", Description: "Work order GUID", Required: true, Type: "uuid"}},
+			},
+			{
+				Name:        "project-orders",
+				Description: "List project purchases and permitted linked work order purchases",
+				ToolName:    "UteamupWorkorderQuoteRequestOrders",
+				RESTPath:    "project/{projectGuid}/purchase-orders",
+				Args:        []ArgDef{{Name: "projectGuid", Description: "Project GUID", Required: true, Type: "uuid"}},
+			},
+			{
+				Name:        "mail-routes",
+				Description: "Check company mail routing and automatic reply capture before sending a quote",
+				ToolName:    "UteamupWorkorderQuoteRequestMailRoutes",
+				MCPOnly:     true,
 			},
 			{
 				Name:        "create",
@@ -59,14 +79,14 @@ func init() {
 					{Name: "specifications", Description: "Technical specifications", Type: "string"},
 					{Name: "document-guids", BodyName: "documentGuids", Description: "GUIDs of documents attached to the source record", Type: "stringSlice"},
 					{Name: "attachment-urls", BodyName: "attachmentUrls", Description: "Attachment URLs", Type: "stringSlice"},
-					{Name: "sender-mode", BodyName: "senderMode", Description: "UserEmail (default) or Uteamup for configured automatic reply routing", Type: "string"},
-					{Name: "sender-email", BodyName: "senderEmail", Description: "Sender email when sender-mode is UserEmail", Type: "string"},
+					{Name: "sender-mode", BodyName: "senderMode", Description: "Platform reply mode. Company mail uses the connected mailbox or automatic reply capture", Type: "string"},
+					{Name: "sender-email", BodyName: "senderEmail", Description: "Platform reply email for UserEmail mode", Type: "string"},
 					{Name: "customer-offer-file", BodyName: "customerOffer", Description: "JSON file with email, amount and currency for a customer offer", Type: "string", JSONFile: true},
 				},
 			},
 			{
 				Name:        "send",
-				Description: "Preview a draft quote. Add --confirmed to email the listed recipients",
+				Description: "Preview a draft. Use --confirmed with Quote.Send and, for company mail, TenantMail.Send",
 				ToolName:    "UteamupWorkorderQuoteRequestSend",
 				MCPOnly:     true,
 				Args:        []ArgDef{{Name: "quoteRequestGuid", Description: "Quote request GUID", Required: true, Type: "uuid"}},

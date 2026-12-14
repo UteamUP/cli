@@ -41,6 +41,9 @@ func TestQuoteRequestActionsMatchBackendContract(t *testing.T) {
 		{"get", "UteamupWorkorderQuoteRequestGet", "", "by-guid/{quoteRequestGuid}", false},
 		{"project-list", "UteamupWorkorderQuoteRequestList", "", "project/{projectGuid}", false},
 		{"project-get", "UteamupWorkorderQuoteRequestGet", "", "project/{projectGuid}/{quoteRequestGuid}", false},
+		{"orders", "UteamupWorkorderQuoteRequestOrders", "", "workorder/by-guid/{workorderGuid}/purchase-orders", false},
+		{"project-orders", "UteamupWorkorderQuoteRequestOrders", "", "project/{projectGuid}/purchase-orders", false},
+		{"mail-routes", "UteamupWorkorderQuoteRequestMailRoutes", "", "", true},
 		{"create", "UteamupWorkorderQuoteRequestCreate", "", "", true},
 		{"send", "UteamupWorkorderQuoteRequestSend", "", "", true},
 		{"accept", "UteamupWorkorderQuoteRequestAccept", "POST", "by-guid/{quoteRequestGuid}/suppliers/by-guid/{supplierGuid}/accept", false},
@@ -69,8 +72,11 @@ func TestQuoteRequestActionsMatchBackendContract(t *testing.T) {
 func TestQuoteRequestMCPToolNamesAreSnakeCase(t *testing.T) {
 	d := quoteRequestDomain(t)
 	want := map[string]string{
-		"create": "uteamup_workorder_quote_request_create",
-		"send":   "uteamup_workorder_quote_request_send",
+		"orders":         "uteamup_workorder_quote_request_orders",
+		"project-orders": "uteamup_workorder_quote_request_orders",
+		"mail-routes":    "uteamup_workorder_quote_request_mail_routes",
+		"create":         "uteamup_workorder_quote_request_create",
+		"send":           "uteamup_workorder_quote_request_send",
 	}
 	for name, tool := range want {
 		if got := mcpToolName(findAction(d, name).ToolName); got != tool {
@@ -89,6 +95,8 @@ func TestQuoteRequestRESTPathsAreGuidKeyed(t *testing.T) {
 		args   map[string]any
 		want   string
 	}{
+		{"orders", map[string]any{"workorderGuid": wo}, "/api/workorder-quote-requests/workorder/by-guid/" + wo + "/purchase-orders"},
+		{"project-orders", map[string]any{"projectGuid": wo}, "/api/workorder-quote-requests/project/" + wo + "/purchase-orders"},
 		{"list", map[string]any{"workorderGuid": wo}, "/api/workorder-quote-requests/workorder/by-guid/" + wo},
 		{"get", map[string]any{"quoteRequestGuid": qr}, "/api/workorder-quote-requests/by-guid/" + qr},
 		{"accept", map[string]any{"quoteRequestGuid": qr, "supplierGuid": sup, "currency": "ISK"},
