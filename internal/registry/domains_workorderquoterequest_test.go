@@ -1,6 +1,9 @@
 package registry
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 // The workorder-quote-request domain mirrors the RFQ MCP tools from UTE-4318
 // and the GUID routes on WorkorderQuoteRequestController. A typo in a tool
@@ -67,6 +70,25 @@ func TestQuoteRequestActionsMatchBackendContract(t *testing.T) {
 	}
 	if len(d.Actions) != len(cases) {
 		t.Errorf("workorder-quote-request has %d actions, want %d", len(d.Actions), len(cases))
+	}
+}
+
+func TestQuoteReplyDownloadsUseTheSeparateDocumentPermission(t *testing.T) {
+	domain := quoteRequestDomain(t)
+	for _, name := range []string{"get", "project-get"} {
+		action := findAction(domain, name)
+		if action == nil || !strings.Contains(action.Description, "documentGuid") || !strings.Contains(action.Description, "Document.View") {
+			t.Errorf("%s must explain how to download saved reply files", name)
+		}
+	}
+	documents := findDomain("document-upload")
+	if documents == nil {
+		t.Fatal("document-upload domain is required to fetch a reply attachment")
+	}
+	download := findAction(documents, "download-link")
+	if download == nil || !download.MCPOnly || !download.DisableResponseExport || len(download.Args) != 1 ||
+		download.Args[0].Name != "documentGuid" || download.Args[0].Type != "uuid" || !download.Args[0].Required {
+		t.Fatal("saved attachments require a separate, non-exported download link by document GUID")
 	}
 }
 

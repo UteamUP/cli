@@ -15,28 +15,28 @@ func init() {
 		Actions: []Action{
 			{
 				Name:        "list",
-				Description: "List quote requests, offers and supplier or customer replies for a work order",
+				Description: "List work order quotes, offers and replies with saved document GUIDs",
 				ToolName:    "UteamupWorkorderQuoteRequestList",
 				RESTPath:    "workorder/by-guid/{workorderGuid}",
 				Args:        []ArgDef{{Name: "workorderGuid", Description: "Work order GUID", Required: true, Type: "uuid"}},
 			},
 			{
 				Name:        "get",
-				Description: "Get a work order quote and its recipient statuses",
+				Description: "Get a work order quote with recipient statuses and replies. To fetch a saved file use document-upload download-link with its documentGuid and Document.View",
 				ToolName:    "UteamupWorkorderQuoteRequestGet",
 				RESTPath:    "by-guid/{quoteRequestGuid}",
 				Args:        []ArgDef{{Name: "quoteRequestGuid", Description: "Quote request GUID", Required: true, Type: "uuid"}},
 			},
 			{
 				Name:        "project-list",
-				Description: "List project quotes and correspondence, including permitted linked work orders",
+				Description: "List project quotes and replies with saved document GUIDs, including permitted linked work orders",
 				ToolName:    "UteamupWorkorderQuoteRequestList",
 				RESTPath:    "project/{projectGuid}",
 				Args:        []ArgDef{{Name: "projectGuid", Description: "Project GUID", Required: true, Type: "uuid"}},
 			},
 			{
 				Name:        "project-get",
-				Description: "Get a quote created directly on a project",
+				Description: "Get a project quote and replies. To fetch a saved file use document-upload download-link with its documentGuid and Document.View",
 				ToolName:    "UteamupWorkorderQuoteRequestGet",
 				RESTPath:    "project/{projectGuid}/{quoteRequestGuid}",
 				Args: []ArgDef{
@@ -60,7 +60,7 @@ func init() {
 			},
 			{
 				Name:        "mail-routes",
-				Description: "Check company mail routing and automatic reply capture before sending a quote",
+				Description: "Check company mail routing, automatic reply capture and attachment saving before sending a quote",
 				ToolName:    "UteamupWorkorderQuoteRequestMailRoutes",
 				MCPOnly:     true,
 			},
