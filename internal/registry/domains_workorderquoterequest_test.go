@@ -156,8 +156,8 @@ func TestQuoteRequestCreateAndSendFlags(t *testing.T) {
 	}
 
 	send := findAction(d, "send")
-	if len(send.Flags) != 2 || send.Flags[0].Name != "confirmed" || send.Flags[0].Type != "bool" || send.Flags[0].Default != false ||
-		send.Flags[1].BodyName != "projectGuid" {
-		t.Errorf("send: expected --confirmed defaulting to false and optional --project-guid, got %+v", send.Flags)
+	if len(send.Flags) != 3 || send.Flags[0].Name != "confirmed" || send.Flags[0].Type != "bool" || send.Flags[0].Default != false ||
+		send.Flags[1].BodyName != "reviewedRevision" || send.Flags[1].Type != "non-empty-uuid" || send.Flags[2].BodyName != "projectGuid" {
+		t.Errorf("send: expected --confirmed defaulting to false, --reviewed-revision and optional --project-guid, got %+v", send.Flags)
 	}
 }

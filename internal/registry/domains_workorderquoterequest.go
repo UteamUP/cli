@@ -86,12 +86,13 @@ func init() {
 			},
 			{
 				Name:        "send",
-				Description: "Preview a draft. Use --confirmed with Quote.Send and, for company mail, TenantMail.Send",
+				Description: "Preview a draft. Use --confirmed --reviewed-revision with Quote.Send and, for company mail, TenantMail.Send",
 				ToolName:    "UteamupWorkorderQuoteRequestSend",
 				MCPOnly:     true,
 				Args:        []ArgDef{{Name: "quoteRequestGuid", Description: "Quote request GUID", Required: true, Type: "uuid"}},
 				Flags: []FlagDef{
 					{Name: "confirmed", Description: "Send the email (default false returns a preview only)", Type: "bool", Default: false},
+					{Name: "reviewed-revision", BodyName: "reviewedRevision", Description: "Revision GUID from the approved preview, required for delivery", Type: "non-empty-uuid"},
 					{Name: "project-guid", BodyName: "projectGuid", Description: "Project GUID for a quote created on a project", Type: "non-empty-uuid"},
 				},
 			},
