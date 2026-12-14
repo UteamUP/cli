@@ -1,13 +1,13 @@
 package registry
 
-// SCADA alarm log: imported alarm screens (read-only from SCADA), alarm acknowledgement
+// Industry log (SCADA alarm log): imported alarm screens (read-only from SCADA), alarm acknowledgement
 // in UteamUP, and the tag list with alarm and trip limits. Needs the "SCADA Log" feature.
 
 func init() {
 	Register(&Domain{
 		Name:        "scada-log",
 		Aliases:     []string{"scadalog"},
-		Description: "Import SCADA alarm logs, read and acknowledge alarms, and manage SCADA tags",
+		Description: "Industry log: import SCADA/PLC alarm logs, read and acknowledge alarms, and manage SCADA tags",
 		APIPath:     "/api/scadalog",
 		Actions: []Action{
 			{
