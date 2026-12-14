@@ -113,6 +113,17 @@ func init() {
 				},
 			},
 			{
+				Name:        "record-customer-reply",
+				Description: "Record a received reply to a sent customer offer without changing the price",
+				ToolName:    "UteamupWorkorderQuoteRequestRecordCustomerReply",
+				MCPOnly:     true,
+				Args:        []ArgDef{{Name: "quoteRequestGuid", Description: "Offer GUID", Required: true, Type: "uuid"}},
+				Flags: []FlagDef{
+					{Name: "reply-file", BodyName: "model", Description: "JSON file with bodyText and optional subject", Type: "string", JSONFile: true, Required: true},
+					{Name: "project-guid", BodyName: "projectGuid", Description: "Project GUID for a project offer", Type: "non-empty-uuid"},
+				},
+			},
+			{
 				Name:        "record-reply",
 				Description: "Record a reply already received from a supplier",
 				ToolName:    "UteamupWorkorderQuoteRequestRecordReply",

@@ -49,6 +49,7 @@ func TestQuoteRequestActionsMatchBackendContract(t *testing.T) {
 		{"accept", "UteamupWorkorderQuoteRequestAccept", "POST", "by-guid/{quoteRequestGuid}/suppliers/by-guid/{supplierGuid}/accept", false},
 		{"project-accept", "UteamupWorkorderQuoteRequestAccept", "POST", "project/{projectGuid}/{quoteRequestGuid}/suppliers/by-guid/{supplierGuid}/accept", false},
 		{"record-reply", "UteamupWorkorderQuoteRequestRecordReply", "", "", true},
+		{"record-customer-reply", "UteamupWorkorderQuoteRequestRecordCustomerReply", "", "", true},
 	}
 	for _, c := range cases {
 		a := findAction(d, c.name)
