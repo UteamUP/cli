@@ -44,6 +44,7 @@ func init() {
 				UseDomainBasePath: true,
 				Flags: []FlagDef{
 					{Name: "include-archived", QueryName: "includeArchived", Description: "Include archived profiles", Type: "bool"},
+					{Name: "code-guid", QueryName: "codeGuid", Description: "Only the wells on this industry code and the codes below it (needs Coding.Read)", Type: "uuid"},
 				},
 			},
 			{

@@ -62,6 +62,19 @@ func TestBoreholeProfileListSendsIncludeArchived(t *testing.T) {
 	}
 }
 
+func TestBoreholeProfileListSendsTheCodeFilter(t *testing.T) {
+	request, err := runCodingCommand(t, "borehole-profile", "list", "--code-guid", codingTestGUID)
+	if err != nil {
+		t.Fatalf("borehole-profile list --code-guid: %v", err)
+	}
+	if got := request.query.Get("codeGuid"); got != codingTestGUID {
+		t.Errorf("codeGuid = %q, want %q", got, codingTestGUID)
+	}
+	if _, err := runCodingCommand(t, "borehole-profile", "list", "--code-guid", "not-a-guid"); err == nil {
+		t.Error("a code GUID that is not a GUID must be refused before the request is sent")
+	}
+}
+
 func TestBoreholeProfileCreateSendsTheProfile(t *testing.T) {
 	request, err := runCodingCommand(t, "borehole-profile", "create", "--name", "HE-21", "--status", "shutIn",
 		"--borehole-uid", "4021", "--code-guid", codingTestGUID, "--orifice-mm", "175.5",
