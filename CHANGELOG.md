@@ -5,6 +5,23 @@ All notable changes to the UteamUP CLI will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.23.0](https://github.com/UteamUP/cli/compare/6.22.0...6.23.0) (2026-12-16)
+
+
+### Features
+
+* add related orders and routing checks to quote commands ([10063f2](https://github.com/UteamUP/cli/commit/10063f2afcc727b954b5f08fe474bbf9c9052251))
+* **borehole-profile:** add --code-guid to list the wells on a code ([7efab3c](https://github.com/UteamUP/cli/commit/7efab3c70cd48db04d6fe8d18862fd23cae5ec5b))
+* **industry-coding:** list emails, incident events and alarm systems by code ([bf76c1f](https://github.com/UteamUP/cli/commit/bf76c1fe8c62bbb1c4a404e2646c55abc6f54538))
+* pass the approved quote revision when confirming delivery ([203acc0](https://github.com/UteamUP/cli/commit/203acc0369d177668a7091a4a1b9783640a28079))
+* record existing customer replies to sent offers ([9ebe68e](https://github.com/UteamUP/cli/commit/9ebe68ee84dbfea1d35c7ce18cbc47442f02a9ec))
+* **scada-log:** show the module as Industry log in the help text ([49278c2](https://github.com/UteamUP/cli/commit/49278c2ca9106f62db97436d15070d6151ecff0c))
+
+
+### Documentation
+
+* guide quote readers to authorized attachment downloads ([b2d2e6f](https://github.com/UteamUP/cli/commit/b2d2e6f7a97e2b3905d491afe3baa059634a8700))
+
 ## [6.18.4](https://github.com/UteamUP/cli/compare/6.18.3...6.18.4) (2026-12-06)
 
 
