@@ -54,6 +54,14 @@ func init() {
 				},
 			},
 			{
+				Name:        "email-by-code",
+				Description: "List the emails taken in onto an industry code and every code below it, newest first (at most 50)",
+				ToolName:    "UteamupDocumentimportEmailListByCode",
+				HTTPMethod:  "GET",
+				RESTPath:    "email/by-code/{codeGuid}",
+				Args:        []ArgDef{{Name: "codeGuid", Description: "Industry code GUID", Required: true, Type: "uuid"}},
+			},
+			{
 				Name:        "email-take-in",
 				Description: "Attach an uploaded email and all of its attachments to industry codes and mark it taken in",
 				ToolName:    "UteamupDocumentimportEmailTakeIn",

@@ -168,3 +168,42 @@ func TestDocumentAttachManyRequiresAGuidCode(t *testing.T) {
 		}
 	}
 }
+
+func TestEmailByCodeMirrorsTheBackendRoute(t *testing.T) {
+	domain := findDomain("document-import")
+	if domain == nil {
+		t.Fatal("expected document-import domain to be registered")
+	}
+	action := findAction(domain, "email-by-code")
+	if action == nil {
+		t.Fatal("expected email-by-code action on document-import")
+	}
+	if action.ToolName != "UteamupDocumentimportEmailListByCode" || action.HTTPMethod != "GET" {
+		t.Errorf("action = %s %s, want UteamupDocumentimportEmailListByCode GET", action.ToolName, action.HTTPMethod)
+	}
+	want := "/api/documentimport/email/by-code/" + codingTestGUID
+	if path, _ := buildRESTPath(domain, *action, map[string]any{"codeGuid": codingTestGUID}); path != want {
+		t.Errorf("path = %q, want %q", path, want)
+	}
+}
+
+func TestEmailByCodeSendsAGetForTheCode(t *testing.T) {
+	request, err := runCodingCommand(t, "document-import", "email-by-code", codingTestGUID)
+	if err != nil {
+		t.Fatalf("email-by-code: %v", err)
+	}
+	want := "/api/documentimport/email/by-code/" + codingTestGUID
+	if request.method != http.MethodGet || request.path != want {
+		t.Fatalf("request = %s %s, want GET %s", request.method, request.path, want)
+	}
+}
+
+func TestEmailByCodeRejectsANonGuidCodeBeforeSending(t *testing.T) {
+	request, err := runCodingCommand(t, "document-import", "email-by-code", "not-a-guid")
+	if err == nil {
+		t.Fatal("expected a GUID validation error")
+	}
+	if request != nil {
+		t.Fatalf("sent %s %s despite the invalid GUID", request.method, request.path)
+	}
+}

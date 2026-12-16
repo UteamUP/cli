@@ -14,6 +14,8 @@ func TestIncidentTimelineAndCodeLessonActionsMirrorTheBackendRoutes(t *testing.T
 		args                               map[string]any
 	}{
 		{"incident-timeline", "list", "UteamupRcaTimelineList", "GET", "/api/rootcauseanalysis/timelines", nil},
+		{"incident-timeline", "events-by-code", "UteamupIncidentTimelineEventListByCode", "GET",
+			"/api/rootcauseanalysis/timeline-events/by-code/" + codingTestGUID, map[string]any{"codeGuid": codingTestGUID}},
 		{"incident-timeline", "get", "UteamupRcaTimelineGet", "GET",
 			"/api/rootcauseanalysis/" + codingTestGUID + "/timeline", map[string]any{"rcaGuid": codingTestGUID}},
 		{"incident-timeline", "event-add", "UteamupRcaTimelineEventAdd", "POST",
@@ -208,5 +210,29 @@ func TestCodeLessonUpdateSendsOnlyTheText(t *testing.T) {
 	}
 	if len(request.body) != 1 || request.body["text"] != "Updated lesson" {
 		t.Errorf("body = %#v, want only text", request.body)
+	}
+}
+
+func TestTimelineEventsByCodeSendsAGetForTheCode(t *testing.T) {
+	request, err := runCodingCommand(t, "incident-timeline", "events-by-code", codingTestGUID)
+	if err != nil {
+		t.Fatalf("events-by-code: %v", err)
+	}
+	want := "/api/rootcauseanalysis/timeline-events/by-code/" + codingTestGUID
+	if request.method != http.MethodGet || request.path != want {
+		t.Fatalf("request = %s %s, want GET %s", request.method, request.path, want)
+	}
+	if len(request.query) != 0 {
+		t.Errorf("unexpected query: %v", request.query)
+	}
+}
+
+func TestTimelineEventsByCodeRejectsANonGuidCodeBeforeSending(t *testing.T) {
+	request, err := runCodingCommand(t, "incident-timeline", "events-by-code", "1' OR 1=1")
+	if err == nil {
+		t.Fatal("expected a GUID validation error")
+	}
+	if request != nil {
+		t.Fatalf("sent %s %s despite the invalid GUID", request.method, request.path)
 	}
 }

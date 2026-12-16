@@ -45,10 +45,23 @@ func init() {
 				Flags: []FlagDef{
 					{Name: "import-guid", QueryName: "importGuid", Description: "Only alarms from this import", Type: "uuid"},
 					{Name: "code-guid", QueryName: "codeGuid", Description: "Only alarms on this industry code", Type: "uuid"},
+					{Name: "include-child-codes", QueryName: "includeChildCodes", Description: "With --code-guid: also alarms on every code below it (a whole system)", Type: "bool"},
 					{Name: "trip-only", QueryName: "tripOnly", Description: "Only trip alarms", Type: "bool"},
 					{Name: "unacknowledged-only", QueryName: "unacknowledgedOnly", Description: "Only alarms nobody has acknowledged", Type: "bool"},
 					{Name: "page", Short: "p", QueryName: "page", Description: "Page number, from 1", Default: 1, Type: "int"},
 					{Name: "page-size", Short: "s", QueryName: "pageSize", Description: "Alarms per page (server caps at 200)", Default: 50, Type: "int"},
+				},
+			},
+			{
+				Name:        "alarm-systems",
+				Description: "Count alarms per system of the plant (the code directly below a top-level code), plus the rows without a code",
+				ToolName:    "UteamupScadaLogAlarmSystems",
+				HTTPMethod:  "GET",
+				RESTPath:    "alarms/systems",
+				Flags: []FlagDef{
+					{Name: "import-guid", QueryName: "importGuid", Description: "Only alarms from this import", Type: "uuid"},
+					{Name: "trip-only", QueryName: "tripOnly", Description: "Only trip alarms", Type: "bool"},
+					{Name: "unacknowledged-only", QueryName: "unacknowledgedOnly", Description: "Only alarms nobody has acknowledged", Type: "bool"},
 				},
 			},
 			{

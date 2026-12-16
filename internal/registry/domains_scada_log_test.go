@@ -95,6 +95,7 @@ func TestScadaLogActionsMirrorTheBackendRoutes(t *testing.T) {
 		{"imports", "UteamupScadaLogImportList", "GET", "/api/scadalog/imports", nil},
 		{"import", "UteamupScadaLogImport", "POST", "/api/scadalog/imports", nil},
 		{"alarms", "UteamupScadaLogAlarmList", "GET", "/api/scadalog/alarms", nil},
+		{"alarm-systems", "UteamupScadaLogAlarmSystems", "GET", "/api/scadalog/alarms/systems", nil},
 		{"acknowledge", "UteamupScadaLogAlarmAcknowledge", "POST", "/api/scadalog/alarms/acknowledge", nil},
 		{"tags", "UteamupScadaLogTagList", "GET", "/api/scadalog/tags", nil},
 		{"tag-import", "UteamupScadaLogTagImport", "POST", "/api/scadalog/tags/import", nil},
@@ -219,6 +220,52 @@ func TestScadaLogAlarmsSendsFiltersAsQuery(t *testing.T) {
 		if got := request.query.Get(key); got != value {
 			t.Errorf("query %s = %q, want %q", key, got, value)
 		}
+	}
+}
+
+func TestScadaLogAlarmsSendsIncludeChildCodesOnlyWhenAsked(t *testing.T) {
+	request, err := runCodingCommand(t, "scada-log", "alarms", "--code-guid", codingTestGUID, "--include-child-codes")
+	if err != nil {
+		t.Fatalf("alarms: %v", err)
+	}
+	if got := request.query.Get("includeChildCodes"); got != "true" {
+		t.Errorf("query includeChildCodes = %q, want true", got)
+	}
+	request, err = runCodingCommand(t, "scada-log", "alarms", "--code-guid", codingTestGUID)
+	if err != nil {
+		t.Fatalf("alarms: %v", err)
+	}
+	if _, sent := request.query["includeChildCodes"]; sent {
+		t.Errorf("includeChildCodes = %q, want it omitted", request.query.Get("includeChildCodes"))
+	}
+}
+
+func TestScadaLogAlarmSystemsSendsFiltersAsQuery(t *testing.T) {
+	request, err := runCodingCommand(t, "scada-log", "alarm-systems", "--import-guid", codingTestGUID, "--trip-only", "--unacknowledged-only")
+	if err != nil {
+		t.Fatalf("alarm-systems: %v", err)
+	}
+	if request.method != http.MethodGet || request.path != "/api/scadalog/alarms/systems" {
+		t.Fatalf("request = %s %s, want GET /api/scadalog/alarms/systems", request.method, request.path)
+	}
+	want := map[string]string{"importGuid": codingTestGUID, "tripOnly": "true", "unacknowledgedOnly": "true"}
+	for key, value := range want {
+		if got := request.query.Get(key); got != value {
+			t.Errorf("query %s = %q, want %q", key, got, value)
+		}
+	}
+	if _, sent := request.query["codeGuid"]; sent {
+		t.Error("alarm-systems must not send a code filter")
+	}
+}
+
+func TestScadaLogAlarmSystemsRejectsAnInvalidImportGuid(t *testing.T) {
+	request, err := runCodingCommand(t, "scada-log", "alarm-systems", "--import-guid", "nope")
+	if err == nil {
+		t.Fatal("expected a GUID validation error")
+	}
+	if request != nil {
+		t.Fatalf("sent %s %s despite the invalid GUID", request.method, request.path)
 	}
 }
 

@@ -47,6 +47,14 @@ func init() {
 				RESTPath:    "timelines",
 			},
 			{
+				Name:        "events-by-code",
+				Description: "List timeline events on an industry code and every code below it, newest first (at most 50), across analyses",
+				ToolName:    "UteamupIncidentTimelineEventListByCode",
+				HTTPMethod:  "GET",
+				RESTPath:    "timeline-events/by-code/{codeGuid}",
+				Args:        []ArgDef{{Name: "codeGuid", Description: "Industry code GUID", Required: true, Type: "uuid"}},
+			},
+			{
 				Name:        "get",
 				Description: "Get the timeline of a root cause analysis: rows, events with zone, lessons and weather snapshots (newest first)",
 				ToolName:    "UteamupRcaTimelineGet",
