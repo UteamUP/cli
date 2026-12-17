@@ -1,5 +1,9 @@
 # UteamUP CLI — Development & Release Guidelines
 
+Read ../AGENTS.md first. Finish code and test updates, then ask for explicit local test
+approval before any test command. GitHub Actions is off. Never enable, dispatch or rerun
+workflows. Release automation below is reference only while paused.
+
 ## Overview
 
 The UteamUP CLI (`uteamup` / `ut`) is a Go-based command-line tool that mirrors MCP server capabilities as terminal commands. It uses OAuth 2.0 + PKCE authentication and communicates with the UteamUP backend via JSON-RPC 2.0.
@@ -25,7 +29,6 @@ make check          # fmt → vet → lint → test → build (pre-commit)
 make install        # Build + install to /usr/local/bin (adds PATH to .zshrc)
 make uninstall      # Remove from /usr/local/bin
 make snapshot       # GoReleaser snapshot (all platforms, no publish)
-make release        # Full GoReleaser release (requires tag)
 ```
 
 ### Version Injection
@@ -205,6 +208,7 @@ returns the authoritative usage receipt and Tenant Admin budgets remain the hard
    ```bash
    brew update
    brew upgrade uteamup
+   ut version
    uteamup version           # must show the new X.Y.Z, NOT --version (that flag does not exist)
    ```
    If `uteamup version` still reports the old version, the tap may not have refreshed yet — run `brew update` once more, then `brew upgrade uteamup`. If the formula at `https://github.com/UteamUP/homebrew-tap/blob/main/Formula/uteamup.rb` already shows the new version but `brew upgrade` won't pick it up, run `brew untap uteamup/tap && brew tap uteamup/tap` to force a fresh fetch.
@@ -260,10 +264,8 @@ gh release upload X.Y.Z dist/uteamup.msi --repo UteamUP/cli
 
 | Problem | Likely cause | Fix |
 |---------|--------------|-----|
-| Release-Please PR didn't open | Latest commits don't use a recognized conventional prefix | Reword the commit (`git commit --amend` or land a new `chore:` commit) |
-| `goreleaser` job failed in Actions | Build error / dirty tree on the runner | Re-run the workflow from the Actions tab; if persistent, run `make snapshot` locally to reproduce |
-| Release and tag exist but have no assets; `goreleaser` shows *skipped* | `release-please` created the tag, then failed later in the same job (e.g. `other side closed` while preparing the next PR), so `release_created` never reached the `goreleaser` job. A re-run will not help: it sees the release as already created | `gh workflow run release-please.yml -R UteamUP/cli --ref main -f tag=X.Y.Z` runs GoReleaser (assets, SBOM, Homebrew tap) for the existing tag. Do not delete the tag |
-| Tap not updated after release | GoReleaser `brews:` push failed — usually an expired/invalid `HOMEBREW_TAP_GITHUB_TOKEN` (see the `goreleaser` job logs) | Re-run the `goreleaser` job after refreshing the token secret, or fall back to "Manual Formula Update" above |
+| Release PR missing | Paused automation or unrecognized prefix | Check the commit range and use conventional prefixes for new commits. Never amend. |
+| Missing release assets or tap update | Failed or skipped automation | Inspect existing logs and report the blocker. Preserve all public tags and the tap. |
 | `brew upgrade` says "already up-to-date" but `uteamup version` is stale | Tap cache not refreshed | `brew update`, then `brew upgrade uteamup`. If still stale: `brew untap uteamup/tap && brew tap uteamup/tap && brew install uteamup` |
 | Tag already exists | Tried to re-release the same version | Land a new commit so Release-Please proposes the next version. Do NOT delete an existing public tag |
 
@@ -404,6 +406,9 @@ brew test uteamup
 ```
 internal/registry/domains_<name>.go
 ```
+
+Register the domain in `init()` with `Register()`. Match MCP tools, reuse the shared client,
+and use float literals for float defaults (e.g. `200.0`). Keep GUIDs at public boundaries.
 
 **Local commands** (no backend): Add a Cobra command file:
 ```
