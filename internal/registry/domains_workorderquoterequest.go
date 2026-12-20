@@ -15,28 +15,36 @@ func init() {
 		Actions: []Action{
 			{
 				Name:        "list",
-				Description: "List work order quotes, offers and replies with saved document GUIDs",
+				Description: "List work order quotes, offers and replies with saved document GUIDs, " +
+					"priced offer lines and quoted versus estimated versus actual variance",
 				ToolName:    "UteamupWorkorderQuoteRequestList",
 				RESTPath:    "workorder/by-guid/{workorderGuid}",
 				Args:        []ArgDef{{Name: "workorderGuid", Description: "Work order GUID", Required: true, Type: "uuid"}},
 			},
 			{
 				Name:        "get",
-				Description: "Get a work order quote with recipient statuses and replies. To fetch a saved file use document-upload download-link with its documentGuid and Document.View",
+				Description: "Get a work order quote with recipient statuses, replies, " +
+					"priced offer lines and quoted versus estimated versus actual variance. " +
+					"To fetch a saved file use document-upload download-link with its " +
+					"documentGuid and Document.View",
 				ToolName:    "UteamupWorkorderQuoteRequestGet",
 				RESTPath:    "by-guid/{quoteRequestGuid}",
 				Args:        []ArgDef{{Name: "quoteRequestGuid", Description: "Quote request GUID", Required: true, Type: "uuid"}},
 			},
 			{
 				Name:        "project-list",
-				Description: "List project quotes and replies with saved document GUIDs, including permitted linked work orders",
+				Description: "List project quotes and replies with saved document GUIDs, " +
+					"priced offer lines and quoted versus estimated versus actual variance, " +
+					"including permitted linked work orders",
 				ToolName:    "UteamupWorkorderQuoteRequestList",
 				RESTPath:    "project/{projectGuid}",
 				Args:        []ArgDef{{Name: "projectGuid", Description: "Project GUID", Required: true, Type: "uuid"}},
 			},
 			{
 				Name:        "project-get",
-				Description: "Get a project quote and replies. To fetch a saved file use document-upload download-link with its documentGuid and Document.View",
+				Description: "Get a project quote and replies, including priced offer lines " +
+					"and quoted versus estimated versus actual variance. To fetch a saved file " +
+					"use document-upload download-link with its documentGuid and Document.View",
 				ToolName:    "UteamupWorkorderQuoteRequestGet",
 				RESTPath:    "project/{projectGuid}/{quoteRequestGuid}",
 				Args: []ArgDef{
@@ -81,7 +89,10 @@ func init() {
 					{Name: "attachment-urls", BodyName: "attachmentUrls", Description: "Attachment URLs", Type: "stringSlice"},
 					{Name: "sender-mode", BodyName: "senderMode", Description: "Platform reply mode. Company mail uses the connected mailbox or automatic reply capture", Type: "string"},
 					{Name: "sender-email", BodyName: "senderEmail", Description: "Platform reply email for UserEmail mode", Type: "string"},
-					{Name: "customer-offer-file", BodyName: "customerOffer", Description: "JSON file with email, amount and currency for a customer offer", Type: "string", JSONFile: true},
+					{Name: "customer-offer-file", BodyName: "customerOffer",
+						Description: "JSON file with email, currency and either a typed total " +
+							"or priced lines for a customer offer",
+						Type: "string", JSONFile: true},
 				},
 			},
 			{
