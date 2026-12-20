@@ -173,6 +173,15 @@ func TestQuoteRequestCreateAndSendFlags(t *testing.T) {
 	if flags["workorder-guid"].Required || flags["project-guid"].Required || !flags["customer-offer-file"].JSONFile {
 		t.Error("create must support either source and read a structured customer offer")
 	}
+	if !strings.Contains(flags["customer-offer-file"].Description, "priced lines") {
+		t.Error("create customer offer file must accept priced lines as well as a typed total")
+	}
+	for _, name := range []string{"list", "get", "project-list", "project-get"} {
+		action := findAction(d, name)
+		if action == nil || !strings.Contains(action.Description, "variance") {
+			t.Errorf("%s must mention quoted versus estimated versus actual variance", name)
+		}
+	}
 	if _, ok := flags["workorder-id"]; ok {
 		t.Error("create must not accept an integer work order id")
 	}
