@@ -159,6 +159,20 @@ func TestProjectStageSetStatusFlag(t *testing.T) {
 	}
 }
 
+// UTE-5620: the backend refuses to complete a stage without gate criteria unless both are sent.
+func TestProjectStageCompletionConfirmationFlags(t *testing.T) {
+	for _, action := range []string{"update", "advance", "set-status"} {
+		a := findDomainAction(t, "project-stage", action)
+		confirm, reason := findFlag(a, "confirm-no-gate-criteria"), findFlag(a, "status-reason")
+		if confirm == nil || confirm.Required || confirm.Type != "bool" || confirm.Default != nil {
+			t.Errorf("%s must have an optional bool `confirm-no-gate-criteria` flag with no default, got %+v", action, confirm)
+		}
+		if reason == nil || reason.Required || reason.Type != "string" {
+			t.Errorf("%s must have an optional string `status-reason` flag, got %+v", action, reason)
+		}
+	}
+}
+
 // --- project-stage gate criteria ---
 
 func TestProjectStageCriteriaActionRouteTemplates(t *testing.T) {

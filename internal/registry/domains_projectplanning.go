@@ -112,6 +112,8 @@ func init() {
 					{Name: "gate-criteria-json", Description: "Deprecated and ignored on write — manage criteria with `ut project-stage update-criterion`", Type: "string"},
 					{Name: "start-date", Description: "Optional planned start date (ISO 8601)", Type: "string"},
 					{Name: "due-date", Description: "Optional planned due date / milestone (ISO 8601)", Type: "string"},
+					{Name: "confirm-no-gate-criteria", Description: "Confirm completing a stage that has no gate criteria (needs status-reason; otherwise it fails with stage_completion_reason_required)", Type: "bool"},
+					{Name: "status-reason", Description: "Why the status changes, kept in the project history; required to complete a stage that has no gate criteria (max 1000 characters)", Type: "string"},
 				},
 			},
 			{
@@ -133,6 +135,10 @@ func init() {
 				Args: []ArgDef{
 					{Name: "projectGuid", Description: "Project GUID", Required: true, Type: "string"},
 					{Name: "stageGuid", Description: "Stage GUID", Required: true, Type: "string"},
+				},
+				Flags: []FlagDef{
+					{Name: "confirm-no-gate-criteria", Description: "Confirm completing a stage that has no gate criteria (needs status-reason; otherwise it fails with stage_completion_reason_required)", Type: "bool"},
+					{Name: "status-reason", Description: "Why the status changes, kept in the project history; required to complete a stage that has no gate criteria (max 1000 characters)", Type: "string"},
 				},
 			},
 			{
@@ -158,6 +164,8 @@ func init() {
 				},
 				Flags: []FlagDef{
 					{Name: "status", Description: "New status: NotStarted, InProgress, Completed, Blocked, Skipped, or Cancelled", Required: true, Type: "string"},
+					{Name: "confirm-no-gate-criteria", Description: "Confirm completing a stage that has no gate criteria (needs status-reason; otherwise it fails with stage_completion_reason_required)", Type: "bool"},
+					{Name: "status-reason", Description: "Why the status changes, kept in the project history; required to complete a stage that has no gate criteria (max 1000 characters)", Type: "string"},
 				},
 			},
 			{
