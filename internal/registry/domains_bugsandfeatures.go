@@ -1,5 +1,46 @@
 package registry
 
+import (
+	"fmt"
+	"strings"
+
+	"github.com/spf13/cobra"
+)
+
+const bugsAndFeaturesUpdateStatusTool = "uteamup_bugsandfeatures_update_status"
+
+// bugsAndFeaturesCancellableStatuses are the backend BugsAndFeatureStatus values
+// a report can be in before it is cancelled.
+var bugsAndFeaturesCancellableStatuses = []string{
+	"New", "Validated", "InProgress", "Fixed", "Confirmed", "Rejected", "Archived", "WaitList",
+}
+
+// validateBugsAndFeaturesStatusChange mirrors the backend rule that a cancellation
+// must name the status it expects to leave. Status names match case-insensitively,
+// as in the API, whose responses spell them in camelCase.
+func validateBugsAndFeaturesStatusChange(cmd *cobra.Command, args []string, action Action) error {
+	if action.ToolName != bugsAndFeaturesUpdateStatusTool {
+		return nil
+	}
+	expected, _ := cmd.Flags().GetString("expected-from-status")
+	expected = strings.TrimSpace(expected)
+	if expected == "" {
+		if cmd.Flags().Changed("expected-from-status") {
+			return fmt.Errorf("--expected-from-status cannot be empty")
+		}
+		if len(args) > 1 && strings.EqualFold(strings.TrimSpace(args[1]), "Cancelled") {
+			return fmt.Errorf("--expected-from-status is required when cancelling: pass the report's current status (see `bugsandfeatures get <externalGuid>`)")
+		}
+		return nil
+	}
+	for _, status := range bugsAndFeaturesCancellableStatuses {
+		if strings.EqualFold(status, expected) {
+			return nil
+		}
+	}
+	return fmt.Errorf("invalid --expected-from-status: must be one of %s", strings.Join(bugsAndFeaturesCancellableStatuses, ", "))
+}
+
 func init() {
 	Register(&Domain{
 		Name:        "bugsandfeatures",
@@ -58,13 +99,14 @@ func init() {
 			},
 			{
 				Name:        "update-status",
-				Description: "Transition a submission's status (global-admin only)",
-				ToolName:    "uteamup_bugsandfeatures_update_status",
+				Description: "Transition a submission's status (global-admin only). Cancelled also requires --expected-from-status.",
+				ToolName:    bugsAndFeaturesUpdateStatusTool,
 				Args: []ArgDef{
 					{Name: "externalGuid", Description: "ExternalGuid", Required: true, Type: "string"},
-					{Name: "toStatus", Description: "Target status (Validated, Fixed, Confirmed, Rejected, New, WaitList — WaitList accepts feature requests only)", Required: true, Type: "string"},
+					{Name: "toStatus", Description: "Target status (Validated, InProgress, Fixed, Confirmed, Rejected, New, Archived, Cancelled, WaitList — WaitList accepts feature requests only)", Required: true, Type: "string"},
 				},
 				Flags: []FlagDef{
+					{Name: "expected-from-status", Description: "Required on Cancelled: the report's current status (" + strings.Join(bugsAndFeaturesCancellableStatuses, ", ") + "). The cancellation is refused if the report has moved on since", Type: "string"},
 					{Name: "note", Description: "Required on Rejected and reopen transitions", Type: "string"},
 					{Name: "resolution-reference", Description: "Required on Fixed transitions (URL or commit)", Type: "string"},
 				},

@@ -450,6 +450,16 @@ multipart/form-data with PascalCase keys and repeated keys for lists, as the web
 A JSON body sent to a `[FromForm]` endpoint binds nothing, so the API answers with
 validation errors such as "Title is required".
 
+### Cancelling a Bugs & Features report
+
+`uteamup bugsandfeatures update-status <guid> Cancelled --expected-from-status <current status> [--note "..."]`
+
+The backend refuses a cancellation that does not name the status it expects to leave
+(`expectedFromStatus`), so a stale client cannot cancel a report that has moved on. The CLI
+checks that the flag is present before sending. Read the current status with
+`bugsandfeatures get <guid>`; a `409 stale_status` response means it changed in the meantime.
+Other target statuses do not need the flag, and the backend ignores it for them.
+
 ### Bugs & Features approval commands
 
 The `bugsandfeatures` domain exposes an approval workflow (UTE-2689) against
