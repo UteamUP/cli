@@ -173,16 +173,18 @@ func TestProjectStageCompletionConfirmationFlags(t *testing.T) {
 	}
 }
 
-// UTE-5638: the backend refuses to skip any stage unless both are sent. Advance never skips.
-func TestProjectStageSkipConfirmationFlag(t *testing.T) {
-	for _, action := range []string{"update", "set-status"} {
-		confirm := findFlag(findDomainAction(t, "project-stage", action), "confirm-skip")
-		if confirm == nil || confirm.Required || confirm.Type != "bool" || confirm.Default != nil {
-			t.Errorf("%s must have an optional bool `confirm-skip` flag with no default, got %+v", action, confirm)
+// UTE-5638, UTE-5675: the backend refuses to skip or cancel any stage unless both are sent. Advance never does either.
+func TestProjectStageSkipAndCancelConfirmationFlags(t *testing.T) {
+	for _, name := range []string{"confirm-skip", "confirm-cancel"} {
+		for _, action := range []string{"update", "set-status"} {
+			confirm := findFlag(findDomainAction(t, "project-stage", action), name)
+			if confirm == nil || confirm.Required || confirm.Type != "bool" || confirm.Default != nil {
+				t.Errorf("%s must have an optional bool `%s` flag with no default, got %+v", action, name, confirm)
+			}
 		}
-	}
-	if flag := findFlag(findDomainAction(t, "project-stage", "advance"), "confirm-skip"); flag != nil {
-		t.Errorf("advance must not have a `confirm-skip` flag, got %+v", flag)
+		if flag := findFlag(findDomainAction(t, "project-stage", "advance"), name); flag != nil {
+			t.Errorf("advance must not have a `%s` flag, got %+v", name, flag)
+		}
 	}
 }
 
