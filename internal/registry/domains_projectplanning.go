@@ -114,7 +114,8 @@ func init() {
 					{Name: "due-date", Description: "Optional planned due date / milestone (ISO 8601)", Type: "string"},
 					{Name: "confirm-no-gate-criteria", Description: "Confirm completing a stage that has no gate criteria (needs status-reason; otherwise it fails with stage_completion_reason_required)", Type: "bool"},
 					{Name: "confirm-skip", Description: "Confirm skipping the stage and leaving its gate unchecked (needs status-reason; otherwise it fails with stage_skip_reason_required)", Type: "bool"},
-					{Name: "status-reason", Description: "Why the status changes, kept in the project history; required to complete a stage that has no gate criteria and to skip any stage (max 1000 characters)", Type: "string"},
+					{Name: "confirm-cancel", Description: "Confirm cancelling the stage and leaving its gate unchecked (needs status-reason; otherwise it fails with stage_cancel_reason_required)", Type: "bool"},
+					{Name: "status-reason", Description: "Why the status changes, kept in the project history; required to complete a stage that has no gate criteria and to skip or cancel any stage (max 1000 characters)", Type: "string"},
 				},
 			},
 			{
@@ -167,7 +168,8 @@ func init() {
 					{Name: "status", Description: "New status: NotStarted, InProgress, Completed, Blocked, Skipped, or Cancelled", Required: true, Type: "string"},
 					{Name: "confirm-no-gate-criteria", Description: "Confirm completing a stage that has no gate criteria (needs status-reason; otherwise it fails with stage_completion_reason_required)", Type: "bool"},
 					{Name: "confirm-skip", Description: "Confirm skipping the stage and leaving its gate unchecked (needs status-reason; otherwise it fails with stage_skip_reason_required)", Type: "bool"},
-					{Name: "status-reason", Description: "Why the status changes, kept in the project history; required to complete a stage that has no gate criteria and to skip any stage (max 1000 characters)", Type: "string"},
+					{Name: "confirm-cancel", Description: "Confirm cancelling the stage and leaving its gate unchecked (needs status-reason; otherwise it fails with stage_cancel_reason_required)", Type: "bool"},
+					{Name: "status-reason", Description: "Why the status changes, kept in the project history; required to complete a stage that has no gate criteria and to skip or cancel any stage (max 1000 characters)", Type: "string"},
 				},
 			},
 			{
