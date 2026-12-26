@@ -151,6 +151,11 @@ func TestProjectCopilotAiPlanningActionsWired(t *testing.T) {
 		{"prioritize-apply", "UteamupProjectApplyPrioritization", "{projectGuid}/prioritize/apply", "items"},
 		{"risks-suggest", "UteamupProjectSuggestRisks", "{projectGuid}/risks/suggest", ""},
 		{"risks-apply", "UteamupProjectApplyRisks", "{projectGuid}/risks/apply", "risks"},
+		{"risks-extract", "UteamupProjectExtractRisks", "{projectGuid}/risks/extract", ""},
+		{"milestones-extract", "UteamupProjectExtractMilestones", "{projectGuid}/milestones/extract", ""},
+		{"milestones-apply", "UteamupProjectApplyMilestones", "{projectGuid}/milestones/apply", "milestones"},
+		{"dependencies-extract", "UteamupProjectExtractDependencies", "{projectGuid}/dependencies/extract", ""},
+		{"dependencies-apply", "UteamupProjectApplyDependencies", "{projectGuid}/dependencies/apply", "dependencies"},
 		{"lessons-learned", "UteamupProjectGenerateLessonsLearned", "{projectGuid}/lessons-learned", ""},
 	}
 	for _, c := range cases {

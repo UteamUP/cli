@@ -7,7 +7,7 @@ func init() {
 	Register(&Domain{
 		Name:        "project-copilot",
 		Aliases:     []string{"projectcopilot", "copilot"},
-		Description: "Project copilot: health snapshots, AI summary, AI BOM/WBS/prioritization/risk suggestions, lessons learned, AI image report",
+		Description: "Project copilot: health snapshots, AI summary, AI BOM/WBS/prioritization/risk suggestions, risks/milestones/dependencies read from the project text, lessons learned, AI image report",
 		APIPath:     "/api/projects",
 		Actions: []Action{
 			{
@@ -146,6 +146,52 @@ func init() {
 				Args:        []ArgDef{{Name: "projectGuid", Description: "Project GUID", Required: true, Type: "string"}},
 				Flags: []FlagDef{
 					{Name: "file", Short: "f", Description: "Path to a JSON file with the risks: [{\"title\":\"…\",\"description\":null,\"category\":\"Technical|Schedule|Cost|Resource|Safety|External|Other\",\"probability\":1-5,\"impact\":1-5,\"mitigationPlan\":null}]", Required: true, Type: "string", JSONFile: true, BodyName: "risks"},
+				},
+			},
+			{
+				Name:        "risks-extract",
+				Description: "List the risks the project's own text states, each with the field and passage it was read from (review-first — nothing persisted; free when the text states none)",
+				ToolName:    "UteamupProjectExtractRisks",
+				HTTPMethod:  "POST",
+				RESTPath:    "{projectGuid}/risks/extract",
+				Args:        []ArgDef{{Name: "projectGuid", Description: "Project GUID", Required: true, Type: "string"}},
+			},
+			{
+				Name:        "milestones-extract",
+				Description: "List the milestones the project's own text states, each with its date and the passage it was read from (review-first — nothing persisted; free when the text states none)",
+				ToolName:    "UteamupProjectExtractMilestones",
+				HTTPMethod:  "POST",
+				RESTPath:    "{projectGuid}/milestones/extract",
+				Args:        []ArgDef{{Name: "projectGuid", Description: "Project GUID", Required: true, Type: "string"}},
+			},
+			{
+				Name:        "milestones-apply",
+				Description: "Create approved milestones as project stages with a due date and no start date (milestones come from a JSON file; free)",
+				ToolName:    "UteamupProjectApplyMilestones",
+				HTTPMethod:  "POST",
+				RESTPath:    "{projectGuid}/milestones/apply",
+				Args:        []ArgDef{{Name: "projectGuid", Description: "Project GUID", Required: true, Type: "string"}},
+				Flags: []FlagDef{
+					{Name: "file", Short: "f", Description: "Path to a JSON file with the milestones: [{\"name\":\"…\",\"date\":\"2027-05-03\",\"description\":null}]", Required: true, Type: "string", JSONFile: true, BodyName: "milestones"},
+				},
+			},
+			{
+				Name:        "dependencies-extract",
+				Description: "List the dependencies the project's own text states, each end matched to an existing work order, stage or deliverable when the text names one (review-first — nothing persisted; free when the text states none)",
+				ToolName:    "UteamupProjectExtractDependencies",
+				HTTPMethod:  "POST",
+				RESTPath:    "{projectGuid}/dependencies/extract",
+				Args:        []ArgDef{{Name: "projectGuid", Description: "Project GUID", Required: true, Type: "string"}},
+			},
+			{
+				Name:        "dependencies-apply",
+				Description: "Create approved dependencies between two matched work orders; every other line is returned as skipped with its reason (dependencies come from a JSON file; free)",
+				ToolName:    "UteamupProjectApplyDependencies",
+				HTTPMethod:  "POST",
+				RESTPath:    "{projectGuid}/dependencies/apply",
+				Args:        []ArgDef{{Name: "projectGuid", Description: "Project GUID", Required: true, Type: "string"}},
+				Flags: []FlagDef{
+					{Name: "file", Short: "f", Description: "Path to a JSON file with the dependencies: [{\"predecessorKind\":\"workorder\",\"predecessorGuid\":\"…\",\"successorKind\":\"workorder\",\"successorGuid\":\"…\",\"dependencyType\":\"finishToStart|startToStart|finishToFinish|startToFinish\",\"lagMinutes\":0}]", Required: true, Type: "string", JSONFile: true, BodyName: "dependencies"},
 				},
 			},
 			{
