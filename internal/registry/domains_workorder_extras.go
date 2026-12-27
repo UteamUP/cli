@@ -11,7 +11,7 @@ func init() {
 				FlagDef{Name: "project-guid", BodyName: "projectGuid", Description: "Only templates owned by this project or project template (GUID); omit to list the general template library", Type: "uuid"})
 		}
 	}
-	workorderTemplateActions = withReferenceArchive(workorderTemplateActions, "work order template", "templates", "WorkorderTemplate.Delete")
+	workorderTemplateActions = withReferenceArchive(workorderTemplateActions, "work order template", "templates", "WorkOrderTemplate.Delete")
 	Register(&Domain{Name: "workorder-template", Aliases: []string{"wot"}, Description: "Manage work order templates", Actions: append(workorderTemplateActions,
 		Action{
 			Name:              "active",
@@ -201,7 +201,7 @@ func init() {
 	Register(&Domain{Name: "tasklist", Aliases: []string{"tasks"}, Description: "Manage task lists and required work-order type policies", APIPath: "/api/tasklist",
 		Actions: withRecordArchive(listTemplateActions("Tasklist"), "task list", "task lists", "TaskList.Delete")})
 	Register(&Domain{Name: "checklist", Aliases: []string{"checklists"}, Description: "Manage conditional checklists and required work-order type policies", APIPath: "/api/checklist",
-		Actions: withRecordArchive(listTemplateActions("Checklist"), "checklist", "checklists", "CheckList.Delete")})
+		Actions: withRecordArchive(listTemplateActions("Checklist"), "checklist", "checklists", "Checklist.Delete")})
 	Register(&Domain{Name: "language", Aliases: []string{"lang"}, Description: "Language utilities (AI translation)", Actions: []Action{
 		{
 			Name:        "translate",
