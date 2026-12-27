@@ -1005,33 +1005,52 @@ func TestDedicatedRouting_APIKeyConflictingTenantHintDeniedFailClosed(t *testing
 func TestDedicatedRouting_BugsAndFeaturesQueueUsesSharedOrigin(t *testing.T) {
 	setupIsolatedHome(t)
 
+	const reportPath = "/api/bugsandfeatures/11111111-1111-4111-8111-111111111111"
+	const attachmentPath = reportPath + "/attachments/22222222-2222-4222-8222-222222222222"
+
 	shared := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/api/bugsandfeatures" {
-			t.Errorf("unexpected shared path: %s", r.URL.Path)
-		}
 		if r.Header.Get("X-Tenant-Guid") != testVesturbergGUID ||
 			r.Header.Get("Authorization") != "Bearer reporter-token" ||
 			r.Header.Get("X-Requested-With") != "XMLHttpRequest" {
 			t.Error("shared request lost authentication, tenant or CSRF headers")
 		}
 		w.Header().Set("Content-Type", "application/json")
-		switch r.Method {
-		case http.MethodGet:
+		switch r.Method + " " + r.URL.Path {
+		case "GET /api/bugsandfeatures":
 			if r.URL.Query().Get("page") != "1" {
 				t.Error("shared list request lost pagination")
 			}
 			_, _ = w.Write([]byte(`{"items":["shared"]}`))
-		case http.MethodPost:
+		case "POST /api/bugsandfeatures", "POST " + reportPath + "/comments":
 			w.WriteHeader(http.StatusCreated)
 			_, _ = w.Write([]byte(`{"created":true}`))
+		case "POST " + reportPath + "/attachments":
+			file, header, err := r.FormFile("file")
+			if err != nil {
+				t.Errorf("shared upload lost its multipart file: %v", err)
+				return
+			}
+			defer file.Close()
+			if header.Filename != "evidence.txt" {
+				t.Errorf("uploaded filename = %q", header.Filename)
+			}
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{"uploaded":true}`))
+		case "GET " + reportPath,
+			"PATCH " + reportPath + "/status",
+			"GET " + reportPath + "/comments",
+			"GET " + reportPath + "/attachments",
+			"GET " + attachmentPath + "/url",
+			"DELETE " + attachmentPath:
+			_, _ = w.Write([]byte(`{"origin":"shared"}`))
 		default:
-			t.Errorf("unexpected shared method: %s", r.Method)
+			t.Errorf("unexpected shared request: %s %s", r.Method, r.URL.Path)
 		}
 	}))
 	defer shared.Close()
 
 	dedicated := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/api/asset" {
+		if r.URL.Path != "/api/asset" && r.URL.Path != "/api/bugsandfeaturesx" {
 			http.Error(w, "unexpected request on dedicated origin", http.StatusUnauthorized)
 			return
 		}
@@ -1064,7 +1083,15 @@ func TestDedicatedRouting_BugsAndFeaturesQueueUsesSharedOrigin(t *testing.T) {
 	}{
 		{http.MethodPost, "/api/bugsandfeatures", map[string]any{"title": "Example"}, `{"created":true}`},
 		{http.MethodGet, "/api/bugsandfeatures", map[string]any{"page": 1}, `{"items":["shared"]}`},
+		{http.MethodGet, reportPath, nil, `{"origin":"shared"}`},
+		{http.MethodPatch, reportPath + "/status", map[string]any{"status": "Fixed"}, `{"origin":"shared"}`},
+		{http.MethodGet, reportPath + "/comments", nil, `{"origin":"shared"}`},
+		{http.MethodPost, reportPath + "/comments", map[string]any{"bodyHtml": "Example"}, `{"created":true}`},
+		{http.MethodGet, reportPath + "/attachments", nil, `{"origin":"shared"}`},
+		{http.MethodGet, attachmentPath + "/url", nil, `{"origin":"shared"}`},
+		{http.MethodDelete, attachmentPath, nil, `{"origin":"shared"}`},
 		{http.MethodGet, "/api/asset", nil, `{"items":["dedicated"]}`},
+		{http.MethodGet, "/api/bugsandfeaturesx", nil, `{"items":["dedicated"]}`},
 	} {
 		t.Run(tc.method+" "+tc.path, func(t *testing.T) {
 			got, err := c.CallREST(ctx, tc.method, tc.path, tc.params, nil, "routing regression")
@@ -1076,4 +1103,18 @@ func TestDedicatedRouting_BugsAndFeaturesQueueUsesSharedOrigin(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("multipart attachment upload", func(t *testing.T) {
+		filePath := filepath.Join(t.TempDir(), "evidence.txt")
+		if err := os.WriteFile(filePath, []byte("evidence"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		got, err := c.CallRESTUpload(ctx, http.MethodPost, reportPath+"/attachments", "file", filePath, nil, nil, "attachments-upload")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(got) != `{"uploaded":true}` {
+			t.Errorf("response = %s", got)
+		}
+	})
 }

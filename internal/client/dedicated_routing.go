@@ -78,9 +78,10 @@ func isSharedAuthorityPath(endpointPath string) bool {
 	if p == "/api/tenant/my-tenants" || p == "/api/tenant/api-directory" {
 		return true
 	}
-	// The platform Bugs & Features queue owns listing and submission even
-	// when a dedicated tenant is selected. Tenant and auth headers still apply.
-	if p == "/api/bugsandfeatures" {
+	// The platform Bugs & Features queue owns every report, including its status,
+	// comments and attachments, even when a dedicated tenant is selected. Tenant
+	// and auth headers still apply.
+	if p == "/api/bugsandfeatures" || strings.HasPrefix(p, "/api/bugsandfeatures/") {
 		return true
 	}
 	if p == "/oauth" || strings.HasPrefix(p, "/oauth/") {
