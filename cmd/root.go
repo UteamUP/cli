@@ -11,10 +11,12 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/uteamup/cli/internal/auth"
+	"github.com/uteamup/cli/internal/autobug"
 	"github.com/uteamup/cli/internal/client"
 	"github.com/uteamup/cli/internal/config"
 	"github.com/uteamup/cli/internal/logging"
 	"github.com/uteamup/cli/internal/registry"
+	"github.com/uteamup/cli/internal/security"
 )
 
 var (
@@ -33,6 +35,7 @@ func SetBuildInfo(version, commit, date string) {
 	buildVersion = version
 	buildCommit = commit
 	buildDate = date
+	configureAutoBug()
 }
 
 // commandsExemptFromAuth lists commands that don't require authentication.
@@ -65,6 +68,8 @@ Examples:
 	SilenceUsage:  true,
 	SilenceErrors: true,
 	PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
+		configureAutoBug()
+
 		// Skip auth check for exempt commands
 		if commandsExemptFromAuth[cmd.Name()] {
 			return nil
@@ -270,6 +275,86 @@ func newDomainAPIClient(logger *logging.Logger, exportCfg *registry.ExportConfig
 		WithProfile(selectedName).
 		WithTrustedBlobOrigins(profile.TrustedBlobOrigins).
 		WithTenant(profile.TenantGUID), nil
+}
+
+func configureAutoBug() {
+	baseURL := "https://api.uteamup.com"
+	selectedProfile := ""
+	tenantHint := strings.TrimSpace(os.Getenv("UTEAMUP_TENANT_GUID"))
+	hasConfigProfile := false
+
+	if cfg, err := config.Load(); err == nil {
+		if profile, name, profErr := selectedProfileConfig(cfg, profileName); profErr == nil {
+			hasConfigProfile = true
+			selectedProfile = name
+			if strings.TrimSpace(profile.BaseURL) != "" {
+				baseURL = profile.BaseURL
+			}
+			if strings.TrimSpace(profile.TenantGUID) != "" {
+				tenantHint = strings.TrimSpace(profile.TenantGUID)
+			}
+		}
+	}
+	if !hasConfigProfile {
+		if envBaseURL := strings.TrimSpace(os.Getenv("UTEAMUP_API_BASE_URL")); envBaseURL != "" {
+			baseURL = envBaseURL
+		}
+	}
+
+	targetBaseURL := baseURL
+	targetProfile := selectedProfile
+	useProfileBinding := hasConfigProfile
+	configuredTenant := tenantHint
+	insecureFlag := insecure
+
+	loadBoundToken := func() *auth.TokenData {
+		var (
+			token *auth.TokenData
+			err   error
+		)
+		if useProfileBinding {
+			token, err = auth.LoadTokenForOrigin(targetBaseURL, targetProfile)
+		} else {
+			token, err = auth.LoadToken()
+			if err == nil && token != nil {
+				origin, origErr := security.Origin(targetBaseURL)
+				if origErr != nil || token.APIOrigin != origin {
+					return nil
+				}
+			}
+		}
+		if err != nil || token == nil {
+			return nil
+		}
+		return token
+	}
+
+	autobug.Configure(autobug.Options{
+		BaseURL:  targetBaseURL,
+		Version:  buildVersion,
+		Insecure: insecureFlag,
+		TokenProvider: func() string {
+			token := loadBoundToken()
+			if token == nil || !token.IsValid() {
+				return ""
+			}
+			// Never replay an MCP-only token into REST /api/bugsandfeatures.
+			if auth.IsMCPOnlyToken(token.AccessToken) {
+				return ""
+			}
+			return token.AccessToken
+		},
+		TenantGUIDProvider: func() string {
+			if configuredTenant != "" {
+				return configuredTenant
+			}
+			token := loadBoundToken()
+			if token == nil {
+				return ""
+			}
+			return strings.TrimSpace(token.TenantGUID)
+		},
+	})
 }
 
 // renewSession trades an expired login session's refresh token for a new access token and

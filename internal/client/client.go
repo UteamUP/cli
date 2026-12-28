@@ -24,6 +24,7 @@ import (
 	"unicode"
 
 	"github.com/uteamup/cli/internal/auth"
+	"github.com/uteamup/cli/internal/autobug"
 	clierrors "github.com/uteamup/cli/internal/errors"
 	"github.com/uteamup/cli/internal/logging"
 	"github.com/uteamup/cli/internal/security"
@@ -223,6 +224,7 @@ func (c *APIClient) CallTool(ctx context.Context, toolName string, args map[stri
 
 				var rpcResp JSONRPCResponse
 				if err := json.Unmarshal(respBody, &rpcResp); err != nil {
+					autobug.ReportUnmarshalError("mcp/"+toolName, err)
 					// If not valid JSON-RPC, return raw body
 					result = json.RawMessage(respBody)
 					return nil
@@ -243,14 +245,40 @@ func (c *APIClient) CallTool(ctx context.Context, toolName string, args map[stri
 	if err != nil {
 		retryTarget, handledErr := c.handleDedicatedFailure(ctx, token, target, http.MethodPost, mcpPath, nil, err)
 		if handledErr != nil {
+			reportCallToolError(toolName, mcpPath, err)
 			return nil, handledErr
 		}
 		result, err = execute(*retryTarget)
 		if err != nil {
+			reportCallToolError(toolName, mcpPath, err)
 			return nil, err
 		}
 	}
-	return NormalizeToolResult(result)
+	normalized, normErr := NormalizeToolResult(result)
+	if normErr != nil {
+		reportCallToolError(toolName, mcpPath, normErr)
+		return nil, normErr
+	}
+	return normalized, nil
+}
+
+func reportServerAPIError(method, path string, err error) {
+	var apiErr *clierrors.APIError
+	if errors.As(err, &apiErr) {
+		autobug.ReportHTTPServerError(method, path, apiErr.StatusCode, apiErr.Body)
+	}
+}
+
+func reportCallToolError(toolName, mcpPath string, err error) {
+	var apiErr *clierrors.APIError
+	if !errors.As(err, &apiErr) {
+		return
+	}
+	if apiErr.StatusCode < 0 {
+		autobug.ReportMCPError(toolName, apiErr.StatusCode, apiErr.Body)
+		return
+	}
+	autobug.ReportHTTPServerError(http.MethodPost, mcpPath, apiErr.StatusCode, apiErr.Body)
 }
 
 // NormalizeToolResult unwraps the first JSON text item from an MCP tools/call
@@ -626,9 +654,14 @@ func (c *APIClient) sendREST(ctx context.Context, method, path, query string, bo
 	if err != nil {
 		retryTarget, handledErr := c.handleDedicatedFailure(ctx, token, target, method, path, extraHeaders, err)
 		if handledErr != nil {
+			reportServerAPIError(method, path, err)
 			return nil, handledErr
 		}
-		return execute(*retryTarget)
+		result, err = execute(*retryTarget)
+		if err != nil {
+			reportServerAPIError(method, path, err)
+			return nil, err
+		}
 	}
 	return result, nil
 }
@@ -916,9 +949,14 @@ func (c *APIClient) callRESTMultipart(ctx context.Context, method, path, fileFie
 	if err != nil {
 		retryTarget, handledErr := c.handleDedicatedFailure(ctx, token, target, method, path, extraHeaders, err)
 		if handledErr != nil {
+			reportServerAPIError(method, path, err)
 			return nil, handledErr
 		}
-		return execute(*retryTarget)
+		result, err = execute(*retryTarget)
+		if err != nil {
+			reportServerAPIError(method, path, err)
+			return nil, err
+		}
 	}
 	return result, nil
 }
@@ -1062,9 +1100,14 @@ func (c *APIClient) CallRESTUploadLimited(
 	if err != nil {
 		retryTarget, handledErr := c.handleDedicatedFailure(ctx, token, target, method, path, extraHeaders, err)
 		if handledErr != nil {
+			reportServerAPIError(method, path, err)
 			return nil, handledErr
 		}
-		return execute(*retryTarget)
+		result, err = execute(*retryTarget)
+		if err != nil {
+			reportServerAPIError(method, path, err)
+			return nil, err
+		}
 	}
 	return result, nil
 }
@@ -1314,9 +1357,14 @@ func (c *APIClient) CallRESTDownload(ctx context.Context, method, path, outputPa
 	if err != nil {
 		retryTarget, handledErr := c.handleDedicatedFailure(ctx, token, target, method, path, headers, err)
 		if handledErr != nil {
+			reportServerAPIError(method, path, err)
 			return 0, handledErr
 		}
-		return execute(*retryTarget)
+		written, err = execute(*retryTarget)
+		if err != nil {
+			reportServerAPIError(method, path, err)
+			return 0, err
+		}
 	}
 	return written, nil
 }

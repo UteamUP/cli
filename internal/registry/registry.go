@@ -17,6 +17,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/uteamup/cli/internal/autobug"
 	"github.com/uteamup/cli/internal/client"
 	"github.com/uteamup/cli/internal/logging"
 	"github.com/uteamup/cli/internal/output"
@@ -997,6 +998,7 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 	if action.DownloadURLField != "" {
 		var payload map[string]any
 		if err := json.Unmarshal(result, &payload); err != nil {
+			autobug.ReportUnmarshalError(domain.Name+"/"+action.Name+"/download-url", err)
 			return fmt.Errorf("reading download response: %w", err)
 		}
 		downloadURL, ok := payload[action.DownloadURLField].(string)
@@ -1079,6 +1081,7 @@ func pollUntilTerminal(
 ) (json.RawMessage, error) {
 	var payload map[string]any
 	if err := json.Unmarshal(first, &payload); err != nil {
+		autobug.ReportUnmarshalError(domain.Name+"/"+action.Name+"/poll-initial", err)
 		return nil, fmt.Errorf("reading queued response: %w", err)
 	}
 	identifier, ok := payload[action.PollIdentifierField].(string)
@@ -1115,6 +1118,7 @@ func pollUntilTerminal(
 
 		var polled map[string]any
 		if err := json.Unmarshal(next, &polled); err != nil {
+			autobug.ReportUnmarshalError(domain.Name+"/"+action.Name+"/poll-status", err)
 			return nil, fmt.Errorf("reading polled response: %w", err)
 		}
 		if isTerminalStatus(polled[action.PollStatusField], action.PollTerminalStatuses) {
