@@ -46,6 +46,16 @@ func TestFallThroughActionsResolveToRealControllerRoutes(t *testing.T) {
 		{"fleet-contact", "add", "POST", map[string]any{"assetExternalGuid": "a"}, "/api/v1/assets/a/contacts"},
 		{"fleet-contact", "delete", "DELETE", map[string]any{"assetExternalGuid": "a", "associationExternalGuid": "s"}, "/api/v1/assets/a/contacts/s"},
 
+		// ITAlertRuleController: api/itmanagement/rules.
+		{"itmanagement", "rule-get", "GET", map[string]any{"ruleGuid": "r"}, "/api/itmanagement/rules/r"},
+		{"itmanagement", "rule-data-status", "GET", nil, "/api/itmanagement/rules/data-status"},
+		{"itmanagement", "rule-create", "POST", nil, "/api/itmanagement/rules"},
+		{"itmanagement", "rule-update", "PUT", map[string]any{"ruleGuid": "r"}, "/api/itmanagement/rules/r"},
+		{"itmanagement", "rule-test", "POST", nil, "/api/itmanagement/rules/simulate"},
+		{"itmanagement", "rule-enable", "PUT", map[string]any{"ruleGuid": "r"}, "/api/itmanagement/rules/r/active"},
+		{"itmanagement", "rule-disable", "PUT", map[string]any{"ruleGuid": "r"}, "/api/itmanagement/rules/r/active"},
+		{"itmanagement", "rule-delete", "DELETE", map[string]any{"ruleGuid": "r"}, "/api/itmanagement/rules/r"},
+
 		{"labour-ai-offers", "compare", "POST", nil, "/api/labour-marketplace/ai/offer-comparison"},
 
 		{"meter-schedule", "overdue", "GET", nil, "/api/meter-reading-schedules"},

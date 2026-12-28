@@ -1,10 +1,62 @@
 package registry
 
+var itAlertSeverities = []string{"info", "warning", "error", "critical"}
+
+// The two Defender conditions are left out on purpose: Defender data arrives as events, so a state
+// rule on them can never fire. An event rule on securityAlert or securityRecommendation does the job.
+var itRuleConditions = []string{
+	"matchingEvent", "heartbeatMissing", "missingPatches", "certificateExpiring", "openPortExposure",
+	"backupFailed", "arcAgentDisconnected", "arcAgentOutdated", "deniedFlowSpike", "diskSpaceLow",
+	"vmDeallocated", "secureScoreDrop", "credentialExpiring",
+}
+
+func itRuleArg() []ArgDef {
+	return []ArgDef{{Name: "rule-guid", BodyName: "ruleGuid", Description: "Rule GUID", Type: "non-empty-uuid", Required: true}}
+}
+
+// itRuleFlags mirrors ITAlertRuleUpsertModel. No flag carries a Default, so the API's own defaults
+// apply to whatever the caller leaves out and the two can never drift apart.
+func itRuleFlags() []FlagDef {
+	return []FlagDef{
+		{Name: "name", Description: "Rule name (2-200 characters)", Type: "string", Required: true},
+		{Name: "description", Description: "Description (up to 2000 characters)", Type: "string"},
+		{Name: "connection-guid", BodyName: "connectionGuid", Description: "Only this connection GUID (default: every connection)", Type: "non-empty-uuid"},
+		{Name: "kind", Description: "eventMatch or stateCondition (default eventMatch)", Type: "string", AllowedValues: []string{"eventMatch", "stateCondition"}},
+		{Name: "condition", Description: "What a stateCondition rule watches; rule-data-status shows which conditions have data", Type: "string", AllowedValues: itRuleConditions},
+		{Name: "source", BodyName: "sources", Description: "Event source, repeatable (default: all): securityAlert, sentinelIncident, securityRecommendation, azureActivity, entraSignIn, entraAudit, windowsEvent, syslog or webhook", Type: "stringSlice"},
+		{Name: "minimum-severity", BodyName: "minimumSeverity", Description: "Lowest event severity that matches (default warning)", Type: "string", AllowedValues: itAlertSeverities},
+		{Name: "title-pattern", BodyName: "titlePattern", Description: "Regular expression the event title must match", Type: "string"},
+		{Name: "resource-type", BodyName: "resourceTypes", Description: "Azure resource type an event must come from, repeatable", Type: "stringSlice"},
+		{Name: "resource-group", BodyName: "resourceGroup", Description: "Azure resource group an event must come from", Type: "string"},
+		{Name: "asset-guid", BodyName: "assetScopeGuids", Description: "Only this asset GUID, repeatable", Type: "stringSlice"},
+		{Name: "asset-type-guid", BodyName: "assetTypeGuid", Description: "Only assets of this asset type GUID", Type: "non-empty-uuid"},
+		{Name: "threshold", BodyName: "thresholdValue", Description: "Value that breaches the condition; rule-data-status shows the default and whether higher or lower is worse", Type: "decimal"},
+		{Name: "breach-count", BodyName: "breachCount", Description: "Breaches needed before an alert opens (1-100, default 3)", Type: "int"},
+		{Name: "window-minutes", BodyName: "windowMinutes", Description: "Minutes in which the matching events must arrive (1-10080, default 60)", Type: "int"},
+		{Name: "recovery-count", BodyName: "recoveryCount", Description: "Good readings in a row before the alert resolves (1-100, default 2)", Type: "int"},
+		{Name: "auto-resolve-minutes", BodyName: "autoResolveAfterMinutes", Description: "Resolve the alert when nothing new arrives for this many minutes (1-10080, default: never)", Type: "int"},
+		{Name: "reopen-grace-minutes", BodyName: "reopenGraceMinutes", Description: "Reopen a resolved alert that comes back within this many minutes (0-1440, default 60)", Type: "int"},
+		{Name: "severity", Description: "Severity of the alerts a state rule raises (default warning)", Type: "string", AllowedValues: itAlertSeverities},
+		{Name: "cooldown-minutes", BodyName: "cooldownMinutes", Description: "Minutes before the rule acts again on the same problem (0-1440, default 15)", Type: "int"},
+		{Name: "max-actions-per-day", BodyName: "maximumActionsPerDay", Description: "Most actions in one day (1-500, default 20)", Type: "int"},
+		{Name: "suppress-during-maintenance", BodyName: "suppressDuringMaintenance", Description: "Do nothing during a maintenance window (default true)", Type: "bool"},
+		{Name: "workorder-action-mode", BodyName: "workorderActionMode", Description: "directWorkorder, or upmateRunDraft for a draft someone approves (default directWorkorder)", Type: "string", AllowedValues: []string{"directWorkorder", "upmateRunDraft"}},
+		{Name: "workorder-template-guid", BodyName: "workorderTemplateGuid", Description: "Work order template GUID; a live rule needs a template or an automation", Type: "non-empty-uuid"},
+		{Name: "automation-guid", BodyName: "automationGuid", Description: "Automation GUID to run (needs Automation.Update)", Type: "non-empty-uuid"},
+		{Name: "actor-user-guid", BodyName: "actorUserGuid", Description: "User GUID the work orders are created as (default: you on create, unchanged on update)", Type: "non-empty-uuid"},
+		{Name: "on-resolve", BodyName: "onResolve", Description: "What happens to the work order when the alert resolves (default comment)", Type: "string", AllowedValues: []string{"none", "comment", "completeIfUntouched"}},
+		{Name: "simulation-only", BodyName: "isSimulationOnly", Description: "Test mode: record what the rule would do and create nothing (default true; --simulation-only=false makes it live)", Type: "bool"},
+		{Name: "active", BodyName: "isActive", Description: "Whether the rule is on (default true)", Type: "bool"},
+		{Name: "priority", Description: "Order rules are tried in, lowest first (1-10000, default 100)", Type: "int"},
+		{Name: "stop-after-match", BodyName: "stopAfterMatch", Description: "Skip later rules once this one matches (default true)", Type: "bool"},
+	}
+}
+
 func init() {
 	Register(&Domain{
 		Name:        "itmanagement",
 		Aliases:     []string{"it", "it-management"},
-		Description: "Inspect the selected tenant's IT Management connection, alerts, rules, resources and network flows",
+		Description: "Inspect the selected tenant's IT Management connection, alerts, resources and network flows, and manage its alert rules",
 		// Routes mirror the IT Management controllers. Without explicit paths every action fell back
 		// to GET /api/itmanagement, which is not a route, so each command answered 404.
 		APIPath: "/api/itmanagement",
@@ -75,10 +127,86 @@ func init() {
 			},
 			{
 				Name:        "rules",
-				Description: "List IT alert rules with their noise controls and simulation state",
+				Description: "List IT alert rules with their noise controls, simulation state, whether their data arrives and how often they fired in 7 days",
 				ToolName:    "UteamupITManagementRulesList",
 				HTTPMethod:  "GET",
 				RESTPath:    "rules",
+			},
+			{
+				Name:        "rule-get",
+				Description: "Show one IT alert rule, whether its data arrives and how often it fired in 7 days",
+				ToolName:    "UteamupITManagementRuleGet",
+				HTTPMethod:  "GET",
+				RESTPath:    "rules/{ruleGuid}",
+				Args:        itRuleArg(),
+			},
+			{
+				Name:        "rule-data-status",
+				Description: "Show which conditions and event sources have data here, so a rule can fire (use -o json to see every row)",
+				ToolName:    "UteamupITManagementRuleDataStatus",
+				HTTPMethod:  "GET",
+				RESTPath:    "rules/data-status",
+				Flags: []FlagDef{
+					{Name: "connection-guid", BodyName: "connectionGuid", Description: "Limit to one connection GUID", Type: "non-empty-uuid"},
+				},
+			},
+			{
+				Name:        "rule-create",
+				Description: "Create an IT alert rule; it starts in test mode unless you pass --simulation-only=false",
+				ToolName:    "UteamupITManagementRuleCreate",
+				HTTPMethod:  "POST",
+				RESTPath:    "rules",
+				Flags:       itRuleFlags(),
+			},
+			{
+				// PUT is a full replace: an omitted field is reset by the API, not kept.
+				Name:        "rule-update",
+				Description: "Replace an IT alert rule; send every field you want to keep. What you leave out goes back to its default, so a rule that is off turns on and a live rule returns to test mode",
+				ToolName:    "UteamupITManagementRuleUpdate",
+				HTTPMethod:  "PUT",
+				RESTPath:    "rules/{ruleGuid}",
+				Args:        itRuleArg(),
+				Flags:       itRuleFlags(),
+			},
+			{
+				Name:        "rule-test",
+				Description: "Test a rule against stored alerts without saving anything (use -o json to see every alert)",
+				ToolName:    "UteamupITManagementRuleTest",
+				HTTPMethod:  "POST",
+				RESTPath:    "rules/simulate",
+				Flags: []FlagDef{
+					{Name: "rule-file", BodyName: "rule", Description: "JSON file with the rule, for example saved from rule-get -o json; set isActive to true and isSimulationOnly to false in it to see what would fire", Type: "string", Required: true, JSONFile: true},
+					{Name: "alert-guid", BodyName: "sampleAlertGuids", Description: "Alert GUID to test against, repeatable up to 50 (default: the last 20 alerts from the rule's sources)", Type: "stringSlice", MaxItems: 50},
+				},
+			},
+			{
+				Name:        "rule-enable",
+				Description: "Turn an IT alert rule on; refused when its template, automation or assets are gone",
+				ToolName:    "UteamupITManagementRuleEnable",
+				HTTPMethod:  "PUT",
+				RESTPath:    "rules/{ruleGuid}/active",
+				Args:        itRuleArg(),
+				FixedBody:   map[string]any{"isActive": true},
+			},
+			{
+				Name:        "rule-disable",
+				Description: "Turn an IT alert rule off and keep its settings",
+				ToolName:    "UteamupITManagementRuleDisable",
+				HTTPMethod:  "PUT",
+				RESTPath:    "rules/{ruleGuid}/active",
+				Args:        itRuleArg(),
+				FixedBody:   map[string]any{"isActive": false},
+			},
+			{
+				Name:        "rule-delete",
+				Description: "Delete an IT alert rule for good; use rule-disable to keep it",
+				ToolName:    "UteamupITManagementRuleDelete",
+				HTTPMethod:  "DELETE",
+				RESTPath:    "rules/{ruleGuid}",
+				Args:        itRuleArg(),
+				Flags: []FlagDef{
+					{Name: "confirm", Description: "Confirm that the rule is deleted", Type: "bool", Required: true, MustBeTrue: true, LocalOnly: true},
+				},
 			},
 			{
 				Name:        "connections",

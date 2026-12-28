@@ -1,6 +1,13 @@
 package registry
 
-import "testing"
+import (
+	"net/http"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+)
 
 func itManagementAction(t *testing.T, name string) Action {
 	t.Helper()
@@ -29,6 +36,14 @@ func TestITManagementDomainMirrorsMCPTools(t *testing.T) {
 		"alert-ack":          "UteamupITManagementAlertAcknowledge",
 		"alert-resolve":      "UteamupITManagementAlertResolve",
 		"rules":              "UteamupITManagementRulesList",
+		"rule-get":           "UteamupITManagementRuleGet",
+		"rule-data-status":   "UteamupITManagementRuleDataStatus",
+		"rule-create":        "UteamupITManagementRuleCreate",
+		"rule-update":        "UteamupITManagementRuleUpdate",
+		"rule-test":          "UteamupITManagementRuleTest",
+		"rule-enable":        "UteamupITManagementRuleEnable",
+		"rule-disable":       "UteamupITManagementRuleDisable",
+		"rule-delete":        "UteamupITManagementRuleDelete",
 		"connections":        "UteamupITManagementConnectionsList",
 		"connections-quota":  "UteamupITManagementConnectionsQuota",
 		"resources":          "UteamupITManagementResourcesList",
@@ -79,6 +94,14 @@ func TestITManagementActionsRouteToTheBackendControllers(t *testing.T) {
 		{"alert-ack", "POST", "/api/itmanagement/alerts/" + guid + "/acknowledge", map[string]any{"alertGuid": guid, "reasonCode": "fixed"}},
 		{"alert-resolve", "POST", "/api/itmanagement/alerts/" + guid + "/resolve", map[string]any{"alertGuid": guid, "reasonCode": "fixed"}},
 		{"rules", "GET", "/api/itmanagement/rules", map[string]any{}},
+		{"rule-get", "GET", "/api/itmanagement/rules/" + guid, map[string]any{"ruleGuid": guid}},
+		{"rule-data-status", "GET", "/api/itmanagement/rules/data-status", map[string]any{}},
+		{"rule-create", "POST", "/api/itmanagement/rules", map[string]any{"name": "Heartbeat"}},
+		{"rule-update", "PUT", "/api/itmanagement/rules/" + guid, map[string]any{"ruleGuid": guid, "name": "Heartbeat"}},
+		{"rule-test", "POST", "/api/itmanagement/rules/simulate", map[string]any{"rule": map[string]any{"name": "Heartbeat"}}},
+		{"rule-enable", "PUT", "/api/itmanagement/rules/" + guid + "/active", map[string]any{"ruleGuid": guid}},
+		{"rule-disable", "PUT", "/api/itmanagement/rules/" + guid + "/active", map[string]any{"ruleGuid": guid}},
+		{"rule-delete", "DELETE", "/api/itmanagement/rules/" + guid, map[string]any{"ruleGuid": guid}},
 		{"connections", "GET", "/api/itmanagement/connections", map[string]any{}},
 		{"connections-quota", "GET", "/api/itmanagement/connections/quota", map[string]any{}},
 		{"resources", "GET", "/api/itmanagement/resources", map[string]any{"mapped": false}},
@@ -98,6 +121,9 @@ func TestITManagementActionsRouteToTheBackendControllers(t *testing.T) {
 			}
 			if _, usesGuid := tc.args["alertGuid"]; usesGuid && (len(consumed) != 1 || consumed[0] != "alertGuid") {
 				t.Errorf("consumed = %v, want the alert GUID removed from the body", consumed)
+			}
+			if _, usesGuid := tc.args["ruleGuid"]; usesGuid && (len(consumed) != 1 || consumed[0] != "ruleGuid") {
+				t.Errorf("consumed = %v, want the rule GUID removed from the body", consumed)
 			}
 		})
 	}
@@ -148,6 +174,19 @@ func TestITManagementAlertActionsTakeAValidatedAlertGuid(t *testing.T) {
 		arg := action.Args[0]
 		if arg.Name != "alert-guid" || arg.BodyName != "alertGuid" || arg.Type != "non-empty-uuid" || !arg.Required {
 			t.Errorf("%s alert selector = %+v, want a required non-empty GUID mapped to alertGuid", name, arg)
+		}
+	}
+}
+
+func TestITManagementRuleActionsTakeAValidatedRuleGuid(t *testing.T) {
+	for _, name := range []string{"rule-get", "rule-update", "rule-enable", "rule-disable", "rule-delete"} {
+		action := itManagementAction(t, name)
+		if len(action.Args) != 1 {
+			t.Fatalf("%s args = %+v, want one rule GUID", name, action.Args)
+		}
+		arg := action.Args[0]
+		if arg.Name != "rule-guid" || arg.BodyName != "ruleGuid" || arg.Type != "non-empty-uuid" || !arg.Required {
+			t.Errorf("%s rule selector = %+v, want a required non-empty GUID mapped to ruleGuid", name, arg)
 		}
 	}
 }
@@ -234,6 +273,187 @@ func TestITManagementServiceMapScopeFlags(t *testing.T) {
 	for name := range want {
 		if !found[name] {
 			t.Errorf("servicemap is missing the %q scope flag", name)
+		}
+	}
+}
+
+// Every field of ITAlertRuleUpsertModel. PUT replaces the whole rule, so a field without a flag would be
+// reset by every update and the caller could not prevent it.
+func TestITManagementRuleFlagsCoverTheWholeUpsertModel(t *testing.T) {
+	want := []string{
+		"name", "description", "connectionGuid", "kind", "condition", "sources", "minimumSeverity", "titlePattern",
+		"resourceTypes", "resourceGroup", "assetScopeGuids", "assetTypeGuid", "windowMinutes", "thresholdValue",
+		"autoResolveAfterMinutes", "reopenGraceMinutes", "breachCount", "recoveryCount", "severity", "cooldownMinutes",
+		"maximumActionsPerDay", "suppressDuringMaintenance", "automationGuid", "workorderTemplateGuid",
+		"workorderActionMode", "isSimulationOnly", "isActive", "priority", "stopAfterMatch", "actorUserGuid", "onResolve",
+	}
+	for _, name := range []string{"rule-create", "rule-update"} {
+		action := itManagementAction(t, name)
+		sent := map[string]FlagDef{}
+		for _, flag := range action.Flags {
+			body := flag.BodyName
+			if body == "" {
+				body = toCamelCase(flag.Name)
+			}
+			sent[body] = flag
+			if flag.Default != nil {
+				t.Errorf("%s --%s sends the default %v; the API owns the defaults", name, flag.Name, flag.Default)
+			}
+			if flag.Required != (body == "name") {
+				t.Errorf("%s --%s required = %v; the API requires only the name", name, flag.Name, flag.Required)
+			}
+		}
+		for _, field := range want {
+			if _, ok := sent[field]; !ok {
+				t.Errorf("%s has no flag for %q", name, field)
+			}
+		}
+		if len(action.Flags) != len(want) {
+			t.Errorf("%s has %d flags, the model has %d fields", name, len(action.Flags), len(want))
+		}
+		if err := validateActionDefinition(action); err != nil {
+			t.Errorf("%s definition: %v", name, err)
+		}
+		for _, condition := range sent["condition"].AllowedValues {
+			if condition == "defenderAlert" || condition == "defenderRecommendation" {
+				t.Errorf("%s offers %q, which can never fire", name, condition)
+			}
+		}
+	}
+	help := itManagementAction(t, "rule-update").Description
+	for _, phrase := range []string{"Replace", "every field you want to keep", "turns on", "test mode"} {
+		if !strings.Contains(help, phrase) {
+			t.Errorf("rule-update help %q must say %q", help, phrase)
+		}
+	}
+}
+
+func TestITManagementRuleCreateSendsOnlyWhatTheCallerGave(t *testing.T) {
+	request, err := runCodingCommand(t, "itmanagement", "rule-create",
+		"--name", "Disk almost full", "--kind", "stateCondition", "--condition", "diskSpaceLow", "--threshold", "7.5",
+		"--severity", "error", "--asset-guid", codingTestGUID, "--source", "syslog", "--source", "webhook",
+		"--simulation-only=false", "--workorder-template-guid", stakeholderNoticeTestItemGUID)
+	if err != nil {
+		t.Fatalf("rule-create: %v", err)
+	}
+	if request.method != http.MethodPost || request.path != "/api/itmanagement/rules" {
+		t.Fatalf("request = %s %s", request.method, request.path)
+	}
+	want := map[string]any{
+		"name": "Disk almost full", "kind": "stateCondition", "condition": "diskSpaceLow", "thresholdValue": 7.5,
+		"severity": "error", "assetScopeGuids": []any{codingTestGUID}, "sources": []any{"syslog", "webhook"},
+		"isSimulationOnly": false, "workorderTemplateGuid": stakeholderNoticeTestItemGUID,
+	}
+	if !reflect.DeepEqual(request.body, want) {
+		t.Errorf("body = %#v, want %#v", request.body, want)
+	}
+}
+
+func TestITManagementRuleUpdateReplacesTheRuleAtItsGuid(t *testing.T) {
+	request, err := runCodingCommand(t, "itmanagement", "rule-update", codingTestGUID, "--name", "Heartbeat", "--active=false")
+	if err != nil {
+		t.Fatalf("rule-update: %v", err)
+	}
+	if request.method != http.MethodPut || request.path != "/api/itmanagement/rules/"+codingTestGUID {
+		t.Fatalf("request = %s %s", request.method, request.path)
+	}
+	if want := map[string]any{"name": "Heartbeat", "isActive": false}; !reflect.DeepEqual(request.body, want) {
+		t.Errorf("body = %#v, want %#v", request.body, want)
+	}
+}
+
+func TestITManagementRuleEnableAndDisableSendOnlyTheSwitch(t *testing.T) {
+	for name, active := range map[string]bool{"rule-enable": true, "rule-disable": false} {
+		request, err := runCodingCommand(t, "itmanagement", name, codingTestGUID)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if request.method != http.MethodPut || request.path != "/api/itmanagement/rules/"+codingTestGUID+"/active" {
+			t.Errorf("%s request = %s %s", name, request.method, request.path)
+		}
+		if want := map[string]any{"isActive": active}; !reflect.DeepEqual(request.body, want) {
+			t.Errorf("%s body = %#v, want %#v", name, request.body, want)
+		}
+	}
+}
+
+// The simulate route tests an unsaved rule, so the rule travels under "rule" and no rule GUID is involved.
+func TestITManagementRuleTestWrapsTheRuleFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "rule.json")
+	content := `{"ruleGuid":"` + codingTestGUID + `","name":"Heartbeat","kind":"stateCondition","condition":"heartbeatMissing","dataState":"ready"}`
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatalf("write rule: %v", err)
+	}
+	request, err := runCodingCommand(t, "itmanagement", "rule-test", "--rule-file", path, "--alert-guid", stakeholderNoticeTestItemGUID)
+	if err != nil {
+		t.Fatalf("rule-test: %v", err)
+	}
+	if request.method != http.MethodPost || request.path != "/api/itmanagement/rules/simulate" {
+		t.Fatalf("request = %s %s", request.method, request.path)
+	}
+	want := map[string]any{
+		"rule": map[string]any{
+			"ruleGuid": codingTestGUID, "name": "Heartbeat", "kind": "stateCondition", "condition": "heartbeatMissing", "dataState": "ready",
+		},
+		"sampleAlertGuids": []any{stakeholderNoticeTestItemGUID},
+	}
+	if !reflect.DeepEqual(request.body, want) {
+		t.Errorf("body = %#v, want %#v", request.body, want)
+	}
+}
+
+func TestITManagementRuleDataStatusFiltersByConnectionOnTheQuery(t *testing.T) {
+	request, err := runCodingCommand(t, "itmanagement", "rule-data-status", "--connection-guid", codingTestGUID)
+	if err != nil {
+		t.Fatalf("rule-data-status: %v", err)
+	}
+	if request.method != http.MethodGet || request.path != "/api/itmanagement/rules/data-status" ||
+		request.query.Get("connectionGuid") != codingTestGUID {
+		t.Errorf("request = %s %s %v", request.method, request.path, request.query)
+	}
+}
+
+func TestITManagementRuleDeleteKeepsTheConfirmationLocal(t *testing.T) {
+	request, err := runCodingCommand(t, "itmanagement", "rule-delete", codingTestGUID, "--confirm")
+	if err != nil {
+		t.Fatalf("rule-delete: %v", err)
+	}
+	if request.method != http.MethodDelete || request.path != "/api/itmanagement/rules/"+codingTestGUID {
+		t.Fatalf("request = %s %s", request.method, request.path)
+	}
+	if len(request.query) != 0 || len(request.body) != 0 {
+		t.Errorf("delete sent query %v and body %#v", request.query, request.body)
+	}
+}
+
+func TestITManagementRuleActionsRejectInvalidInputBeforeSending(t *testing.T) {
+	cases := [][]string{
+		{"rule-get", "not-a-guid"},
+		{"rule-get", emptyUUIDValue},
+		{"rule-data-status", "--connection-guid", "nope"},
+		{"rule-create"},
+		{"rule-create", "--name", " "},
+		{"rule-create", "--name", "x", "--kind", "event"},
+		{"rule-create", "--name", "x", "--condition", "defenderAlert"},
+		{"rule-create", "--name", "x", "--severity", "Warning"},
+		{"rule-create", "--name", "x", "--threshold", "ten"},
+		{"rule-create", "--name", "x", "--workorder-template-guid", "nope"},
+		{"rule-update", codingTestGUID},
+		{"rule-update", "not-a-guid", "--name", "x"},
+		{"rule-test"},
+		{"rule-enable"},
+		{"rule-disable", "not-a-guid"},
+		{"rule-delete", codingTestGUID},
+		{"rule-delete", codingTestGUID, "--confirm=false"},
+		{"rule-delete", "not-a-guid", "--confirm"},
+	}
+	for _, args := range cases {
+		request, err := runCodingCommand(t, "itmanagement", args...)
+		if err == nil {
+			t.Errorf("%v: expected a validation error", args)
+		}
+		if request != nil {
+			t.Errorf("%v: sent %s %s", args, request.method, request.path)
 		}
 	}
 }
