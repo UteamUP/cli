@@ -473,14 +473,14 @@ func init() {
 			),
 			iotCommandDecisionAction(
 				"command-approve",
-				"Approve a confirmed high-risk command as the second actor",
+				"Approve a confirmed high-risk command as a second signed-in person; API keys are refused",
 				"UteamupIoTCommandRequestApprove",
 				"approve",
 				false,
 			),
 			iotCommandDecisionAction(
 				"command-reject",
-				"Reject a confirmed high-risk command",
+				"Reject a confirmed high-risk command as a second signed-in person; API keys are refused",
 				"UteamupIoTCommandRequestReject",
 				"reject",
 				false,
