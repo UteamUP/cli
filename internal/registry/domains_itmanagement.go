@@ -43,7 +43,7 @@ func itRuleFlags() []FlagDef {
 		{Name: "workorder-action-mode", BodyName: "workorderActionMode", Description: "directWorkorder, or upmateRunDraft for a draft someone approves (default directWorkorder)", Type: "string", AllowedValues: []string{"directWorkorder", "upmateRunDraft"}},
 		{Name: "workorder-template-guid", BodyName: "workorderTemplateGuid", Description: "Work order template GUID; a live rule needs a template or an automation", Type: "non-empty-uuid"},
 		{Name: "automation-guid", BodyName: "automationGuid", Description: "Automation GUID to run (needs Automation.Update)", Type: "non-empty-uuid"},
-		{Name: "actor-user-guid", BodyName: "actorUserGuid", Description: "User GUID the work orders are created as (default: you on create, unchanged on update)", Type: "non-empty-uuid"},
+		{Name: "actor-user-guid", BodyName: "actorUserGuid", Description: "Your own user GUID; a rule acts only as the person who saves it or the one already stored (default: you on create, unchanged on update)", Type: "non-empty-uuid"},
 		{Name: "on-resolve", BodyName: "onResolve", Description: "What happens to the work order when the alert resolves (default comment)", Type: "string", AllowedValues: []string{"none", "comment", "completeIfUntouched"}},
 		{Name: "simulation-only", BodyName: "isSimulationOnly", Description: "Test mode: record what the rule would do and create nothing (default true; --simulation-only=false makes it live)", Type: "bool"},
 		{Name: "active", BodyName: "isActive", Description: "Whether the rule is on (default true)", Type: "bool"},
@@ -171,7 +171,7 @@ func init() {
 			{
 				Name:        "rule-test",
 				Description: "Test a rule against stored alerts without saving anything (use -o json to see every alert)",
-				ToolName:    "UteamupITManagementRuleTest",
+				ToolName:    "UteamupITManagementRuleSimulate",
 				HTTPMethod:  "POST",
 				RESTPath:    "rules/simulate",
 				Flags: []FlagDef{
@@ -182,7 +182,7 @@ func init() {
 			{
 				Name:        "rule-enable",
 				Description: "Turn an IT alert rule on; refused when its template, automation or assets are gone",
-				ToolName:    "UteamupITManagementRuleEnable",
+				ToolName:    "UteamupITManagementRuleSetActive",
 				HTTPMethod:  "PUT",
 				RESTPath:    "rules/{ruleGuid}/active",
 				Args:        itRuleArg(),
@@ -191,7 +191,7 @@ func init() {
 			{
 				Name:        "rule-disable",
 				Description: "Turn an IT alert rule off and keep its settings",
-				ToolName:    "UteamupITManagementRuleDisable",
+				ToolName:    "UteamupITManagementRuleSetActive",
 				HTTPMethod:  "PUT",
 				RESTPath:    "rules/{ruleGuid}/active",
 				Args:        itRuleArg(),
