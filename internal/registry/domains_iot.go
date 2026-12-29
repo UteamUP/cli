@@ -17,6 +17,10 @@ func iotNetworkClientLinkFields() []FlagDef {
 	}
 }
 
+func iotOfflineMinutesField() FlagDef {
+	return FlagDef{Name: "minutes", BodyName: "minutes", Description: "Minutes without contact before the device is offline, 5-10080", Required: true, Type: "int"}
+}
+
 func iotDeviceTypeFields() []FlagDef {
 	return []FlagDef{
 		{Name: "name", BodyName: "name", Description: "Device type name", Required: true, Type: "string"},
@@ -87,6 +91,54 @@ func init() {
 					{Name: "deviceGuid", Description: "Device public GUID", Required: true, Type: "non-empty-uuid"},
 					{Name: "alertType", QueryName: "alertType", Description: "Alert type number (1 threshold, 2 offline, 3 sensor failure, 4 connection lost, 5 low battery, 6 maintenance, 99 custom)", Required: true, Type: "int"},
 				},
+			},
+			{
+				Name: "offline-timeouts", Description: "Read the default, tenant, EdgeBridge site and own device offline timeouts",
+				ToolName: "UteamupIoTOfflineTimeoutsGet", RESTBasePath: iotDeviceAPIPath,
+				HTTPMethod: "GET", RESTPath: "offline-timeouts", RejectExtraArgs: true,
+			},
+			{
+				Name: "offline-timeout-device", Description: "Read the offline timeout in effect for one device and where it comes from",
+				ToolName: "UteamupIoTOfflineTimeoutDeviceGet", RESTBasePath: iotDeviceAPIPath,
+				HTTPMethod: "GET", RESTPath: "offline-timeouts/devices/{deviceGuid}", RejectExtraArgs: true,
+				Args: []ArgDef{{Name: "deviceGuid", Description: "Device public GUID", Required: true, Type: "non-empty-uuid"}},
+			},
+			{
+				Name: "offline-timeout-tenant-set", Description: "Set the offline timeout for the tenant. Needs IOT.Configure",
+				ToolName: "UteamupIoTOfflineTimeoutSet", RESTBasePath: iotDeviceAPIPath,
+				HTTPMethod: "PUT", RESTPath: "offline-timeouts/tenant", RejectExtraArgs: true,
+				Flags: []FlagDef{iotOfflineMinutesField()},
+			},
+			{
+				Name: "offline-timeout-tenant-clear", Description: "Clear the offline timeout for the tenant, so it inherits again. Needs IOT.Configure",
+				ToolName: "UteamupIoTOfflineTimeoutClear", RESTBasePath: iotDeviceAPIPath,
+				HTTPMethod: "DELETE", RESTPath: "offline-timeouts/tenant", RejectExtraArgs: true,
+			},
+			{
+				Name: "offline-timeout-pipeline-set", Description: "Set the offline timeout for one EdgeBridge site. Needs IOT.Configure",
+				ToolName: "UteamupIoTOfflineTimeoutSet", RESTBasePath: iotDeviceAPIPath,
+				HTTPMethod: "PUT", RESTPath: "offline-timeouts/pipelines/{siteGuid}", RejectExtraArgs: true,
+				Args:  []ArgDef{{Name: "siteGuid", Description: "EdgeBridge site public GUID, from offline-timeouts", Required: true, Type: "non-empty-uuid"}},
+				Flags: []FlagDef{iotOfflineMinutesField()},
+			},
+			{
+				Name: "offline-timeout-pipeline-clear", Description: "Clear the offline timeout for one EdgeBridge site, so it inherits again. Needs IOT.Configure",
+				ToolName: "UteamupIoTOfflineTimeoutClear", RESTBasePath: iotDeviceAPIPath,
+				HTTPMethod: "DELETE", RESTPath: "offline-timeouts/pipelines/{siteGuid}", RejectExtraArgs: true,
+				Args: []ArgDef{{Name: "siteGuid", Description: "EdgeBridge site public GUID, from offline-timeouts", Required: true, Type: "non-empty-uuid"}},
+			},
+			{
+				Name: "offline-timeout-device-set", Description: "Set the offline timeout for one device. Needs IOT.Configure",
+				ToolName: "UteamupIoTOfflineTimeoutSet", RESTBasePath: iotDeviceAPIPath,
+				HTTPMethod: "PUT", RESTPath: "offline-timeouts/devices/{deviceGuid}", RejectExtraArgs: true,
+				Args:  []ArgDef{{Name: "deviceGuid", Description: "Device public GUID", Required: true, Type: "non-empty-uuid"}},
+				Flags: []FlagDef{iotOfflineMinutesField()},
+			},
+			{
+				Name: "offline-timeout-device-clear", Description: "Clear the offline timeout for one device, so it inherits again. Needs IOT.Configure",
+				ToolName: "UteamupIoTOfflineTimeoutClear", RESTBasePath: iotDeviceAPIPath,
+				HTTPMethod: "DELETE", RESTPath: "offline-timeouts/devices/{deviceGuid}", RejectExtraArgs: true,
+				Args: []ArgDef{{Name: "deviceGuid", Description: "Device public GUID", Required: true, Type: "non-empty-uuid"}},
 			},
 			{
 				Name: "alert-workorder", Description: "Read the workorder linked to an IoT alert",
