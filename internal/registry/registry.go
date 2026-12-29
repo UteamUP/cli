@@ -968,7 +968,13 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 			summary, _ := json.Marshal(map[string]any{"path": downloadOutputPath, "bytes": written})
 			return output.Print(output.ParseFormat(*outputFormat), summary)
 		}
-		if uploadPath != "" && action.FormBody {
+		if domain.Name == "vendor" && uploadPath != "" && uploadField == "logoFile" {
+			fields, formErr := vendorLogoFields(toolArgs)
+			if formErr != nil {
+				return formErr
+			}
+			result, err = apiClient.CallRESTUploadForm(ctx, httpMethod, restPath, uploadField, uploadPath, fields, headers, action.Name)
+		} else if uploadPath != "" && action.FormBody {
 			result, err = apiClient.CallRESTUploadForm(ctx, httpMethod, restPath, uploadField, uploadPath, toolArgs, headers, action.Name)
 		} else if uploadPath != "" {
 			result, err = apiClient.CallRESTUpload(ctx, httpMethod, restPath, uploadField, uploadPath, toolArgs, headers, action.Name)
