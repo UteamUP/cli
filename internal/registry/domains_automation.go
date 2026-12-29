@@ -61,7 +61,7 @@ func init() {
 			{Name: "pageSize", Description: "Page size (default 20, max 100)", Type: "int", QueryName: "pageSize"},
 		}},
 		{Name: "approval-get", HTTPMethod: "GET", Description: "One approval request", ToolName: "UteamupAutomationApprovalGet", RESTPath: "approvals/{requestGuid}", Args: []ArgDef{approvalGuid}},
-		{Name: "approval-decide", HTTPMethod: "POST", Description: "Approve or reject a waiting workflow step", ToolName: "UteamupAutomationApprovalDecide", RESTPath: "approvals/{requestGuid}/decide", Args: []ArgDef{
+		{Name: "approval-decide", HTTPMethod: "POST", Description: "Approve or reject a waiting workflow step. If you started the workflow, let another approver approve it", ToolName: "UteamupAutomationApprovalDecide", RESTPath: "approvals/{requestGuid}/decide", Args: []ArgDef{
 			approvalGuid,
 			{Name: "approve", Description: "true to approve, false to reject", Required: true, Type: "bool"},
 			{Name: "comment", Description: "Comment recorded with the decision", Type: "string"},

@@ -35,7 +35,10 @@ func init() {
 			{Name: "get", Description: "Get an article by GUID", ToolName: "UteamupKnowledgeArticleGet", RESTPath: "by-guid/{articleGuid}",
 				Args: []ArgDef{{Name: "articleGuid", Description: "Knowledge article GUID", Required: true, Type: "string"}}},
 			{Name: "create", Description: "Create a record", ToolName: "UteamupKnowledgeArticleCreate", Flags: []FlagDef{jsonFlag()}},
-			{Name: "update", Description: "Update an article by GUID", ToolName: "UteamupKnowledgeArticleUpdate", RESTPath: "by-guid/{articleGuid}",
+			// The backend binds the update from form data; a JSON body there binds to nothing.
+			// A form cannot carry an empty list, so clearing the last link needs linksComplete.
+			{Name: "update", Description: "Update an article by GUID. A link list you leave out is kept; set linksComplete to true to clear every link list you leave out",
+				ToolName: "UteamupKnowledgeArticleUpdate", RESTPath: "by-guid/{articleGuid}", FormBody: true,
 				Args: []ArgDef{{Name: "articleGuid", Description: "Knowledge article GUID", Required: true, Type: "string"}}, Flags: []FlagDef{jsonFlag()}},
 			{Name: "delete", Description: "Delete an article by GUID", ToolName: "UteamupKnowledgeArticleDelete", RESTPath: "by-guid/{articleGuid}",
 				Args: []ArgDef{{Name: "articleGuid", Description: "Knowledge article GUID", Required: true, Type: "string"}}},

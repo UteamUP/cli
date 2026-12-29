@@ -35,7 +35,7 @@ func init() {
 			},
 			{
 				Name:        "match-preview",
-				Description: "Review deterministic ordered, received, invoiced, price, tax, freight, currency, and duplicate evidence",
+				Description: "Review deterministic ordered, received, invoiced, price, tax, freight, currency, and duplicate evidence. varianceReasons lists each price or quantity difference in numbers",
 				ToolName:    "UteamupStockPreviewSupplierInvoiceMatch",
 				RESTPath:    "{invoiceGuid}/match-preview",
 				Args: []ArgDef{
@@ -54,6 +54,7 @@ func init() {
 				Flags: []FlagDef{
 					{Name: "idempotency-guid", BodyName: "idempotencyGuid", Description: "Caller-generated retry-safe GUID", Required: true, Type: "uuid"},
 					{Name: "conversation-guid", BodyName: "conversationGuid", Description: "Optional UPMate conversation GUID", Type: "uuid"},
+					{Name: "accepted-variance-reason", BodyName: "acceptedVarianceReason", Description: "Optional reason for accepting the price and quantity differences, maximum 500 characters", Type: "string"},
 				},
 			},
 		},

@@ -97,6 +97,7 @@ func TestSupplierInvoiceActionsMirrorBackendToolsAndGovernance(t *testing.T) {
 	}
 	assertSupplierInvoiceFlag(t, prepare, "idempotency-guid", "idempotencyGuid", true, "uuid")
 	assertSupplierInvoiceFlag(t, prepare, "conversation-guid", "conversationGuid", false, "uuid")
+	assertSupplierInvoiceFlag(t, prepare, "accepted-variance-reason", "acceptedVarianceReason", false, "string")
 }
 
 func assertSupplierInvoiceFlag(

@@ -32,6 +32,11 @@ func init() {
 				Flags: []FlagDef{{Name: "items-json", BodyName: "items", Description: "JSON array of 1-100 distinct assetGuid/snapshotGuid pairs you reviewed; any stale pair rejects the batch", Required: true, Type: "string", JSONFile: true}},
 			},
 			{
+				Name: "time", Description: "Compare actual work durations and visible prior jobs without AI credits",
+				ToolName: "UteamupWorkorderTimeGet", HTTPMethod: "GET", RESTPath: "by-guid/{workorderGuid}/time",
+				Args: []ArgDef{{Name: "workorderGuid", Description: "Workorder public GUID", Required: true, Type: "non-empty-uuid"}},
+			},
+			{
 				Name: "similar", Description: "Completed work orders like this one and what fixed them, from your own history; uses no AI credits",
 				ToolName: "UteamupWorkorderSimilarJobs", HTTPMethod: "GET", RESTPath: "by-guid/{workorderGuid}/similar",
 				Args:  []ArgDef{{Name: "workorderGuid", Description: "Workorder public GUID", Required: true, Type: "non-empty-uuid"}},
@@ -122,13 +127,16 @@ func init() {
 				},
 			},
 			{
-				Name: "list-preview",
-				Description: "Preview the checklists and task lists a new work order gets automatically from its assets " +
-					"(and their primary and linked asset types), asset group members, parts, tools and chemicals",
-				ToolName:   "UteamupWorkorderListPreview",
-				HTTPMethod: "POST",
-				RESTPath:   "list-preview",
+				Name:        "list-preview",
+				Description: "Dry run showing selected and automatic lists, estimated minutes and available time comparisons. Writes nothing.",
+				ToolName:    "UteamupWorkorderListPreview",
+				HTTPMethod:  "POST",
+				RESTPath:    "list-preview",
 				Flags: []FlagDef{
+					{Name: "check-list-guids", BodyName: "checkListGuids", Description: "Selected checklist GUIDs", Type: "stringSlice"},
+					{Name: "task-list-guids", BodyName: "taskListGuids", Description: "Selected task list GUIDs", Type: "stringSlice"},
+					{Name: "template-guid", BodyName: "templateGuid", Description: "Work order template GUID", Type: "uuid"},
+					{Name: "plan-item-guid", BodyName: "planItemGuid", Description: "Maintenance plan line GUID", Type: "uuid"},
 					{Name: "asset-guids", BodyName: "assetGuids", Description: "Asset GUIDs, repeatable or comma-separated", Type: "stringSlice"},
 					{Name: "asset-group-guids", BodyName: "assetGroupGuids", Description: "Asset group GUIDs; every active member counts", Type: "stringSlice"},
 					{Name: "part-guids", BodyName: "partGuids", Description: "Part GUIDs, repeatable or comma-separated", Type: "stringSlice"},
@@ -143,6 +151,10 @@ func init() {
 				ToolName:    "UteamupWorkorderCreate",
 				MCPOnly:     true,
 				Flags: []FlagDef{
+					{Name: "check-list-guids", BodyName: "checkListGuids", Description: "Selected checklist GUIDs", Type: "stringSlice"},
+					{Name: "task-list-guids", BodyName: "taskListGuids", Description: "Selected task list GUIDs", Type: "stringSlice"},
+					{Name: "estimated-minutes", BodyName: "estimatedMinutes", Description: "Whole minutes from 1 to 525600", Type: "int"},
+					{Name: "estimate-source", BodyName: "estimateSource", Description: "person, lists, template or history", Type: "string"},
 					{Name: "entry-review", BodyName: "entryReview", Description: "JSON file containing intent, confirmation, safetyConcern and reviewed operational context; unresolved facts are rejected server-side", Required: true, Type: "string", JSONFile: true},
 					{Name: "document-guids", BodyName: "documentGuids", Description: "Uploaded document GUIDs; linkage is verified before claiming success", Type: "stringSlice"},
 					{Name: "title", Description: "Work order title", Required: true, Type: "string"},

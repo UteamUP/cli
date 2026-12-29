@@ -24,13 +24,13 @@ func TestListTemplateRequestsKeepWorkflowAndPolicyAtRootWithGuidRoute(t *testing
 			}
 			if domainName == "checklist" {
 				model["items"] = []any{
-					map[string]any{"externalGuid": sourceGuid, "content": "Record pressure", "order": float64(1), "itemType": "Measurement"},
-					map[string]any{"externalGuid": branchGuid, "content": "Inspect seal", "order": float64(2), "condition": map[string]any{
+					map[string]any{"externalGuid": sourceGuid, "content": "Record pressure", "estimatedMinutes": float64(15), "order": float64(1), "itemType": "Measurement"},
+					map[string]any{"externalGuid": branchGuid, "content": "Inspect seal", "estimatedMinutes": nil, "order": float64(2), "condition": map[string]any{
 						"dependsOnItemGuid": sourceGuid, "operator": "GreaterThan", "value": "10", "branch": "Then",
 					}},
 				}
 			} else {
-				model["tasks"] = []any{map[string]any{"externalGuid": sourceGuid, "name": "Inspect seal", "order": float64(1)}}
+				model["tasks"] = []any{map[string]any{"externalGuid": sourceGuid, "name": "Inspect seal", "estimatedMinutes": float64(1440), "order": float64(1)}}
 			}
 			raw, err := json.Marshal(model)
 			if err != nil {
