@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -21,11 +22,12 @@ func runUnitArchiveCommand(t *testing.T, domainName string, cliArgs ...string) (
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
 
-	var received *http.Request
+	var received atomic.Pointer[http.Request]
 	server := httptest.NewTLSServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
 		body, _ := io.ReadAll(request.Body)
-		received = request.Clone(request.Context())
-		received.Body = io.NopCloser(bytes.NewReader(body))
+		captured := request.Clone(request.Context())
+		captured.Body = io.NopCloser(bytes.NewReader(body))
+		received.Store(captured)
 		response.Header().Set("Content-Type", "application/json")
 		_, _ = response.Write([]byte(`{"type":"customer","guid":"11111111-1111-4111-8111-111111111111","archived":true}`))
 	}))
@@ -50,7 +52,8 @@ func runUnitArchiveCommand(t *testing.T, domainName string, cliArgs ...string) (
 	command.SilenceErrors = true
 	command.SilenceUsage = true
 	command.SetArgs(cliArgs)
-	return received, command.Execute()
+	err := command.Execute()
+	return received.Load(), err
 }
 
 func TestUnitArchiveAndRestorePostToTheGuidRoutes(t *testing.T) {
