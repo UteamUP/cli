@@ -261,3 +261,48 @@ func TestManualSourceBindsBothGuidsAndReference(t *testing.T) {
 		}
 	}
 }
+
+func emptyManualProductRow() string {
+	return strings.Replace(manualApprovedLine(), `"stopRequired":false`,
+		`"checkedIdentity":true,"emptyStock":{"stockGuid":"`+manualAsset+`","initialQuantity":0,"confirmed":true}`, 1)
+}
+
+func TestManualOptionalStockAndPrivateLinks(t *testing.T) {
+	draft := strings.Replace(manualApprovedLine(), manualDocument, manualKey, 1)
+	draft = strings.Replace(draft, `"create"`, `"draft"`, 1)
+	draft = strings.Replace(draft, `"stopRequired":false`, `"knowledgeSpaceGuid":"`+manualAsset+`"`, 1)
+	file := manualRefs(t, "["+emptyManualProductRow()+","+draft+"]")
+	req, err := runRegisteredDomainCommand(t, "manual", "approve", manualAsset, "--asset-model", "LP-02",
+		"--revision", "4", "--idempotency-key", manualKey, "--confirm", "--lines-file", file, "--link-selected-products")
+	if err != nil || len(req) != 1 || req[0].body["linkSelectedProducts"] != true {
+		t.Fatal("missing link selection", err)
+	}
+	stock := req[0].body["lines"].([]any)[0].(map[string]any)["emptyStock"].(map[string]any)
+	if stock["stockGuid"] != manualAsset || stock["initialQuantity"] != float64(0) || stock["confirmed"] != true {
+		t.Fatal("zero quantity or location changed")
+	}
+}
+
+func TestManualRejectsUnapprovedStock(t *testing.T) {
+	for _, change := range [][2]string{
+		{`"initialQuantity":0`, `"initialQuantity":2`}, {`"initialQuantity":0,`, ""},
+		{`"checkedIdentity":true`, `"checkedIdentity":false`}, {`"confirmed":true`, `"confirmed":false`},
+		{`"stockGuid":"` + manualAsset + `"`, `"stockGuid":42`}, {`"confirmed":true`, `"confirmed":true,"stockId":4`},
+	} {
+		file := manualRefs(t, "["+strings.Replace(emptyManualProductRow(), change[0], change[1], 1)+"]")
+		req, err := runRegisteredDomainCommand(t, "manual", "approve", manualAsset, "--asset-model", "LP-02",
+			"--revision", "4", "--idempotency-key", manualKey, "--confirm", "--lines-file", file)
+		if err == nil || len(req) != 0 {
+			t.Fatal("unreviewed stock body sent")
+		}
+	}
+}
+
+func TestManualLinkRequiresDraftAndProduct(t *testing.T) {
+	file := manualRefs(t, "["+emptyManualProductRow()+"]")
+	req, err := runRegisteredDomainCommand(t, "manual", "approve", manualAsset, "--asset-model", "LP-02",
+		"--revision", "4", "--idempotency-key", manualKey, "--confirm", "--lines-file", file, "--link-selected-products")
+	if err == nil || len(req) != 0 {
+		t.Fatal("attempted product links without an article")
+	}
+}

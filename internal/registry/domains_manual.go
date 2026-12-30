@@ -105,7 +105,8 @@ func init() {
 				Flags: []FlagDef{
 					revision, key, confirm,
 					{Name: "asset-model", BodyName: "assetModel", Type: "string", Required: true, Description: "Exact model checked on the asset and manual"},
-					{Name: "lines-file", BodyName: "lines", Type: "string", Required: true, JSONFile: true, Description: "Local JSON array of proposalGuid, source, choice and explicit checks. Use create, link or draft"},
+					{Name: "lines-file", BodyName: "lines", Type: "string", Required: true, JSONFile: true, Description: "Local JSON array of proposalGuid, source, choice and explicit checks. Use create, link or draft. A product can include emptyStock with stockGuid, initialQuantity 0 and confirmed true"},
+					{Name: "link-selected-products", BodyName: "linkSelectedProducts", Type: "bool", Description: "Link all products in this approval to its private article draft"},
 					{Name: "manufacturers-file", BodyName: "manufacturers", Type: "string", JSONFile: true, Description: "Local JSON array. One name and either create:true or an existingGuid for each maker of a new product"},
 				},
 			},
@@ -299,6 +300,7 @@ func validateManualDecision(args map[string]any, undo bool) error {
 		return fmt.Errorf("manual approve requires an asset model and one to 100 reviewed lines")
 	}
 	seen := make(map[string]bool)
+	draft, product := false, false
 	for i, item := range lines {
 		line, _ := item.(map[string]any)
 		guid, _ := line["proposalGuid"].(string)
@@ -312,9 +314,14 @@ func validateManualDecision(args map[string]any, undo bool) error {
 			return fmt.Errorf("line %d needs one distinct proposal, original source coordinates and explicit review checks", i+1)
 		}
 		seen[key] = true
+		draft = draft || line["choice"] == "draft"
+		product = product || line["choice"] != "draft" && line["checkedIdentity"] == true
 		if err := validateManualChoice(line); err != nil {
 			return fmt.Errorf("line %d: %w", i+1, err)
 		}
+	}
+	if args["linkSelectedProducts"] == true && (!draft || !product) {
+		return fmt.Errorf("--link-selected-products needs a draft and an identity-checked product")
 	}
 	raw, present := args["manufacturers"]
 	if !present {
@@ -362,6 +369,13 @@ func validateManualChoice(line map[string]any) error {
 			x, err := n.Float64()
 			if !ok || err != nil || x < 0 || x > 1000000000000 {
 				return fmt.Errorf("invalid meter baseline")
+			}
+		case "emptyStock":
+			stock, ok := v.(map[string]any)
+			if !ok || len(stock) != 3 || stock["confirmed"] != true || stock["initialQuantity"] != json.Number("0") ||
+				!validManualGUID(stock["stockGuid"]) || line["checkedIdentity"] != true || line["choice"] == "draft" ||
+				line["stopRequired"] != nil || line["meterAttributeGuid"] != nil {
+				return fmt.Errorf("emptyStock needs a verified product, one stock GUID, confirmed true and quantity 0")
 			}
 		case "articleRevision":
 			if manualInteger(v, 2147483647) == 0 {
