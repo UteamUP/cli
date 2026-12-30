@@ -1,0 +1,88 @@
+package registry
+
+import (
+	"os"
+	"path/filepath"
+	"reflect"
+	"testing"
+)
+
+const manualAsset = "11111111-1111-4111-8111-111111111111"
+const manualDocument = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+const manualKey = "22222222-2222-4222-8222-222222222222"
+
+func manualRefs(t *testing.T, raw string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "manual.json")
+	if err := os.WriteFile(path, []byte(raw), 0600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestManualFreeReviewPreservesSourceVersionsAndRetryKey(t *testing.T) {
+	refs := manualRefs(t, "[{\"documentGuid\":\""+manualDocument+"\",\"version\":3}]")
+	req, err := runRegisteredDomainCommand(t, "manual", "read", "--asset", manualAsset, "--idempotency-key", manualKey, "--sources-file", refs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]any{"idempotencyKey": manualKey, "sources": []any{map[string]any{"documentGuid": manualDocument, "version": float64(3)}}}
+	if len(req) != 1 || req[0].method != "POST" || req[0].path != "/api/v1/manuals/asset/"+manualAsset+"/read" || len(req[0].query) != 0 || !reflect.DeepEqual(req[0].body, want) {
+		t.Fatalf("expected a single versioned read, got %+v", req)
+	}
+	for _, a := range findDomain("manual").Actions {
+		if !a.DisableResponseExport || !a.RejectExtraArgs {
+			t.Fatalf("unsafe defaults for %s", a.Name)
+		}
+		if a.Name == "read" {
+			logged, _ := redactSensitiveActionValues(a, want, nil)
+			if logged["sources"] != "[REDACTED]" || logged["idempotencyKey"] != "[REDACTED]" {
+				t.Fatal("manual diagnostics contain review details")
+			}
+		}
+	}
+}
+
+func TestManualReadRoutes(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		path string
+	}{
+		{[]string{"sources", "--asset", manualAsset}, "asset/" + manualAsset + "/sources"},
+		{[]string{"review", manualKey}, manualKey},
+		{[]string{"pages", manualKey, "--page", "2", "--page-size", "85"}, manualKey + "/pages"},
+	} {
+		req, err := runRegisteredDomainCommand(t, "manual", tc.args...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(req) != 1 || req[0].method != "GET" || req[0].path != "/api/v1/manuals/"+tc.path {
+			t.Fatalf("unexpected manual route %+v", req)
+		}
+		if tc.args[0] == "pages" {
+			if !reflect.DeepEqual(req[0].query, map[string][]string{"page": {"2"}, "pageSize": {"85"}}) {
+				t.Fatalf("unexpected pagination %v", req[0].query)
+			}
+		} else if len(req[0].query) != 0 {
+			t.Fatalf("unexpected extra arguments %v", req[0].query)
+		}
+	}
+}
+
+func TestManualReadRejectsInvalidSourcesWithoutSending(t *testing.T) {
+	prefix := "{\"documentGuid\":\"" + manualDocument + "\",\"version\":"
+	row := prefix + "1}"
+	for _, raw := range []string{"[]", "{}", "[" + row + "," + row + "]", "[" + prefix + "0}]", "[" + prefix + "1.1}]", "[" + prefix + "2147483648}]",
+		"[" + prefix + "1,\"content\":\"private\"}]", "[" + prefix + "1,\"version\":2}]", "[{\"documentGuid\":\"42\",\"version\":1}]"} {
+		req, err := runRegisteredDomainCommand(t, "manual", "read", "--asset", manualAsset, "--idempotency-key", manualKey, "--sources-file", manualRefs(t, raw))
+		if err == nil || len(req) > 0 {
+			t.Fatal("invalid selection reached transport")
+		}
+	}
+	for _, args := range [][]string{{"read", "--asset", manualAsset}, {"sources", "--asset", emptyUUIDValue}, {"pages", manualKey, "--page", "0"}, {"pages", manualKey, "--page-size", "101"}, {"review", "42"}, {"review", manualKey, "extra"}} {
+		req, err := runRegisteredDomainCommand(t, "manual", args...)
+		if err == nil || len(req) > 0 {
+			t.Fatalf("invalid arguments reached transport: %v", args)
+		}
+	}
+}
