@@ -66,6 +66,24 @@ func init() {
 				},
 			},
 			{
+				Name:                "coverage",
+				Description:         "Preview: compare visible maintenance on one asset without creating or merging work",
+				ToolName:            "UteamupAssetMaintenancePlanCoverage",
+				SensitiveBodyFields: []string{"serviceName"},
+				HTTPMethod:          "POST",
+				RESTPath:            "asset/{assetExternalGuid}/coverage",
+				JSONBody:            true,
+				RejectExtraArgs:     true,
+				Args: []ArgDef{
+					{Name: "assetExternalGuid", Description: "Asset external GUID", Required: true, Type: "non-empty-uuid"},
+				},
+				Flags: []FlagDef{
+					{Name: "service-name", BodyName: "serviceName", Description: "Proposed service name", Type: "string"},
+					{Name: "workorder-template-guid", BodyName: "workorderTemplateGuid", Description: "Workorder template external GUID", Type: "non-empty-uuid"},
+					{Name: "calendar-interval-days", BodyName: "calendarIntervalDays", Description: "Proposed interval in days", Type: "int"},
+				},
+			},
+			{
 				Name:        "get",
 				Description: "Get a maintenance plan by external GUID",
 				ToolName:    "UteamupAssetMaintenancePlanGet",

@@ -1,6 +1,7 @@
 package registry
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -62,6 +63,45 @@ func TestAssetMaintenancePlanRoutesAreGuidOnly(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestAssetMaintenancePlanCoverageChecksOneAssetWithoutMutation(t *testing.T) {
+	const asset = "11111111-1111-4111-8111-111111111111"
+	const template = "22222222-2222-4222-8222-222222222222"
+	_, action := maintenancePlanAction(t, "coverage")
+	if action.ToolName != "UteamupAssetMaintenancePlanCoverage" || !action.RejectExtraArgs {
+		t.Fatalf("unexpected coverage contract: %+v", action)
+	}
+	logged, _ := redactSensitiveActionValues(action, map[string]any{"serviceName": "Filter"}, nil)
+	if logged["serviceName"] != "[REDACTED]" {
+		t.Fatal("diagnostics must redact the service name")
+	}
+	requests, err := runRegisteredDomainCommand(t, "asset-maintenance-plan", "coverage", asset,
+		"--service-name", "Filter", "--workorder-template-guid", template, "--calendar-interval-days", "30")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]any{"serviceName": "Filter", "workorderTemplateGuid": template, "calendarIntervalDays": float64(30)}
+	if len(requests) != 1 || requests[0].method != "POST" ||
+		requests[0].path != "/api/v1/maintenanceplans/asset/"+asset+"/coverage" ||
+		len(requests[0].query) > 0 || !reflect.DeepEqual(requests[0].body, want) {
+		t.Fatalf("unexpected coverage request: %+v", requests)
+	}
+}
+
+func TestMaintenanceCoverageRejectsInvalidGuidsBeforeSending(t *testing.T) {
+	const asset = "11111111-1111-4111-8111-111111111111"
+	for _, args := range [][]string{
+		{"coverage", "42"},
+		{"coverage", "00000000-0000-0000-0000-000000000000"},
+		{"coverage", asset, "--workorder-template-guid", "42"},
+		{"coverage", asset, "unexpected"},
+	} {
+		requests, err := runRegisteredDomainCommand(t, "asset-maintenance-plan", args...)
+		if err == nil || len(requests) != 0 {
+			t.Fatalf("coverage %v reached transport or did not fail: %+v", args, requests)
+		}
 	}
 }
 
