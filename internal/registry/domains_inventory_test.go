@@ -2286,3 +2286,21 @@ func TestStockInstallationRoutesAndExactQuantity(t *testing.T) {
 		}
 	}
 }
+
+func TestStockHoldsRemainHumanDecisions(t *testing.T) {
+	list := findStockAction(t, "po-list")
+	found := false
+	for _, flag := range list.Flags {
+		if flag.Name == "status" && flag.Type == "string" && strings.Contains(flag.Description, "AwaitingSupplierEmail") {
+			found = true
+		}
+	}
+	if !found || !strings.Contains(findStockAction(t, "po-get").Description, "vendorEmailDueAtUtc") {
+		t.Fatal("missing read-only supplier hold guidance")
+	}
+	for _, action := range findStockDomain(t).Actions {
+		if strings.Contains(action.RESTPath, "withdraw-approval") {
+			t.Fatal("only the person who approved in the app can withdraw")
+		}
+	}
+}

@@ -289,12 +289,12 @@ func init() {
 				ToolName:    "UteamupStockListPurchaseOrders",
 				RESTPath:    "purchase-orders",
 				Flags: append([]FlagDef{
-					{Name: "status", Description: "Status filter (Draft, Submitted, Approved, Received, Cancelled)", Type: "string"},
+					{Name: "status", Description: "Status or AwaitingSupplierEmail (Preview). A due time is not proof of delivery", Type: "string"},
 				}, paginationFlags()...),
 			},
 			Action{
 				Name:        "po-get",
-				Description: "Get a purchase order by GUID",
+				Description: "Get a purchase order by GUID. When vendorEmailDueAtUtc is present, wait for dispatch confirmation before receiving",
 				ToolName:    "UteamupStockGetPurchaseOrder",
 				RESTPath:    "purchase-orders/{guid}",
 				Args:        []ArgDef{{Name: "guid", Description: "Purchase order GUID", Required: true, Type: "string"}},
@@ -320,7 +320,7 @@ func init() {
 			},
 			Action{
 				Name:        "po-approve",
-				Description: "Approve a Submitted purchase order",
+				Description: "Approve a Submitted purchase order. Preview supplier holds require a signed-in person in the app",
 				ToolName:    "UteamupStockApprovePurchaseOrder",
 				HTTPMethod:  "POST",
 				RESTPath:    "purchase-orders/{guid}/approve",
