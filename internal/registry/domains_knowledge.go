@@ -56,6 +56,8 @@ func init() {
 			{Name: "submit-review", Description: "Submit a draft article for review; it stays hidden from space viewers until published",
 				ToolName: "UteamupKnowledgeArticleSubmitReview", HTTPMethod: "POST", RejectExtraArgs: true, RESTPath: "by-guid/{articleGuid}/submit-review",
 				Args: []ArgDef{{Name: "articleGuid", Description: "Article public GUID", Required: true, Type: "non-empty-uuid"}}},
+			{Name: "search-misses", Description: "Preview: show up to 50 topics with no Knowledge results over 30 UTC days (requires Analytics.View and KnowledgeArticle.View)",
+				ToolName: "UteamupKnowledgeArticleSearchMisses", HTTPMethod: "GET", RESTPath: "search-misses", RejectExtraArgs: true},
 			{Name: "search", Description: "Search articles", ToolName: "UteamupKnowledgeArticleSearch", HTTPMethod: "POST", RESTPath: "search",
 				Args: queryArg(), Flags: knowledgeSearchPageFlags()},
 			{Name: "linked", Description: "List articles linked to an entity (valid entityTypes: " + knowledgeEntityTypes + ")",

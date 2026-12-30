@@ -35,6 +35,7 @@ func TestKnowledgeDomainWired(t *testing.T) {
 		"update":        "UteamupKnowledgeArticleUpdate",
 		"delete":        "UteamupKnowledgeArticleDelete",
 		"search":        "UteamupKnowledgeArticleSearch",
+		"search-misses": "UteamupKnowledgeArticleSearchMisses",
 		"linked":        "UteamupKnowledgeArticleGetLinked",
 		"link":          "UteamupKnowledgeArticleLinkEntity",
 		"unlink":        "UteamupKnowledgeArticleUnlinkEntity",
@@ -288,4 +289,18 @@ func TestKnowledgeListAndSearchPostToSearch(t *testing.T) {
 			t.Errorf("%s flags must send pageNumber and pageSize, got %v", name, bodies)
 		}
 	}
+}
+
+func TestKnowledgeSearchMissesDoesNotSendSelectorsOrText(t *testing.T) {
+	for _, a := range findDomainByName(t, "knowledge").Actions {
+		if a.Name != "search-misses" {
+			continue
+		}
+		if a.HTTPMethod != "GET" || a.RESTPath != "search-misses" ||
+			!a.RejectExtraArgs || len(a.Flags) != 0 || len(a.Args) != 0 {
+			t.Fatal("zero-result topics must be a tenant-scoped read")
+		}
+		return
+	}
+	t.Fatal("missing search-misses")
 }
