@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -50,6 +51,7 @@ func TestManualReadRoutes(t *testing.T) {
 	}{
 		{[]string{"sources", "--asset", manualAsset}, "asset/" + manualAsset + "/sources"},
 		{[]string{"review", manualKey}, manualKey},
+		{[]string{"receipt", manualKey}, manualKey + "/receipt"},
 		{[]string{"pages", manualKey, "--page", "2", "--page-size", "85"}, manualKey + "/pages"},
 	} {
 		req, err := runRegisteredDomainCommand(t, "manual", tc.args...)
@@ -121,5 +123,87 @@ func TestManualRevisionRefusesApprovalOrInvalidCorrection(t *testing.T) {
 		if err == nil || len(req) > 0 {
 			t.Fatalf("invalid manual revision sent for %s", tail[0])
 		}
+	}
+}
+
+func manualApprovedLine() string {
+	return "{\"proposalGuid\":\"" + manualDocument + "\",\"choice\":\"create\",\"checkedOriginal\":true,\"checkedModel\":true,\"stopRequired\":false," +
+		"\"source\":{\"documentGuid\":\"" + manualAsset + "\",\"version\":1,\"page\":2,\"line\":3,\"endLine\":4}}"
+}
+
+func TestManualApprovalAndUndoRequireHumanRestAndConfirm(t *testing.T) {
+	lines := manualRefs(t, "["+manualApprovedLine()+"]")
+	approvals := []string{"approve", manualAsset, "--asset-model", "LP-02", "--idempotency-key", manualKey, "--revision", "4", "--lines-file", lines}
+	undo := []string{"undo", manualAsset, "--idempotency-key", manualKey, "--revision", "5", "--receipt-guid", manualDocument}
+	for _, args := range [][]string{approvals, undo} {
+		for _, option := range [][]string{nil, {"--confirm=false"}} {
+			req, err := runRegisteredDomainCommand(t, "manual", append(append([]string{}, args...), option...)...)
+			if err == nil || len(req) != 0 {
+				t.Fatal("human-only action sent without confirmation")
+			}
+		}
+		req, err := runRegisteredDomainCommand(t, "manual", append(args, "--confirm")...)
+		if err != nil || len(req) != 1 || req[0].method != "POST" || req[0].path != "/api/v1/manuals/"+manualAsset+"/"+args[0] || len(req[0].query) > 0 {
+			t.Fatal("manual REST decision did not reach the expected endpoint", err)
+		}
+		body := req[0].body
+		if body["confirmed"] != true || body["idempotencyKey"] != manualKey || body["reviewGuid"] != nil {
+			t.Fatal("missing confirmation or route leaked into body")
+		}
+		if args[0] == "approve" && (body["assetModel"] != "LP-02" || body["revision"] != float64(4) || len(body["lines"].([]any)) != 1) {
+			t.Fatal("approval must preserve the reviewed selection")
+		}
+		if args[0] == "undo" && (body["receiptGuid"] != manualDocument || body["revision"] != float64(5)) {
+			t.Fatal("undo must identify one revision and receipt")
+		}
+	}
+	for _, action := range findDomain("manual").Actions {
+		if action.Name != "approve" && action.Name != "undo" {
+			continue
+		}
+		if action.MCPOnly {
+			t.Fatal("MCP must not issue human decisions")
+		}
+		logged, _ := redactSensitiveActionValues(action, map[string]any{"assetModel": "LP-02", "idempotencyKey": manualKey, "lines": "private", "manufacturers": "private", "receiptGuid": manualAsset}, nil)
+		for _, name := range action.SensitiveBodyFields {
+			if logged[name] != "[REDACTED]" {
+				t.Fatal("diagnostics disclosed decision data")
+			}
+		}
+	}
+}
+
+func TestManualApprovalRejectsInvalidSourcesAndMachineFields(t *testing.T) {
+	row := manualApprovedLine()
+	args := []string{"approve", manualKey, "--asset-model", "LP-02", "--revision", "1", "--confirm", "--idempotency-key", manualDocument, "--lines-file"}
+	for _, raw := range []string{
+		"[]", "{}", "[" + row + "," + row + "]",
+		"[" + strings.Replace(row, "\"line\":3", "\"line\":9", 1) + "]",
+		"[" + strings.Replace(row, "\"checkedModel\":true", "\"checkedModel\":false", 1) + "]",
+		"[" + strings.Replace(row, "\"stopRequired\":false", "\"price\":1", 1) + "]",
+		"[" + strings.Replace(row, "\"create\"", "\"link\"", 1) + "]",
+		"[" + strings.Replace(row, "\"create\"", "\"draft\"", 1) + "]",
+		"[" + strings.Replace(row, "\"create\"", "\"approve\"", 1) + "]",
+	} {
+		req, err := runRegisteredDomainCommand(t, "manual", append(args, manualRefs(t, raw))...)
+		if err == nil || len(req) != 0 {
+			t.Fatal("unreviewed decision reached transport")
+		}
+	}
+}
+
+func TestManualMakerChoiceIsOncePerName(t *testing.T) {
+	args := []string{"approve", manualKey, "--asset-model", "LP-02", "--revision", "5", "--confirm", "--idempotency-key", manualDocument,
+		"--lines-file", manualRefs(t, "["+manualApprovedLine()+"]"), "--manufacturers-file"}
+	for _, raw := range []string{"{}", "[{\"name\":\"GE\"}]", "[{\"name\":\"GE\",\"create\":true,\"existingGuid\":\"" + manualAsset + "\"}]",
+		"[{\"name\":\"GE\",\"create\":true},{\"name\":\"ge\",\"create\":true}]"} {
+		req, err := runRegisteredDomainCommand(t, "manual", append(args, manualRefs(t, raw))...)
+		if err == nil || len(req) != 0 {
+			t.Fatal("ambiguous manufacturer reached transport")
+		}
+	}
+	req, err := runRegisteredDomainCommand(t, "manual", append(args, manualRefs(t, "[{\"name\":\"GE\",\"create\":true}]"))...)
+	if err != nil || len(req) != 1 || len(req[0].body["manufacturers"].([]any)) != 1 {
+		t.Fatal("lost explicit maker selection", err)
 	}
 }

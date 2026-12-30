@@ -9,6 +9,9 @@ import (
 func init() {
 	asset := FlagDef{Name: "asset", BodyName: "assetGuid", Required: true, Type: "non-empty-uuid", Description: "External GUID of the active asset"}
 	review := ArgDef{Name: "reviewGuid", Type: "non-empty-uuid", Required: true, Description: "Private manual review GUID"}
+	revision := FlagDef{Name: "revision", Type: "int", Required: true, Description: "Revision observed in manual review or manual receipt"}
+	key := FlagDef{Name: "idempotency-key", BodyName: "idempotencyKey", Type: "non-empty-uuid", Required: true, Description: "New request GUID. Reuse only for an identical retry"}
+	confirm := FlagDef{Name: "confirm", BodyName: "confirmed", Type: "bool", Required: true, MustBeTrue: true, Description: "Confirm the exact reviewed decision"}
 	Register(&Domain{
 		Name: "manual", Description: "Review versioned asset manuals without starting a paid read",
 		APIPath: "/api/v1/manuals",
@@ -58,6 +61,35 @@ func init() {
 				},
 			},
 			{
+				Name: "receipt", Description: "Read the current human decision, record identifiers and any undo timestamp",
+				HTTPMethod: "GET", RESTPath: "{reviewGuid}/receipt", ToolName: "UteamupManualReceipt",
+				Args: []ArgDef{review}, RejectExtraArgs: true, DisableResponseExport: true,
+			},
+			// The next two action labels identify human-only REST routes for local diagnostics.
+			// No MCP tool is published for either operation.
+			{
+				Name: "approve", Description: "Approve exactly the reviewed selection as the signed-in human. Requires the original page checks. API keys cannot approve",
+				HTTPMethod: "POST", RESTPath: "{reviewGuid}/approve", ToolName: "UteamupManualApproveHuman",
+				Args: []ArgDef{review}, RejectExtraArgs: true, DisableResponseExport: true, JSONBody: true,
+				SensitiveBodyFields: []string{"idempotencyKey", "assetModel", "lines", "manufacturers"},
+				Flags: []FlagDef{
+					revision, key, confirm,
+					{Name: "asset-model", BodyName: "assetModel", Type: "string", Required: true, Description: "Exact model checked on the asset and manual"},
+					{Name: "lines-file", BodyName: "lines", Type: "string", Required: true, JSONFile: true, Description: "Local JSON array of proposalGuid, source, choice and explicit checks. Use create, link or draft"},
+					{Name: "manufacturers-file", BodyName: "manufacturers", Type: "string", JSONFile: true, Description: "Local JSON array. One name and either create:true or an existingGuid for each maker of a new product"},
+				},
+			},
+			{
+				Name: "undo", Description: "Reverse all unchanged records in a reviewed receipt as the signed-in human. API keys cannot undo",
+				HTTPMethod: "POST", RESTPath: "{reviewGuid}/undo", ToolName: "UteamupManualUndoHuman",
+				Args: []ArgDef{review}, RejectExtraArgs: true, DisableResponseExport: true, JSONBody: true,
+				SensitiveBodyFields: []string{"idempotencyKey", "receiptGuid"},
+				Flags: []FlagDef{
+					revision, key, confirm,
+					{Name: "receipt-guid", BodyName: "receiptGuid", Type: "non-empty-uuid", Required: true, Description: "Current approval receipt GUID from manual receipt"},
+				},
+			},
+			{
 				Name: "pages", Description: "List original page numbers and any need for visual review",
 				HTTPMethod: "GET", RESTPath: "{reviewGuid}/pages", ToolName: "UteamupManualPages",
 				Args: []ArgDef{review}, RejectExtraArgs: true, DisableResponseExport: true,
@@ -74,6 +106,8 @@ func init() {
 // The API independently enforces visibility, version, asset and actor boundaries.
 func validateManualRequest(action Action, args map[string]any) error {
 	switch action.ToolName {
+	case "UteamupManualApproveHuman", "UteamupManualUndoHuman":
+		return validateManualDecision(args, action.ToolName == "UteamupManualUndoHuman")
 	case "UteamupManualRevise":
 		return validateManualRevision(args)
 	case "UteamupManualPages", "UteamupManualProposals":
@@ -156,6 +190,127 @@ func validateManualRevision(args map[string]any) error {
 		default:
 			return fmt.Errorf("manual correction contains an unsupported field")
 		}
+	}
+	return nil
+}
+
+func validManualGUID(value any) bool {
+	s, ok := value.(string)
+	return ok && uuidValuePattern.MatchString(s) && strings.ToLower(s) != emptyUUIDValue
+}
+
+func manualInteger(raw any, limit int64) int64 {
+	value, ok := raw.(json.Number)
+	n, err := value.Int64()
+	if !ok || err != nil || n <= 0 || n > limit {
+		return 0
+	}
+	return n
+}
+
+func validateManualDecision(args map[string]any, undo bool) error {
+	revision, _ := args["revision"].(int)
+	if args["confirmed"] != true || revision < 1 || revision > 2147483647 || !validManualGUID(args["idempotencyKey"]) {
+		return fmt.Errorf("manual decision requires --confirm, the observed revision, and a new request GUID")
+	}
+	if undo {
+		if !validManualGUID(args["receiptGuid"]) {
+			return fmt.Errorf("manual undo requires the current receipt GUID")
+		}
+		return nil
+	}
+	model, _ := args["assetModel"].(string)
+	lines, _ := args["lines"].([]any)
+	if strings.TrimSpace(model) == "" || len([]rune(model)) > 256 || len(lines) < 1 || len(lines) > 100 {
+		return fmt.Errorf("manual approve requires an asset model and one to 100 reviewed lines")
+	}
+	seen := make(map[string]bool)
+	for i, item := range lines {
+		line, _ := item.(map[string]any)
+		guid, _ := line["proposalGuid"].(string)
+		key := strings.ToLower(guid)
+		source, _ := line["source"].(map[string]any)
+		start := manualInteger(source["line"], 5000)
+		end := manualInteger(source["endLine"], 5000)
+		if !validManualGUID(guid) || seen[key] || line["checkedOriginal"] != true || line["checkedModel"] != true ||
+			len(source) != 5 || !validManualGUID(source["documentGuid"]) || manualInteger(source["version"], 2147483647) == 0 ||
+			manualInteger(source["page"], 1000) == 0 || start == 0 || end < start {
+			return fmt.Errorf("line %d needs one distinct proposal, original source coordinates and explicit review checks", i+1)
+		}
+		seen[key] = true
+		if err := validateManualChoice(line); err != nil {
+			return fmt.Errorf("line %d: %w", i+1, err)
+		}
+	}
+	raw, present := args["manufacturers"]
+	if !present {
+		return nil
+	}
+	makers, ok := raw.([]any)
+	if !ok || len(makers) > len(lines) {
+		return fmt.Errorf("invalid --manufacturers-file")
+	}
+	names := make(map[string]bool)
+	for _, item := range makers {
+		maker, _ := item.(map[string]any)
+		name, _ := maker["name"].(string)
+		normalized := strings.ToUpper(name)
+		for field := range maker {
+			if field != "create" && field != "name" && field != "existingGuid" {
+				return fmt.Errorf("unsupported manufacturer field")
+			}
+		}
+		create, valid := maker["create"].(bool)
+		existing := maker["existingGuid"]
+		if (maker["create"] != nil && !valid) || strings.TrimSpace(name) != name || len([]rune(name)) < 2 || len([]rune(name)) > 160 ||
+			names[normalized] || create == (existing != nil) || (existing != nil && !validManualGUID(existing)) {
+			return fmt.Errorf("choose creation or an existing GUID once per manufacturer")
+		}
+		names[normalized] = true
+	}
+	return nil
+}
+
+func validateManualChoice(line map[string]any) error {
+	for field, v := range line {
+		switch field {
+		case "proposalGuid", "source", "choice":
+		case "existingGuid", "meterAttributeGuid", "knowledgeSpaceGuid":
+			if v != nil && !validManualGUID(v) {
+				return fmt.Errorf("invalid reference GUID")
+			}
+		case "checkedOriginal", "checkedNumbers", "checkedSafety", "checkedIdentity", "checkedModel", "checkedKit", "stopRequired":
+			if _, ok := v.(bool); !ok {
+				return fmt.Errorf("checks and stop requirement must be boolean")
+			}
+		case "meterBaseline":
+			n, ok := v.(json.Number)
+			x, err := n.Float64()
+			if !ok || err != nil || x < 0 || x > 1000000000000 {
+				return fmt.Errorf("invalid meter baseline")
+			}
+		case "articleRevision":
+			if manualInteger(v, 2147483647) == 0 {
+				return fmt.Errorf("invalid article revision")
+			}
+		default:
+			return fmt.Errorf("unsupported manual decision field")
+		}
+	}
+	existing := line["existingGuid"] != nil
+	meter := line["meterAttributeGuid"] != nil
+	space := line["knowledgeSpaceGuid"] != nil
+	switch line["choice"] {
+	case "create", "link":
+		if (line["choice"] == "link") != existing || space || line["articleRevision"] != nil || meter != (line["meterBaseline"] != nil) {
+			return fmt.Errorf("incomplete create or link decision")
+		}
+	case "draft":
+		if space == existing || existing != (line["articleRevision"] != nil) || meter || line["meterBaseline"] != nil || line["stopRequired"] != nil {
+			return fmt.Errorf("choose a new draft space or an existing article and revision")
+		}
+	default:
+		return fmt.Errorf("choice must be create, link or draft")
 	}
 	return nil
 }
