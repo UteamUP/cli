@@ -7,6 +7,8 @@ func init() {
 		Description: "Manage stock/inventory",
 		Actions: append(append([]Action{
 			stockCreateItemAction(),
+			stockDemandAction(false),
+			stockDemandAction(true),
 			stockTransactionAssetAction(),
 			{
 				Name: "component-positions", Description: "List explicit fixture positions; absent legacy installation history remains unknown",
