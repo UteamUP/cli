@@ -12,6 +12,18 @@ func init() {
 	revision := FlagDef{Name: "revision", Type: "int", Required: true, Description: "Revision observed in manual review or manual receipt"}
 	key := FlagDef{Name: "idempotency-key", BodyName: "idempotencyKey", Type: "non-empty-uuid", Required: true, Description: "New request GUID. Reuse only for an identical retry"}
 	confirm := FlagDef{Name: "confirm", BodyName: "confirmed", Type: "bool", Required: true, MustBeTrue: true, Description: "Confirm the exact reviewed decision"}
+	estimate := Action{
+		Name: "estimate", Description: "Preview: estimate optional manual costs without spending or reserving credits",
+		HTTPMethod: "POST", RESTPath: "asset/{assetGuid}/estimate", ToolName: "UteamupManualEstimate",
+		JSONBody: true, RejectExtraArgs: true, DisableResponseExport: true,
+		SensitiveBodyFields: []string{"sources", "idempotencyKey"},
+		Flags: []FlagDef{
+			asset, key,
+			{Name: "sources-file", BodyName: "sources", Type: "string", JSONFile: true, Required: true, Description: "Local JSON array of current documentGuid and version pairs"},
+			{Name: "operation", BodyName: "operations", Type: "stringSlice", MaxItems: 6, Default: []string{}, Description: "Repeat an offered operation: scan, text, maintenance, supply, knowledge or translate. Omit for the free path"},
+			{Name: "translate-to", BodyName: "translateTo", Type: "string", Description: "Target language for knowledge with translate"},
+		},
+	}
 	Register(&Domain{
 		Name: "manual", Description: "Review versioned asset manuals without starting a paid read",
 		APIPath: "/api/v1/manuals",
@@ -28,18 +40,7 @@ func init() {
 				Flags:           []FlagDef{{Name: "reference", Type: "int", Default: 0, Description: "0 for the main source, or the knowledge reference starting at 1"}},
 				RejectExtraArgs: true, DisableResponseExport: true,
 			},
-			{
-				Name: "estimate", Description: "Preview: estimate optional manual costs without spending or reserving credits",
-				HTTPMethod: "POST", RESTPath: "asset/{assetGuid}/estimate", ToolName: "UteamupManualEstimate",
-				JSONBody: true, RejectExtraArgs: true, DisableResponseExport: true,
-				SensitiveBodyFields: []string{"sources", "idempotencyKey"},
-				Flags: []FlagDef{
-					asset, key,
-					{Name: "sources-file", BodyName: "sources", Type: "string", JSONFile: true, Required: true, Description: "Local JSON array of current documentGuid and version pairs"},
-					{Name: "operation", BodyName: "operations", Type: "stringSlice", MaxItems: 6, Default: []string{}, Description: "Repeat an offered operation: scan, text, maintenance, supply, knowledge or translate. Omit for the free path"},
-					{Name: "translate-to", BodyName: "translateTo", Type: "string", Description: "Target language for knowledge with translate"},
-				},
-			},
+			estimate,
 			{
 				Name: "estimate-receipt", Description: "Preview: recover your previous manual estimate or receipt without paying",
 				HTTPMethod: "GET", RESTPath: "estimates/{quoteGuid}", ToolName: "UteamupManualEstimateReceipt",
@@ -128,6 +129,27 @@ func init() {
 					{Name: "page", Type: "int", Default: 1, Description: "Result batch from 1 to 1000"},
 					{Name: "page-size", BodyName: "pageSize", Type: "int", Default: 50, Description: "Results per batch from 1 to 100"},
 				},
+			},
+		},
+	})
+
+	// Reuse the same source validation, retry semantics and no-charge endpoint.
+	// No route to approve an estimate or execute a paid step from the CLI.
+	estimate.RESTBasePath = "/api/v1/manuals"
+	Register(&Domain{
+		Name: "ai", Description: "Preview: inspect credit costs and estimate manual work without spending credits",
+		APIPath: "/api/billing",
+		Actions: []Action{
+			estimate,
+			{
+				Name: "prices", Description: "Preview: list live operation prices before discounts. transcription.batch is per started minute.",
+				HTTPMethod: "GET", RESTPath: "ai-operation-prices", ToolName: "UteamupAiOperationPrices",
+				RejectExtraArgs: true, DisableResponseExport: true,
+			},
+			{
+				Name: "balance", Description: "Preview: read included, dedicated and shared AI credits in the current tenant",
+				HTTPMethod: "GET", RESTPath: "ai-quota-status", ToolName: "UteamupAiBalance",
+				RejectExtraArgs: true, DisableResponseExport: true,
 			},
 		},
 	})

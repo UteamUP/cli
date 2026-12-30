@@ -306,3 +306,36 @@ func TestManualLinkRequiresDraftAndProduct(t *testing.T) {
 		t.Fatal("attempted product links without an article")
 	}
 }
+
+func TestAiCreditReadsNeverSelectAnotherTenantOrStartPaidWork(t *testing.T) {
+	for name, want := range map[string]string{
+		"balance": "/api/billing/ai-quota-status",
+		"prices":  "/api/billing/ai-operation-prices",
+	} {
+		req, err := runRegisteredDomainCommand(t, "ai", name)
+		if err != nil || len(req) != 1 || req[0].method != "GET" || req[0].path != want || len(req[0].query) != 0 {
+			t.Fatalf("%s: unexpected request %+v (%v)", name, req, err)
+		}
+		for _, flag := range []string{manualAsset, "--accept", "--confirm"} {
+			req, err := runRegisteredDomainCommand(t, "ai", name, flag)
+			if err == nil || len(req) != 0 {
+				t.Fatalf("%s accepted %s", name, flag)
+			}
+		}
+	}
+}
+
+func TestAiEstimateIsOnlyAnAliasForFreeManualEstimate(t *testing.T) {
+	refs := manualRefs(t, "[{\"documentGuid\":\""+manualDocument+"\",\"version\":3}]")
+	args := []string{"estimate", "--asset", manualAsset, "--idempotency-key", manualKey, "--sources-file", refs, "--operation", "text"}
+	req, err := runRegisteredDomainCommand(t, "ai", args...)
+	if err != nil || len(req) != 1 || req[0].method != "POST" || req[0].path != "/api/v1/manuals/asset/"+manualAsset+"/estimate" {
+		t.Fatalf("unexpected request %+v (%v)", req, err)
+	}
+	for _, invalid := range [][]string{{"--confirm"}, {"--operation", "text"}, {"--operation", "other"}} {
+		req, err := runRegisteredDomainCommand(t, "ai", append(args, invalid...)...)
+		if err == nil || len(req) != 0 {
+			t.Fatalf("unsupported or paid action %v", invalid)
+		}
+	}
+}
