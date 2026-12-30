@@ -22,6 +22,24 @@ func init() {
 				Flags: []FlagDef{asset}, RejectExtraArgs: true, DisableResponseExport: true,
 			},
 			{
+				Name: "estimate", Description: "Preview: estimate optional manual costs without spending or reserving credits",
+				HTTPMethod: "POST", RESTPath: "asset/{assetGuid}/estimate", ToolName: "UteamupManualEstimate",
+				JSONBody: true, RejectExtraArgs: true, DisableResponseExport: true,
+				SensitiveBodyFields: []string{"sources", "idempotencyKey"},
+				Flags: []FlagDef{
+					asset, key,
+					{Name: "sources-file", BodyName: "sources", Type: "string", JSONFile: true, Required: true, Description: "Local JSON array of current documentGuid and version pairs"},
+					{Name: "operation", BodyName: "operations", Type: "stringSlice", MaxItems: 6, Default: []string{}, Description: "Repeat an offered operation: scan, text, maintenance, supply, knowledge or translate. Omit for the free path"},
+					{Name: "translate-to", BodyName: "translateTo", Type: "string", Description: "Target language for knowledge with translate"},
+				},
+			},
+			{
+				Name: "estimate-receipt", Description: "Preview: recover your previous manual estimate or receipt without paying",
+				HTTPMethod: "GET", RESTPath: "estimates/{quoteGuid}", ToolName: "UteamupManualEstimateReceipt",
+				Args:            []ArgDef{{Name: "quoteGuid", Type: "non-empty-uuid", Required: true, Description: "Private estimate GUID from manual estimate"}},
+				RejectExtraArgs: true, DisableResponseExport: true,
+			},
+			{
 				Name: "read", Description: "Queue a private, zero-credit review of one to eight selected manual versions",
 				HTTPMethod: "POST", RESTPath: "asset/{assetGuid}/read", ToolName: "UteamupManualRead",
 				JSONBody: true, RejectExtraArgs: true, DisableResponseExport: true,
@@ -125,6 +143,11 @@ func validateManualRequest(action Action, args map[string]any) error {
 		if page < 1 || page > limit || size < 1 || size > 100 {
 			return fmt.Errorf("manual %s requires --page 1..%d and --page-size 1..100", action.Name, limit)
 		}
+	case "UteamupManualEstimate":
+		if err := validateManualEstimate(args); err != nil {
+			return err
+		}
+		fallthrough
 	case "UteamupManualRead":
 		items, ok := args["sources"].([]any)
 		if !ok || len(items) < 1 || len(items) > 8 {
@@ -143,6 +166,41 @@ func validateManualRequest(action Action, args map[string]any) error {
 			}
 			seen[key] = true
 		}
+	}
+	return nil
+}
+
+func validateManualEstimate(args map[string]any) error {
+	operations, ok := args["operations"].([]string)
+	if !ok || len(operations) > 6 {
+		return fmt.Errorf("choose up to six offered manual operations")
+	}
+	seen := map[string]bool{}
+	for _, op := range operations {
+		switch op {
+		case "scan", "text", "maintenance", "supply", "knowledge", "translate":
+		default:
+			return fmt.Errorf("unknown manual estimate operation")
+		}
+		if seen[op] {
+			return fmt.Errorf("choose each manual operation once")
+		}
+		seen[op] = true
+	}
+	lang, set := args["translateTo"].(string)
+	if seen["translate"] {
+		if !seen["knowledge"] {
+			return fmt.Errorf("translate also requires knowledge")
+		}
+		switch lang {
+		case "en", "is", "da", "fo", "sv", "nb", "pl", "de", "es", "pt", "fr", "hi", "zh":
+			return nil
+		default:
+			return fmt.Errorf("choose a supported --translate-to language")
+		}
+	}
+	if set {
+		return fmt.Errorf("--translate-to requires knowledge and translate")
 	}
 	return nil
 }

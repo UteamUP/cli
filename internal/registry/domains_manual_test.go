@@ -208,3 +208,43 @@ func TestManualMakerChoiceIsOncePerName(t *testing.T) {
 		t.Fatal("lost explicit maker selection", err)
 	}
 }
+
+func TestManualEstimatePreservesSelectionsAndNeverAcceptsPayment(t *testing.T) {
+	refs := manualRefs(t, "[{\"documentGuid\":\""+manualDocument+"\",\"version\":3}]")
+	base := []string{"estimate", "--asset", manualAsset, "--idempotency-key", manualKey, "--sources-file", refs}
+	for _, operations := range [][]string{{}, {"--operation", "scan", "--operation", "text"}, {"--operation", "knowledge,translate", "--translate-to", "is"}} {
+		req, err := runRegisteredDomainCommand(t, "manual", append(base, operations...)...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(req) != 1 || req[0].method != "POST" || req[0].path != "/api/v1/manuals/asset/"+manualAsset+"/estimate" || len(req[0].query) != 0 {
+			t.Fatal("estimate must target a single selected asset")
+		}
+		body := req[0].body
+		selected, ok := body["operations"].([]any)
+		if !ok || len(operations) == 0 && len(selected) != 0 || len(operations) != 0 && len(selected) != 2 || body["confirmed"] != nil || body["maximumCredits"] != nil || body["idempotencyKey"] != manualKey {
+			t.Fatal("invalid operation selection or payment authorization")
+		}
+		if body["translateTo"] != nil && (body["translateTo"] != "is" || selected[1] != "translate") {
+			t.Fatal("wrong language")
+		}
+	}
+	req, err := runRegisteredDomainCommand(t, "manual", "estimate-receipt", manualKey)
+	if err != nil || len(req) != 1 || req[0].method != "GET" || req[0].path != "/api/v1/manuals/estimates/"+manualKey || len(req[0].query) != 0 {
+		t.Fatal("receipt must use a private public GUID only")
+	}
+}
+
+func TestManualEstimateRejectsUnexpectedWorkBeforeNetwork(t *testing.T) {
+	refs := manualRefs(t, "[{\"documentGuid\":\""+manualDocument+"\",\"version\":3}]")
+	base := []string{"estimate", "--asset", manualAsset, "--idempotency-key", manualKey, "--sources-file", refs}
+	for _, flags := range [][]string{
+		{"--confirm"}, {"--maximum-credits", "1"}, {"--operation", "translate", "--translate-to", "is"},
+		{"--translate-to", "en"}, {"--operation", "knowledge,translate", "--translate-to", "xx"},
+		{"--operation", "scan,scan"}, {"--operation", "other"}, {"--sources-file", manualRefs(t, "[]")},
+	} {
+		if req, err := runRegisteredDomainCommand(t, "manual", append(base, flags...)...); err == nil || len(req) != 0 {
+			t.Fatal("invalid manual estimate reached network")
+		}
+	}
+}
