@@ -1,6 +1,7 @@
 package registry
 
 import (
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -28,6 +29,17 @@ func init() {
 		Name: "manual", Description: "Review versioned asset manuals without starting a paid read",
 		APIPath: "/api/v1/manuals",
 		Actions: []Action{
+			{
+				Name: "history", Description: "Preview: list recent closed events for a private Knowledge draft (no free text)",
+				HTTPMethod: "GET", RESTPath: "asset/{assetGuid}/history", ToolName: "UteamupManualHistory",
+				Flags: []FlagDef{asset}, RejectExtraArgs: true, DisableResponseExport: true,
+			},
+			{
+				Name: "article-history", Description: "Preview: recheck operational sources on your manual draft",
+				HTTPMethod: "GET", RESTPath: "article/{articleGuid}/history", ToolName: "UteamupManualArticleHistory",
+				Args:            []ArgDef{{Name: "articleGuid", Required: true, Type: "non-empty-uuid", Description: "Draft external GUID"}},
+				RejectExtraArgs: true, DisableResponseExport: true,
+			},
 			{
 				Name: "sources", Description: "List the visible documents and versions on an asset",
 				HTTPMethod: "GET", RESTPath: "asset/{assetGuid}/sources", ToolName: "UteamupManualSources",
@@ -103,11 +115,12 @@ func init() {
 				Name: "approve", Description: "Approve exactly the reviewed selection as the signed-in human. Requires the original page checks. API keys cannot approve",
 				HTTPMethod: "POST", RESTPath: "{reviewGuid}/approve", ToolName: "UteamupManualApproveHuman",
 				Args: []ArgDef{review}, RejectExtraArgs: true, DisableResponseExport: true, JSONBody: true,
-				SensitiveBodyFields: []string{"idempotencyKey", "assetModel", "lines", "manufacturers"},
+				SensitiveBodyFields: []string{"idempotencyKey", "assetModel", "lines", "manufacturers", "knowledgeHistory"},
 				Flags: []FlagDef{
 					revision, key, confirm,
 					{Name: "asset-model", BodyName: "assetModel", Type: "string", Required: true, Description: "Exact model checked on the asset and manual"},
 					{Name: "lines-file", BodyName: "lines", Type: "string", Required: true, JSONFile: true, Description: "Local JSON array of proposalGuid, source, choice and explicit checks. Use create, link or draft. A product can include emptyStock with stockGuid, initialQuantity 0 and confirmed true"},
+					{Name: "history-file", BodyName: "knowledgeHistory", Type: "string", JSONFile: true, Description: "Preview: choose private Knowledge sources by kind, referenceGuid, version and confirmed=true"},
 					{Name: "link-selected-products", BodyName: "linkSelectedProducts", Type: "bool", Description: "Link all products in this approval to its private article draft"},
 					{Name: "manufacturers-file", BodyName: "manufacturers", Type: "string", JSONFile: true, Description: "Local JSON array. One name and either create:true or an existingGuid for each maker of a new product"},
 				},
@@ -348,6 +361,30 @@ func validateManualDecision(args map[string]any, undo bool) error {
 	}
 	if args["linkSelectedProducts"] == true && (!draft || !product) {
 		return fmt.Errorf("--link-selected-products needs a draft and an identity-checked product")
+	}
+	if rows, supplied := args["knowledgeHistory"]; supplied {
+		history, ok := rows.([]any)
+		if !draft || !ok || len(history) < 1 || len(history) > 36 {
+			return fmt.Errorf("--history-file requires a draft and one to 36 confirmed sources")
+		}
+		counts := map[string]int{}
+		used := map[string]bool{}
+		for _, row := range history {
+			s, _ := row.(map[string]any)
+			ref, _ := s["referenceGuid"].(string)
+			kind, _ := s["kind"].(string)
+			version, _ := s["version"].(string)
+			counts[kind]++
+			key := strings.ToLower(ref)
+			if len(s) != 4 || !validManualGUID(ref) || used[key] || s["confirmed"] != true ||
+				(kind != "work" && kind != "failure" && kind != "analysis") || counts[kind] > 12 || len(version) != 64 {
+				return fmt.Errorf("expected a distinct reviewed history source and exact version")
+			}
+			if _, err := hex.DecodeString(version); err != nil {
+				return fmt.Errorf("invalid --history-file version")
+			}
+			used[key] = true
+		}
 	}
 	raw, present := args["manufacturers"]
 	if !present {

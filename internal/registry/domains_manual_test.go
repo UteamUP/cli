@@ -50,6 +50,8 @@ func TestManualReadRoutes(t *testing.T) {
 		path string
 	}{
 		{[]string{"sources", "--asset", manualAsset}, "asset/" + manualAsset + "/sources"},
+		{[]string{"history", "--asset", manualAsset}, "asset/" + manualAsset + "/history"},
+		{[]string{"article-history", manualKey}, "article/" + manualKey + "/history"},
 		{[]string{"review", manualKey}, manualKey},
 		{[]string{"selection", manualKey}, manualKey + "/selection"},
 		{[]string{"receipt", manualKey}, manualKey + "/receipt"},
@@ -354,5 +356,31 @@ func TestSiblingPreviewRequiresOneVersionAndDoesNotApprove(t *testing.T) {
 	args[len(args)-1] = manualRefs(t, "["+row+","+strings.ReplaceAll(row, manualDocument, manualKey)+"]")
 	if req, err = runRegisteredDomainCommand(t, "manual", args...); err == nil || len(req) != 0 {
 		t.Fatal("accepted comparison without a unique source")
+	}
+}
+
+func TestPrivateOperationalHistoryNeedsExplicitDraftAndVersion(t *testing.T) {
+	draft := strings.Replace(manualApprovedLine(), manualDocument, manualKey, 1)
+	draft = strings.Replace(draft, `"create"`, `"draft"`, 1)
+	draft = strings.Replace(draft, `"stopRequired":false`, `"knowledgeSpaceGuid":"`+manualAsset+`"`, 1)
+	approve := func(line, history string) error {
+		_, err := runRegisteredDomainCommand(t, "manual", "approve", manualAsset, "--asset-model", "LP-02",
+			"--revision", "4", "--idempotency-key", manualKey, "--confirm", "--lines-file", manualRefs(t, "["+line+"]"),
+			"--history-file", manualRefs(t, history))
+		return err
+	}
+	row := `{"kind":"failure","referenceGuid":"` + manualAsset + `","version":"` + strings.Repeat("a", 64) + `","confirmed":true}`
+	choice := "[" + row + "]"
+	if err := approve(draft, choice); err != nil {
+		t.Fatal(err)
+	}
+	if approve(manualApprovedLine(), choice) == nil {
+		t.Fatal("history on a service line")
+	}
+	for _, invalid := range []string{"[]", "[" + row + "," + row + "]", strings.Replace(choice, "true", "false", 1),
+		strings.Replace(choice, "failure", "user", 1), strings.Replace(choice, strings.Repeat("a", 64), "4", 1)} {
+		if approve(draft, invalid) == nil {
+			t.Fatal("accepted an invalid history choice")
+		}
 	}
 }
