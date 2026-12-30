@@ -1,6 +1,7 @@
 package registry
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -126,6 +127,37 @@ func TestManualRevisionRefusesApprovalOrInvalidCorrection(t *testing.T) {
 		if err == nil || len(req) > 0 {
 			t.Fatalf("invalid manual revision sent for %s", tail[0])
 		}
+	}
+}
+
+func TestManualDiffUsesReviewAndScopedDocument(t *testing.T) {
+	req, err := runRegisteredDomainCommand(t, "manual", "diff", manualKey, "--document", manualDocument, "--page", "2", "--page-size", "5")
+	if err != nil || len(req) != 1 || req[0].method != "GET" || req[0].path != "/api/v1/manuals/"+manualKey+"/diff" ||
+		!reflect.DeepEqual(req[0].query["documentGuid"], []string{manualDocument}) ||
+		!reflect.DeepEqual(req[0].query["page"], []string{"2"}) || !reflect.DeepEqual(req[0].query["pageSize"], []string{"5"}) {
+		t.Fatalf("unexpected version comparison %+v, %v", req, err)
+	}
+}
+
+func TestManualDiffRejectsMissingSourceOrBroadPage(t *testing.T) {
+	for _, args := range [][]string{nil, {"--document", "42"}, {"--document", manualDocument, "--page-size", "21"},
+		{"--document", manualDocument, "--page", "0"}, {"--document", manualDocument, "--page", "20001"}} {
+		req, err := runRegisteredDomainCommand(t, "manual", append([]string{"diff", manualKey}, args...)...)
+		if err == nil || len(req) != 0 {
+			t.Fatal("invalid comparison left the client")
+		}
+	}
+}
+
+func TestManualListVersionNeedsBothChecks(t *testing.T) {
+	line := map[string]any{"choice": "link", "versionOfListGuid": manualDocument, "existingGuid": manualKey,
+		"source": map[string]any{"version": json.Number("2")}, "checkedNumbers": true}
+	if validateManualChoice(line) == nil {
+		t.Fatal("missing safety review was accepted")
+	}
+	line["checkedSafety"] = true
+	if err := validateManualChoice(line); err != nil {
+		t.Fatal(err)
 	}
 }
 
