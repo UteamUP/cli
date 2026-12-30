@@ -8,6 +8,12 @@ func init() {
 		Actions: append(append([]Action{
 			stockCreateItemAction(),
 			stockDemandAction(false),
+			{Name: "po-answers", Description: "Preview: read current replies from suppliers, latest first. No acknowledgements or changes to orders",
+				HTTPMethod: "GET", RESTPath: "po-answers", ToolName: "UteamupStockGetDeliveryAnswers",
+				RejectExtraArgs: true, DisableResponseExport: true, Flags: []FlagDef{
+					{Name: "order-guid", Type: "non-empty-uuid", QueryName: "orderGuid", Description: "Only this purchase order (required for limited stock access)"},
+					{Name: "before", Type: "non-empty-uuid", QueryName: "before", Description: "Cursor returned by the previous page, with the same order filter"},
+				}},
 			stockDemandAction(true),
 			stockTransactionAssetAction(),
 			{

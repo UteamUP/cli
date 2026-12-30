@@ -43,3 +43,25 @@ func TestStockDemandCreatesOnlyReviewedDrafts(t *testing.T) {
 		t.Fatal("wrong stock demand confirmation", err)
 	}
 }
+
+func TestStockDeliveryAnswerPageFilterAndCursor(t *testing.T) {
+	const order = "11111111-1111-4111-8111-111111111111"
+	const cursor = "22222222-2222-4222-8222-222222222222"
+	req, err := runRegisteredDomainCommand(t, "stock", "po-answers", "--order-guid", order, "--before", cursor)
+	if err != nil || len(req) != 1 || req[0].method != "GET" || req[0].path != "/api/stock/po-answers" ||
+		!reflect.DeepEqual(req[0].query["orderGuid"], []string{order}) || !reflect.DeepEqual(req[0].query["before"], []string{cursor}) {
+		t.Fatal("incorrect stock delivery page", err)
+	}
+}
+
+func TestStockDeliveryAnswersReadOnly(t *testing.T) {
+	req, err := runRegisteredDomainCommand(t, "stock", "po-answers")
+	if err != nil || len(req) != 1 || req[0].method != "GET" || len(req[0].query) != 0 {
+		t.Fatal("incorrect unfiltered stock answers query", err)
+	}
+	for _, args := range [][]string{{"--order-guid", emptyUUIDValue}, {"--before", "oops"}, {"--confirm"}, {"vendor"}} {
+		if req, err := runRegisteredDomainCommand(t, "stock", append([]string{"po-answers"}, args...)...); err == nil || len(req) != 0 {
+			t.Fatal("invalid delivery request reached the server")
+		}
+	}
+}
