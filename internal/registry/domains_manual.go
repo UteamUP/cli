@@ -129,7 +129,7 @@ func init() {
 				Flags: []FlagDef{
 					revision, key, confirm,
 					{Name: "asset-model", BodyName: "assetModel", Type: "string", Required: true, Description: "Exact model checked on the asset and manual"},
-					{Name: "lines-file", BodyName: "lines", Type: "string", Required: true, JSONFile: true, Description: "Local JSON array of proposalGuid, source, choice and explicit checks. Use create, link or draft. A product can include emptyStock with stockGuid, initialQuantity 0 and confirmed true"},
+					{Name: "lines-file", BodyName: "lines", Type: "string", Required: true, JSONFile: true, Description: "Local JSON array of proposalGuid, source, choice and explicit checks. Use create, link or draft. For a new task with lockout points, include walkedLockoutLines only after checking each point on site and confirming safety and shutdown. A product can include emptyStock with stockGuid, initialQuantity 0 and confirmed true"},
 					{Name: "history-file", BodyName: "knowledgeHistory", Type: "string", JSONFile: true, Description: "Preview: choose private Knowledge sources by kind, referenceGuid, version and confirmed=true"},
 					{Name: "link-selected-products", BodyName: "linkSelectedProducts", Type: "bool", Description: "Link all products in this approval to its private article draft"},
 					{Name: "manufacturers-file", BodyName: "manufacturers", Type: "string", JSONFile: true, Description: "Local JSON array. One name and either create:true or an existingGuid for each maker of a new product"},
@@ -431,6 +431,28 @@ func validateManualDecision(args map[string]any, undo bool) error {
 	return nil
 }
 
+// Only the service can match the list to the original proposal. Never infer a
+// site check from the presence or wording of a warning in a manual.
+func validateWalkedLockoutLines(line map[string]any, raw any) error {
+	points, ok := raw.([]any)
+	if !ok || len(points) == 0 || len(points) > 80 || line["choice"] != "create" ||
+		line["checkedOriginal"] != true || line["checkedModel"] != true ||
+		line["checkedSafety"] != true || line["stopRequired"] != true {
+		return fmt.Errorf("walkedLockoutLines needs a new task with one to 80 points, the original, model, safety and shutdown checks")
+	}
+	source, _ := line["source"].(map[string]any)
+	start, end := manualInteger(source["line"], 5000), manualInteger(source["endLine"], 5000)
+	seen := make(map[int64]bool, len(points))
+	for _, point := range points {
+		n := manualInteger(point, 5000)
+		if start == 0 || n < start || n > end || seen[n] {
+			return fmt.Errorf("walkedLockoutLines must be distinct line numbers inside the reviewed source")
+		}
+		seen[n] = true
+	}
+	return nil
+}
+
 func validateManualChoice(line map[string]any) error {
 	for field, v := range line {
 		switch field {
@@ -448,6 +470,10 @@ func validateManualChoice(line map[string]any) error {
 		case "checkedOriginal", "checkedNumbers", "checkedSafety", "checkedIdentity", "checkedModel", "checkedKit", "stopRequired":
 			if _, ok := v.(bool); !ok {
 				return fmt.Errorf("checks and stop requirement must be boolean")
+			}
+		case "walkedLockoutLines":
+			if err := validateWalkedLockoutLines(line, v); err != nil {
+				return err
 			}
 		case "meterBaseline":
 			n, ok := v.(json.Number)

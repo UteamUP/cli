@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -414,5 +415,49 @@ func TestPrivateOperationalHistoryNeedsExplicitDraftAndVersion(t *testing.T) {
 		if approve(draft, invalid) == nil {
 			t.Fatal("accepted an invalid history choice")
 		}
+	}
+}
+
+func TestWalkedManualLockoutPoints(t *testing.T) {
+	row := strings.Replace(manualApprovedLine(), `"stopRequired":false`,
+		`"stopRequired":true,"checkedSafety":true,"walkedLockoutLines":[4,3]`, 1)
+	args := []string{"approve", manualKey, "--asset-model", "LP-02", "--revision", "1", "--confirm", "--idempotency-key", manualDocument, "--lines-file"}
+	for _, points := range []string{"[3]", "[4,3]"} {
+		line := strings.Replace(row, "[4,3]", points, 1)
+		requests, err := runRegisteredDomainCommand(t, "manual", append(args, manualRefs(t, "["+line+"]"))...)
+		if err != nil || len(requests) != 1 || requests[0].path != "/api/v1/manuals/"+manualKey+"/approve" {
+			t.Fatal("reviewed lockout points did not reach approval", err)
+		}
+		actual := requests[0].body["lines"].([]any)[0].(map[string]any)
+		data, err := json.Marshal(actual["walkedLockoutLines"])
+		if err != nil || string(data) != points {
+			t.Fatal("changed the operator's reviewed points")
+		}
+	}
+	for _, pair := range [][2]string{
+		{"[4,3]", "null"}, {"[4,3]", "[]"}, {"[4,3]", "[4,4]"}, {"[4,3]", "[2]"},
+		{"[4,3]", "[5]"}, {"[4,3]", "[3.1]"}, {"[4,3]", `["3"]`}, {"[4,3]", "[true]"},
+		{`"checkedSafety":true`, `"checkedSafety":false`}, {`"checkedSafety":true,`, ""},
+		{`"stopRequired":true`, `"stopRequired":false`}, {`"checkedOriginal":true`, `"checkedOriginal":false`},
+		{`"checkedModel":true`, `"checkedModel":false`}, {`"create"`, `"link","existingGuid":"` + manualAsset + `"`},
+		{`"walkedLockoutLines"`, `"siteCheckInferred"`},
+	} {
+		bad := strings.Replace(row, pair[0], pair[1], 1)
+		requests, err := runRegisteredDomainCommand(t, "manual", append(args, manualRefs(t, "["+bad+"]"))...)
+		if err == nil || len(requests) != 0 {
+			t.Fatalf("accepted invalid site review %q", pair)
+		}
+	}
+}
+
+func TestManualSiteWalkBound(t *testing.T) {
+	line := map[string]any{"choice": "create", "checkedSafety": true, "checkedModel": true,
+		"checkedOriginal": true, "stopRequired": true, "source": map[string]any{"line": json.Number("1"), "endLine": json.Number("5000")}}
+	points := make([]any, 81)
+	for index := range points {
+		points[index] = json.Number(strconv.Itoa(index + 1))
+	}
+	if validateWalkedLockoutLines(line, points[:80]) != nil || validateWalkedLockoutLines(line, points) == nil {
+		t.Fatal("expected no more than 80 manually walked points")
 	}
 }
