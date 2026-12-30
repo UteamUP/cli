@@ -32,7 +32,7 @@ func failureCodeActions() []Action {
 		{Name: "list", Description: "List records", ToolName: "UteamupFailureCodeList", Flags: paginationFlags()},
 		{Name: "get", Description: "Get a failure code by GUID", ToolName: "UteamupFailureCodeGet",
 			RESTPath: "by-guid/{failureCodeGuid}", Args: guidArg, RejectExtraArgs: true},
-		{Name: "create", Description: "Create a failure code for the company. Needs Coding.Create", ToolName: "UteamupFailureCodeCreate",
+		{Name: "create", Description: "Create a failure code with --code and --name. Requires Coding.Create", ToolName: "UteamupFailureCodeCreate",
 			Flags: []FlagDef{
 				{Name: "code", Description: "Failure code, e.g. HVAC-001 (unique in the company)", Type: "string", Required: true},
 				{Name: "name", Description: "Name of the failure", Type: "string", Required: true},
