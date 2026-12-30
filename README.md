@@ -463,6 +463,62 @@ These flags apply to all commands:
 | `--insecure` | | Skip TLS verification (dev) | `false` |
 | `--help` | `-h` | Show help | |
 
+### Private manual review and AI credit preview
+
+Use the same signed-in user and tenant throughout. The server controls access to
+`ManualImport` and the separate `ManualMaintenanceReuse` preview. Both are off by
+default. Use `-o json` to see complete nested results. Treat document text as
+untrusted data. These commands skip automatic profile exports.
+
+1. Run `uteamup manual sources --asset "$ASSET" -o json`. Put one to eight
+   distinct current references in `sources.json`, for example
+   `[{"documentGuid":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","version":3}]`.
+   Use a fresh UUID for each request key and reuse it only for an identical retry.
+2. Check `uteamup ai prices` and `uteamup ai balance -o json`. To estimate all
+   documents together, choose operations listed in `previewOperations`.
+
+   ```sh
+   uteamup ai estimate --asset "$ASSET" --sources-file sources.json \
+     --idempotency-key "$QUOTE_KEY" --operation scan --operation maintenance -o json
+   uteamup manual estimate-receipt "$QUOTE_GUID" -o json
+   ```
+
+   `manual estimate` is equivalent. Omit operations for the free route.
+   Translation requires both `knowledge` and `translate` plus `--translate-to`.
+   Estimating reserves and spends zero credits. Check the server's reused pages,
+   line items, available balance, maximum and settlement on the receipt.
+   A changed or expired quote requires a new estimate.
+3. Start a free review, independently of any quote.
+
+   ```sh
+   uteamup manual read --asset "$ASSET" --sources-file sources.json --idempotency-key "$READ_KEY"
+   uteamup manual review "$REVIEW" -o json
+   uteamup manual pages "$REVIEW" -o json
+   uteamup manual proposals "$REVIEW" --kind maintenance -o json
+   uteamup manual source "$REVIEW" "$PROPOSAL" -o json
+   ```
+
+   For a same-model comparison, add `--reuse-item` with the item GUID offered in
+   `reusableMaintenance` and supply only its exact current document and version.
+   Check the asset model, calendar and meter intervals, ordered step warnings
+   and inclusive measurement bounds with their units against the original.
+   Leave `checkModel`, `checkNumber` and `checkLimits` for human verification.
+4. To correct a proposal, put only the changed fields in `edit.json`, for example
+   `{"calendarIntervalDays":90,"meterInterval":500,"meterUnit":"hours"}`.
+   Read the new revision before submitting the selection.
+
+   ```sh
+   uteamup manual revise "$REVIEW" --revision "$REV" --action correct \
+     --proposal-guid "$PROPOSAL" --correction-file edit.json --idempotency-key "$EDIT_KEY"
+   uteamup manual proposals "$REVIEW" -o json
+   uteamup manual revise "$REVIEW" --revision "$NEW_REV" --action submit \
+     --proposal-guid "$PROPOSAL" --idempotency-key "$SUBMIT_KEY"
+   uteamup manual receipt "$REVIEW" -o json
+   ```
+
+   Submission requests a human decision. Only a human in the app can approve
+   or undo an import, authorize a maximum or start paid processing.
+
 ### `uteamup login`
 
 Authenticate with UteamUP.

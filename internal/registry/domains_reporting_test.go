@@ -413,6 +413,12 @@ type recordedDomainRequest struct {
 // TLS test API that answers every request with an empty JSON object.
 func runRegisteredDomainCommand(t *testing.T, domainName string, args ...string) ([]recordedDomainRequest, error) {
 	t.Helper()
+	requests, _, err := runRegisteredDomainResponse(t, domainName, "{}", args...)
+	return requests, err
+}
+
+func runRegisteredDomainResponse(t *testing.T, domainName, payload string, args ...string) ([]recordedDomainRequest, string, error) {
+	t.Helper()
 	domain := findDomain(domainName)
 	if domain == nil {
 		t.Fatalf("expected %s domain to be registered", domainName)
@@ -443,7 +449,7 @@ func runRegisteredDomainCommand(t *testing.T, domainName string, args ...string)
 		requests = append(requests, recorded)
 		requestsMu.Unlock()
 		response.Header().Set("Content-Type", "application/json")
-		_, _ = response.Write([]byte(`{}`))
+		_, _ = response.Write([]byte(payload))
 	}))
 	t.Cleanup(server.Close)
 	if err := auth.SaveToken(&auth.TokenData{
@@ -475,10 +481,10 @@ func runRegisteredDomainCommand(t *testing.T, domainName string, args ...string)
 	command.SetArgs(args)
 
 	var runErr error
-	captureRegistryStdout(t, func() { runErr = command.Execute() })
+	stdout := captureRegistryStdout(t, func() { runErr = command.Execute() })
 	requestsMu.Lock()
 	defer requestsMu.Unlock()
-	return append([]recordedDomainRequest(nil), requests...), runErr
+	return append([]recordedDomainRequest(nil), requests...), stdout, runErr
 }
 
 func TestReportPdfUsesGuidRouteAndOutFile(t *testing.T) {
