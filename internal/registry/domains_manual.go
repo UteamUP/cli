@@ -54,6 +54,7 @@ func init() {
 				SensitiveBodyFields: []string{"sources", "idempotencyKey"},
 				Flags: []FlagDef{
 					asset,
+					{Name: "reuse-item", BodyName: "reuseItemGuid", Type: "non-empty-uuid", Description: "Preview: open an approved item from manual sources for free comparison. Pass its one current source. Does not copy or approve automatically."},
 					{Name: "idempotency-key", BodyName: "idempotencyKey", Type: "non-empty-uuid", Required: true, Description: "New request GUID. Reuse only for an identical retry"},
 					{Name: "sources-file", BodyName: "sources", Type: "string", JSONFile: true, Required: true, Description: "Local JSON array of documentGuid and version pairs returned by manual sources"},
 				},
@@ -186,6 +187,9 @@ func validateManualRequest(action Action, args map[string]any) error {
 		items, ok := args["sources"].([]any)
 		if !ok || len(items) < 1 || len(items) > 8 {
 			return fmt.Errorf("--sources-file must contain one to eight document references")
+		}
+		if _, reuse := args["reuseItemGuid"]; reuse && (action.ToolName != "UteamupManualRead" || len(items) != 1) {
+			return fmt.Errorf("--reuse-item requires the one exact source offered for this asset")
 		}
 		seen := make(map[string]bool, len(items))
 		for i, item := range items {

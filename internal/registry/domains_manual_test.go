@@ -339,3 +339,20 @@ func TestAiEstimateIsOnlyAnAliasForFreeManualEstimate(t *testing.T) {
 		}
 	}
 }
+
+func TestSiblingPreviewRequiresOneVersionAndDoesNotApprove(t *testing.T) {
+	const item = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
+	row := "{\"documentGuid\":\"" + manualDocument + "\",\"version\":3}"
+	refs := manualRefs(t, "["+row+"]")
+	args := []string{"read", "--asset", manualAsset, "--idempotency-key", manualKey, "--reuse-item", item, "--sources-file", refs}
+	req, err := runRegisteredDomainCommand(t, "manual", args...)
+	want := map[string]any{"reuseItemGuid": item, "idempotencyKey": manualKey,
+		"sources": []any{map[string]any{"documentGuid": manualDocument, "version": float64(3)}}}
+	if err != nil || len(req) != 1 || req[0].path != "/api/v1/manuals/asset/"+manualAsset+"/read" || !reflect.DeepEqual(req[0].body, want) {
+		t.Fatalf("unexpected comparison request %+v (%v)", req, err)
+	}
+	args[len(args)-1] = manualRefs(t, "["+row+","+strings.ReplaceAll(row, manualDocument, manualKey)+"]")
+	if req, err = runRegisteredDomainCommand(t, "manual", args...); err == nil || len(req) != 0 {
+		t.Fatal("accepted comparison without a unique source")
+	}
+}
