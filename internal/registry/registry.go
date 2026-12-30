@@ -890,6 +890,9 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 		queryParams["take"] = take
 	}
 
+	if err := prepareCalendarMove(action, toolArgs); err != nil {
+		return err
+	}
 	if err := validateManualRequest(action, toolArgs); err != nil {
 		return err
 	}
