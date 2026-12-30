@@ -62,3 +62,12 @@ func TestAutomationDomainExposesNoIntegerIdentifiers(t *testing.T) {
 		}
 	}
 }
+
+func TestAutomationApprovalGetUsesOneRequestGuid(t *testing.T) {
+	action := findDomainAction(t, "automation", "approval-get")
+	if action.ToolName != "UteamupAutomationApprovalGet" || !action.RejectExtraArgs ||
+		len(action.Args) != 1 || action.Args[0].Name != "requestGuid" ||
+		action.Args[0].Type != "non-empty-uuid" || !action.Args[0].Required {
+		t.Fatalf("approval-get must take one request GUID, got %+v", action)
+	}
+}
