@@ -248,3 +248,16 @@ func TestManualEstimateRejectsUnexpectedWorkBeforeNetwork(t *testing.T) {
 		}
 	}
 }
+
+func TestManualSourceBindsBothGuidsAndReference(t *testing.T) {
+	req, err := runRegisteredDomainCommand(t, "manual", "source", manualKey, manualDocument, "--reference", "2")
+	if err != nil || len(req) != 1 || req[0].method != "GET" || req[0].path != "/api/v1/manuals/"+manualKey+"/proposals/"+manualDocument+"/source" ||
+		!reflect.DeepEqual(req[0].query["reference"], []string{"2"}) {
+		t.Fatal("missing review, proposal, or reference")
+	}
+	for _, args := range [][]string{{"source", manualKey, "11"}, {"source", manualKey, manualDocument, "--reference=-1"}} {
+		if req, err := runRegisteredDomainCommand(t, "manual", args...); err == nil || len(req) > 0 {
+			t.Fatal("bad manual reference sent")
+		}
+	}
+}
