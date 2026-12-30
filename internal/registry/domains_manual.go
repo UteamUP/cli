@@ -64,7 +64,7 @@ func init() {
 				Args: []ArgDef{review}, RejectExtraArgs: true, DisableResponseExport: true,
 			},
 			{
-				Name: "proposals", Description: "List visible draft rows with source evidence and possible matches",
+				Name: "proposals", Description: "List draft rows, source lines, inclusive inspection limits with units, and possible matches",
 				HTTPMethod: "GET", RESTPath: "{reviewGuid}/proposals", ToolName: "UteamupManualProposals",
 				Args: []ArgDef{review}, RejectExtraArgs: true, DisableResponseExport: true,
 				Flags: []FlagDef{
