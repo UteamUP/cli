@@ -85,7 +85,7 @@ func init() {
 			},
 			{
 				Name:        "get",
-				Description: "Get work order details by GUID",
+				Description: "Get work order details by GUID, including startSafety when enabled (Preview). Missing information is unknown.",
 				ToolName:    "UteamupWorkorderGet",
 				RESTPath:    "{workorderGuid}",
 				Args:        []ArgDef{{Name: "workorderGuid", Description: "Work order GUID", Required: true, Type: "uuid"}},

@@ -19,6 +19,7 @@ func TestSafetyDomainActions(t *testing.T) {
 	}
 
 	expected := map[string]string{
+		"gaps":         "UteamupWorkorderSafetyGaps",
 		"list":         "UteamupSafetyincidentList",
 		"get":          "UteamupSafetyincidentGet",
 		"create":       "UteamupSafetyincidentCreate",
@@ -190,4 +191,21 @@ func TestSafetyDraftLegalReportIsAPostWithNoBody(t *testing.T) {
 		return
 	}
 	t.Fatal("expected draft-legal-report action")
+}
+
+func TestSafetyGapsUseReadOnlyWorkOrderRoute(t *testing.T) {
+	d := findDomain("safety")
+	action := findAction(d, "gaps")
+	if action == nil || action.MCPOnly || action.HTTPMethod != "GET" || !action.RejectExtraArgs || len(action.Args) != 0 {
+		t.Fatalf("expected a read-only work order gap summary: %+v", action)
+	}
+	path, _ := buildRESTPath(d, *action, map[string]any{})
+	if path != "/api/workorder/safety-gaps" || len(action.Flags) != 2 {
+		t.Fatalf("unexpected paging contract: %s %+v", path, action.Flags)
+	}
+	for _, flag := range action.Flags {
+		if flag.Type != "int" || flag.QueryName != flag.Name || (flag.Name != "take" && flag.Name != "skip") {
+			t.Fatalf("gap queries only accept bounded paging values: %+v", flag)
+		}
+	}
 }
