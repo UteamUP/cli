@@ -86,3 +86,40 @@ func TestManualReadRejectsInvalidSourcesWithoutSending(t *testing.T) {
 		}
 	}
 }
+
+func TestManualProposalsAndRevision(t *testing.T) {
+	req, err := runRegisteredDomainCommand(t, "manual", "proposals", manualAsset, "--kind", "maintenance", "--page", "2", "--page-size", "12")
+	if err != nil || len(req) != 1 || req[0].path != "/api/v1/manuals/"+manualAsset+"/proposals" || !reflect.DeepEqual(req[0].query, map[string][]string{"kind": {"maintenance"}, "page": {"2"}, "pageSize": {"12"}}) {
+		t.Fatalf("unexpected proposal list: %v %+v", err, req)
+	}
+	file := manualRefs(t, "{\"minutes\":45}")
+	req, err = runRegisteredDomainCommand(t, "manual", "revise", manualAsset, "--action", "correct", "--proposal-guid", manualDocument,
+		"--revision", "3", "--idempotency-key", manualKey, "--correction-file", file)
+	want := map[string]any{"action": "correct", "proposalGuids": []any{manualDocument}, "revision": float64(3), "idempotencyKey": manualKey, "correction": map[string]any{"minutes": float64(45)}}
+	if err != nil || len(req) != 1 || req[0].method != "POST" || req[0].path != "/api/v1/manuals/"+manualAsset+"/revise" || !reflect.DeepEqual(req[0].body, want) {
+		t.Fatalf("unexpected private revision: %v %+v", err, req)
+	}
+	req, err = runRegisteredDomainCommand(t, "manual", "revise", manualAsset, "--action", "withdraw", "--revision", "4", "--idempotency-key", manualKey)
+	if err != nil || len(req) != 1 || !reflect.DeepEqual(req[0].body["proposalGuids"], []any{}) {
+		t.Fatalf("invalid withdrawal: %v %+v", err, req)
+	}
+}
+
+func TestManualRevisionRefusesApprovalOrInvalidCorrection(t *testing.T) {
+	base := []string{"revise", manualAsset, "--idempotency-key", manualKey, "--revision", "2", "--action"}
+	for _, tail := range [][]string{
+		{"approve", "--proposal-guid", manualDocument},
+		{"submit"},
+		{"submit", "--proposal-guid", manualDocument + "," + manualDocument},
+		{"defer", "--proposal-guid", "42"},
+		{"withdraw", "--proposal-guid", manualDocument},
+		{"correct", "--proposal-guid", manualDocument},
+		{"correct", "--proposal-guid", manualDocument, "--correction-file", manualRefs(t, "{\"approved\":true}")},
+		{"exclude", "--proposal-guid", manualDocument, "--correction-file", manualRefs(t, "{\"name\":\"private\"}")},
+	} {
+		req, err := runRegisteredDomainCommand(t, "manual", append(base, tail...)...)
+		if err == nil || len(req) > 0 {
+			t.Fatalf("invalid manual revision sent for %s", tail[0])
+		}
+	}
+}
