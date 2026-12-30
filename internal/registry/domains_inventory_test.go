@@ -1102,29 +1102,77 @@ func TestStockSettingsActionsWired(t *testing.T) {
 	if update.ToolName != "UteamupStockUpdateSettings" {
 		t.Errorf("settings-update ToolName = %q, want %q", update.ToolName, "UteamupStockUpdateSettings")
 	}
-	if update.HTTPMethod != "PUT" || update.RESTPath != "settings" {
-		t.Errorf("settings-update must be PUT settings, got %s %s", update.HTTPMethod, update.RESTPath)
+	if update.HTTPMethod != "PUT" || update.RESTPath != "settings/changes" {
+		t.Fatal("a partial update must not reach an older full-replacement endpoint")
 	}
-
-	if vm := stockActionFlag(t, "settings-update", "valuation-method"); vm.Default != "WeightedAverage" {
-		t.Errorf("settings-update valuation-method default = %v, want WeightedAverage", vm.Default)
-	}
-	abc := map[string]struct {
-		bodyName string
-		def      int
-	}{
-		"abc-class-a-days": {"abcClassACountDays", 30},
-		"abc-class-b-days": {"abcClassBCountDays", 90},
-		"abc-class-c-days": {"abcClassCCountDays", 180},
-	}
-	for name, want := range abc {
-		f := stockActionFlag(t, "settings-update", name)
-		if f.BodyName != want.bodyName || f.Default != want.def || f.Type != "int" {
-			t.Errorf("settings-update flag %q = %+v, want BodyName=%q Default=%d int", name, f, want.bodyName, want.def)
+	for _, flag := range update.Flags {
+		if flag.Default != nil {
+			t.Errorf("%q sends a default for an omitted field", flag.Name)
 		}
 	}
-	if at := stockActionFlag(t, "settings-update", "approval-threshold"); at.BodyName != "approvalThresholdQuantity" || at.Default != nil {
-		t.Errorf("settings-update approval-threshold must map to approvalThresholdQuantity with no default, got %+v", at)
+	for name, want := range map[string]string{
+		"abc-class-a-days":                   "abcClassACountDays",
+		"abc-class-b-days":                   "abcClassBCountDays",
+		"abc-class-c-days":                   "abcClassCCountDays",
+		"approval-threshold":                 "approvalThresholdQuantity",
+		"restrict-ungranted-location-access": "restrictUngrantedLocationAccess",
+	} {
+		if flag := stockActionFlag(t, "settings-update", name); flag.BodyName != want {
+			t.Errorf("%q must map to %q", name, want)
+		}
+	}
+	if stockActionFlag(t, "settings-update", "approval-threshold").Type != "decimal" {
+		t.Fatal("preserve exact quantities")
+	}
+}
+
+func TestStockSettingsChangesOnlyIncludeExplicitFlags(t *testing.T) {
+	for _, tc := range []struct {
+		flag, key string
+		want      any
+	}{
+		{"--expiry-warning-days=0", "expiryWarningDays", float64(0)},
+		{"--abc-class-b-days=15", "abcClassBCountDays", float64(15)},
+		{"--approval-threshold=0.000001", "approvalThresholdQuantity", float64(0.000001)},
+		{"--restrict-ungranted-location-access=false", "restrictUngrantedLocationAccess", false},
+		{"--restrict-ungranted-location-access=true", "restrictUngrantedLocationAccess", true},
+	} {
+		req, err := runRegisteredDomainCommand(t, "stock", "settings-update", tc.flag)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(req) != 1 || req[0].method != "PUT" || !strings.HasSuffix(req[0].path, "/settings/changes") || len(req[0].body) != 1 || req[0].body[tc.key] != tc.want {
+			t.Fatalf("%s must change only %s", tc.flag, tc.key)
+		}
+	}
+}
+
+func TestStockProtectionNeedsFreshPersonalConfirmation(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "grant")
+	if err := os.WriteFile(file, []byte("single-use-example"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	reason := filepath.Join(t.TempDir(), "reason")
+	if err := os.WriteFile(reason, []byte("Stock count"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	args := []string{"settings-protection", "--settings-guid", "22222222-2222-4222-8222-222222222222", "--reason-file", reason, "--expected-threshold=10", "--disable-threshold"}
+	for _, extra := range [][]string{{"--confirm"}, {"--step-up-file", file}, {"--step-up-file", file, "--confirm=false"}} {
+		if req, err := runRegisteredDomainCommand(t, "stock", append(args, extra...)...); err == nil || len(req) != 0 {
+			t.Fatal("incomplete confirmation sent")
+		}
+	}
+	req, err := runRegisteredDomainCommand(t, "stock", append(args, "--step-up-file", file, "--confirm")...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(req) != 1 || req[0].method != "POST" || !strings.HasSuffix(req[0].path, "/settings/protection") ||
+		req[0].body["confirmed"] != true || req[0].body["disableThreshold"] != true || req[0].body["stepUp"] != nil || req[0].header.Get("X-Credential-Step-Up") != "single-use-example" || len(req[0].query) != 0 {
+		t.Fatal("invalid protection request")
+	}
+	logged, headers := redactSensitiveActionValues(*findStockAction(t, "settings-protection"), req[0].body, map[string]string{"X-Credential-Step-Up": "single-use-example"})
+	if logged["reason"] != "[REDACTED]" || headers["X-Credential-Step-Up"] != "[REDACTED]" {
+		t.Fatal("sensitive confirmation material not redacted")
 	}
 }
 
