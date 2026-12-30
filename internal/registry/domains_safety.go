@@ -4,9 +4,19 @@ func init() {
 	Register(&Domain{
 		Name:        "safety",
 		Aliases:     []string{"osha", "incident", "ita"},
-		Description: "OSHA safety incidents and ITA 300A/300/301 CSV. UteamUP generates; the employer files.",
+		Description: "Work order gaps (Preview), OSHA safety incidents and ITA 300A/300/301 CSV. UteamUP generates; the employer files.",
 		APIPath:     "/api/safetyincident",
 		Actions: []Action{
+			{
+				Name:        "gaps",
+				Description: "Preview: unresolved safety data on open work starting or due this UTC week and ongoing work. Follow nextSkip even for an empty page. Use workorder get for current records.",
+				ToolName:    "UteamupWorkorderSafetyGaps", RESTBasePath: "/api/workorder", RESTPath: "safety-gaps",
+				HTTPMethod: "GET", RejectExtraArgs: true,
+				Flags: []FlagDef{
+					{Name: "skip", Description: "Visible orders to skip (nextSkip)", Default: 0, Type: "int", QueryName: "skip"},
+					{Name: "take", Description: "Visible orders per page, 1–100", Default: 50, Type: "int", QueryName: "take"},
+				},
+			},
 			{
 				Name:        "list",
 				Description: "List workplace injury/illness incidents",
