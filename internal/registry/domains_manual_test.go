@@ -51,6 +51,7 @@ func TestManualReadRoutes(t *testing.T) {
 	}{
 		{[]string{"sources", "--asset", manualAsset}, "asset/" + manualAsset + "/sources"},
 		{[]string{"review", manualKey}, manualKey},
+		{[]string{"selection", manualKey}, manualKey + "/selection"},
 		{[]string{"receipt", manualKey}, manualKey + "/receipt"},
 		{[]string{"pages", manualKey, "--page", "2", "--page-size", "85"}, manualKey + "/pages"},
 	} {

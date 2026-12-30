@@ -61,6 +61,11 @@ func init() {
 				},
 			},
 			{
+				Name: "selection", Description: "Restore all submitted proposals, permitted manufacturers, meters and knowledge spaces as the signed-in reviewer",
+				HTTPMethod: "GET", RESTPath: "{reviewGuid}/selection", ToolName: "UteamupManualSelectionHuman",
+				Args: []ArgDef{review}, RejectExtraArgs: true, DisableResponseExport: true,
+			},
+			{
 				Name: "receipt", Description: "Read the current human decision, record identifiers and any undo timestamp",
 				HTTPMethod: "GET", RESTPath: "{reviewGuid}/receipt", ToolName: "UteamupManualReceipt",
 				Args: []ArgDef{review}, RejectExtraArgs: true, DisableResponseExport: true,
