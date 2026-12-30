@@ -55,6 +55,7 @@ func itRuleFlags() []FlagDef {
 func init() {
 	Register(&Domain{
 		Name:        "itmanagement",
+		Children:    []*Domain{itChannels()},
 		Aliases:     []string{"it", "it-management"},
 		Description: "Inspect the selected tenant's IT Management connection, alerts, resources and network flows, and manage its alert rules",
 		// Routes mirror the IT Management controllers. Without explicit paths every action fell back
@@ -308,4 +309,18 @@ func init() {
 			},
 		},
 	})
+}
+
+func itChannels() *Domain {
+	return &Domain{
+		Name:        "channel",
+		Description: "Inspect read-only server channels and missing coverage",
+		APIPath:     "/api/itmanagement",
+		Actions: []Action{
+			{Name: "list", Description: "List servers with the latest reading and its source", ToolName: "UteamupITManagementChannelList", HTTPMethod: "GET", RESTPath: "channels"},
+			{Name: "show", Description: "Read software, status and updates on a server", ToolName: "UteamupITManagementChannelShow", HTTPMethod: "GET", RESTPath: "channels/{serverGuid}",
+				Args: []ArgDef{{Name: "server-guid", BodyName: "serverGuid", Description: "Server GUID from it channel list", Type: "non-empty-uuid", Required: true}}},
+			{Name: "coverage", Description: "Count reachable servers and gaps", ToolName: "UteamupITManagementChannelCoverage", HTTPMethod: "GET", RESTPath: "channels/coverage"},
+		},
+	}
 }

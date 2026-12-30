@@ -233,6 +233,7 @@ type Action struct {
 
 // Domain represents an entity domain with its available actions.
 type Domain struct {
+	Children    []*Domain
 	Name        string
 	Aliases     []string
 	Description string
@@ -280,6 +281,9 @@ func buildDomainCommand(domain *Domain, apiClientFactory APIClientFactory, logge
 		Short:   domain.Description,
 	}
 
+	for _, child := range domain.Children {
+		cmd.AddCommand(buildDomainCommand(child, apiClientFactory, logger, outputFormat, export))
+	}
 	for _, action := range domain.Actions {
 		cmd.AddCommand(buildActionCommand(domain, action, apiClientFactory, logger, outputFormat, export))
 	}

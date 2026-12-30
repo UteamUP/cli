@@ -457,3 +457,27 @@ func TestITManagementRuleActionsRejectInvalidInputBeforeSending(t *testing.T) {
 		}
 	}
 }
+
+func TestITChannelCommands(t *testing.T) {
+	domain := findDomain("itmanagement")
+	format := "json"
+	cmd := buildDomainCommand(domain, nil, nil, &format, &ExportConfig{})
+	for name, want := range map[string]string{"list": "channels", "show": "channels/{serverGuid}", "coverage": "channels/coverage"} {
+		action, _, err := cmd.Find([]string{"channel", name})
+		if err != nil || action.Name() != name || action.Parent().Name() != "channel" {
+			t.Fatalf("missing channel %s: %v", name, err)
+		}
+		found := false
+		for _, a := range itChannels().Actions {
+			if a.Name == name {
+				found = a.HTTPMethod == http.MethodGet && a.RESTPath == want
+				if name == "show" && (len(a.Args) != 1 || !a.Args[0].Required || a.Args[0].Type != "non-empty-uuid") {
+					t.Fatal("show must require a GUID")
+				}
+			}
+		}
+		if !found {
+			t.Errorf("wrong route for %s", name)
+		}
+	}
+}
