@@ -4,6 +4,7 @@ import (
 	"context"
 	cryptorand "crypto/rand"
 	"encoding/binary"
+	"fmt"
 	"math"
 	"net"
 	"net/http"
@@ -63,18 +64,18 @@ func RetryWithBackoff(ctx context.Context, logger *logging.Logger, operation str
 		}
 
 		if attempt > opts.MaxRetries {
-			logger.Error("%s failed after %d retries: %v", operation, opts.MaxRetries, lastErr)
+			logger.Error("%s failed after %d retries: %v", operation, opts.MaxRetries, loggedCause(lastErr))
 			return lastErr
 		}
 
 		if !IsRetryable(lastErr) {
-			logger.Error("%s failed with non-retryable error: %v", operation, lastErr)
+			logger.Error("%s failed with non-retryable error: %v", operation, loggedCause(lastErr))
 			return lastErr
 		}
 
 		delay := CalculateBackoff(attempt, opts.BaseDelay, opts.MaxDelay)
 		logger.Warn("%s failed (attempt %d/%d), retrying in %v: %v",
-			operation, attempt, opts.MaxRetries+1, delay, lastErr)
+			operation, attempt, opts.MaxRetries+1, delay, loggedCause(lastErr))
 
 		select {
 		case <-ctx.Done():
@@ -84,6 +85,16 @@ func RetryWithBackoff(ctx context.Context, logger *logging.Logger, operation str
 	}
 
 	return lastErr
+}
+
+// loggedCause leaves the server's answer out of the log, because it can hold private text.
+// The caller still gets the full error.
+func loggedCause(err error) string {
+	var apiErr *clierrors.APIError
+	if isAPIError(err, &apiErr) {
+		return fmt.Sprintf("HTTP %d", apiErr.StatusCode)
+	}
+	return err.Error()
 }
 
 // CalculateBackoff computes delay with exponential backoff and +/-20% jitter.
