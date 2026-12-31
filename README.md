@@ -614,6 +614,36 @@ the `minimum` and `maximum` for each threshold, and whether data arrives.
 days. It reads stored alerts, sends nothing and changes nothing. The estimate
 is incomplete when `limited` or `missingData` is true.
 
+## Checklist drafts from a recording
+
+Show the current credit ceiling first. This step uploads nothing:
+
+```sh
+ut checklist from-video pump.mp4
+```
+
+Use an MP4 or MOV of at most 20 MiB and 60 seconds. To continue, repeat the
+command with the company and the exact ceiling you were shown:
+
+```sh
+ut checklist from-video pump.mp4 --tenant "$COMPANY_GUID" --max-credits "$SHOWN_CREDITS" --confirm-privacy
+ut checklist video-draft "$DRAFT_GUID" --file pump.mp4 -o json
+```
+
+Use `--confirm-privacy` only with permission from everyone whose face or name
+is visible, and for AI analysis of sampled frames. After a timeout, repeat the
+command with the unchanged file. Identical bytes return the same draft without
+a second charge. A changed company or price stops the upload.
+
+Each step has a time range. With a local file, JSON also contains a `clip` with
+its path, `startMs`, `endMs` and a `file:` link limited to that range. The local
+file name is never sent. `video-draft` reads only your own draft and starts no
+new analysis.
+
+Sampling can miss hazards and safety steps. Review the whole recording in the
+web or mobile app as the same user, choose the same local file, and add missing
+steps before saving. The CLI and API keys cannot approve a draft.
+
 ## Purchase questions (Preview)
 
 With the private preview enabled, ask a defined question using the active company.

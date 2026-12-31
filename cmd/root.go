@@ -145,6 +145,9 @@ func registerDomainCommands() {
 			cmd.AddCommand(newKnowledgeBuildCmd(clientFactory, &outputFormat, requireKnowledgeReviewer))
 			cmd.AddCommand(newKnowledgeProposalCmd(clientFactory, &outputFormat, requireKnowledgeReviewer))
 		}
+		if cmd.Name() == "checklist" {
+			cmd.AddCommand(newChecklistFromVideoCmd(clientFactory, &outputFormat), newChecklistVideoDraftCmd(clientFactory, &outputFormat))
+		}
 		if cmd.Name() == "tenant" {
 			for _, action := range cmd.Commands() {
 				// Keep the existing membership list and interactive setup test.
