@@ -17,7 +17,7 @@ import (
 
 const (
 	portabilityTenant = "b966b8c7-04a4-45d4-aa51-519ecf2ef13a" // the tenant newJournalImagesTestClient signs in to
-	otherTenant       = "0c7a5a0e-9a43-4d56-8f53-0d6b7f1f2a11"
+	portabilityOther  = "0c7a5a0e-9a43-4d56-8f53-0d6b7f1f2a11"
 	exportGUID        = "5b2c3d4e-0000-4000-8000-000000000052"
 	secretReviewToken = "review-token-must-stay-hidden"
 )
@@ -103,10 +103,10 @@ func TestExportStatusKeepsZeroCountsInStructuredOutput(t *testing.T) {
 
 func TestPortabilityRejectsAnswersFromAnotherScope(t *testing.T) {
 	foreign := exportFixture("Completed")
-	foreign["tenantGuid"] = otherTenant
+	foreign["tenantGuid"] = portabilityOther
 	foreign["backupStatus"] = "ForeignStatus"
 	different := exportFixture("ForeignStatus")
-	different["backupGuid"] = otherTenant
+	different["backupGuid"] = portabilityOther
 	for name, tc := range map[string]struct {
 		args  []string
 		reply any
@@ -137,7 +137,7 @@ func TestPortabilityDiscardsAnswersWhenTheSessionChanges(t *testing.T) {
 		"check":   {[]string{"import", "check", csv}, importFixture()},
 	}
 	sessions := map[string]auth.TokenData{
-		"company": {TenantGUID: otherTenant},
+		"company": {TenantGUID: portabilityOther},
 		"account": {TenantGUID: portabilityTenant, Email: "someone.else@example.com"},
 	}
 	for name, tc := range commands {
