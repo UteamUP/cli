@@ -118,7 +118,9 @@ func runWorkday(t *testing.T, factory func() (*client.APIClient, error), format,
 }
 
 func workdayOrderJSON(guid, number, name string) string {
-	return fmt.Sprintf(`{"workorderGuid":%q,"number":%q,"name":%q}`, guid, number, name)
+	// %q writes control characters as \x1b, which is not JSON.
+	order, _ := json.Marshal(map[string]string{"workorderGuid": guid, "number": number, "name": name})
+	return string(order)
 }
 
 func workdayReply(code, extra string) string {
