@@ -155,6 +155,9 @@ func registerDomainCommands() {
 		if source, ok := complianceDueSources[cmd.Name()]; ok {
 			cmd.AddCommand(newComplianceDueCmd(source, clientFactory, &outputFormat))
 		}
+		if cmd.Name() == "invoice" {
+			cmd.AddCommand(newInvoiceCheckCmd(clientFactory, &outputFormat))
+		}
 		if cmd.Name() == "tenant" {
 			for _, action := range cmd.Commands() {
 				// Keep the existing membership list and interactive setup test.
