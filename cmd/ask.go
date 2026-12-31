@@ -61,6 +61,7 @@ func newAskCommand(factory func() (*client.APIClient, error), format *string) *c
 			}
 		},
 	}
+	cmd.AddCommand(newAskWeeklyCommand(factory, format))
 	cmd.Flags().StringVar(&from, "from", "", "First order date for stock.spend (YYYY-MM-DD)")
 	cmd.Flags().StringVar(&through, "through", "", "Last order date for stock.spend (YYYY-MM-DD)")
 	cmd.Flags().IntVar(&page, "page", 1, "Source order page (50 orders per page). Totals cover every page.")
