@@ -125,6 +125,51 @@ always belongs to the asset. On `ut manual receipt "$REVIEW_GUID"`, read
 `emptyStock.maturity` and `knowledgeHistoryMaturity` separately from the
 direct import. A stock receipt requires the human reviewer's access.
 
+## Recordings on work orders (Preview)
+
+The optional `WorkorderClips` switch starts off. The camera commands handle
+existing silent recordings. They never start a remote camera or use AI.
+
+```sh
+ut camera list --workorder-guid "$WORKORDER_GUID" --asset-guid "$ASSET_GUID"
+```
+
+Provide at least one of those filters. For more than 25 entries, repeat the
+same filters with `--after` and the preceding `nextAfter`. The list returns
+metadata without downloading any video.
+
+Keep a private `capture.json` for each recording. Include exactly
+`operationGuid` (a new UUID), `tenantGuid`, `actorGuid`, `workorderGuid`,
+`assetGuid`, `capturedAtUtc` (an ISO UTC timestamp), `wasRunning` (the
+operator's true or false observation), `sourceSha256` (64 lowercase hex
+digits for the original file) and `confirmed` (true after review).
+Keep the file and operation ID unchanged during recovery.
+
+Use a streamable MP4 of up to ten seconds and 24 MiB, with one H.264 or
+HEVC video track. Record with audio disabled. This first confirmation saves
+a document under normal tenant document permissions.
+
+```sh
+ut camera clip-prepare --capture-file capture.json --video silent.mp4 --confirm
+```
+
+After a timeout, check the original operation before doing anything else.
+
+```sh
+ut camera clip-receipt --capture-file capture.json
+```
+
+An `Uploaded` response means the document exists. Review the returned
+document and version GUIDs, the work order and the asset before linking.
+
+```sh
+ut camera clip-add --capture-file capture.json --document-guid "$DOCUMENT_GUID" \
+  --version-guid "$VERSION_GUID" --confirm
+```
+
+Only a `Linked` receipt confirms both links. Do not resend the file, choose
+a new key or reattach the document automatically after an uncertain result.
+
 ## Repair, overhaul or replace (Preview)
 
 With WarrantyRecovery enabled, use `ut asset repair-replace ASSET_GUID --years 5`
