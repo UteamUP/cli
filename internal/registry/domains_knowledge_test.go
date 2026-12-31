@@ -60,7 +60,7 @@ func TestKnowledgeDomainWired(t *testing.T) {
 
 func TestKnowledgeITUsesOneExplicitTarget(t *testing.T) {
 	const id = "f9fb3680-f327-43da-a182-00672149a1ec"
-	for _, kind := range []string{"resource", "alert", "account"} {
+	for _, kind := range []string{"resource", "alert", "account", "workorder"} {
 		requests, err := runRegisteredDomainCommand(t, "knowledge", "it", kind, id)
 		if err != nil || len(requests) != 1 || requests[0].method != "GET" ||
 			requests[0].path != "/api/itmanagement/knowledge/"+kind+"/"+id ||
@@ -68,7 +68,7 @@ func TestKnowledgeITUsesOneExplicitTarget(t *testing.T) {
 			t.Fatal("wrong IT target", kind, err)
 		}
 	}
-	for _, args := range [][]string{{"all", id}, {"alert", "12"}, {"alert", emptyUUIDValue}, {"resource", id, "more"}} {
+	for _, args := range [][]string{{"all", id}, {"alert", "12"}, {"alert", emptyUUIDValue}, {"resource", id, "more"}, {"workorder", emptyUUIDValue}, {"workorder", "WO-124"}} {
 		requests, err := runRegisteredDomainCommand(t, "knowledge", append([]string{"it"}, args...)...)
 		if err == nil || len(requests) != 0 {
 			t.Fatal("invalid IT query was sent")

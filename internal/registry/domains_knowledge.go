@@ -29,12 +29,12 @@ func init() {
 		// survive reseeds. list/create carry no identifier so they stay on the
 		// base path.
 		Actions: append([]Action{
-			{Name: "it", Description: "Preview published articles and match reasons for an IT resource, alert or cloud billing account you can view",
+			{Name: "it", Description: "Preview published articles and match reasons for an IT resource, alert, work order or cloud billing account you can view. Check sourceLimitReached separately from hasMore",
 				ToolName: "UteamupKnowledgeArticleIt", HTTPMethod: "GET", RESTBasePath: "/api/itmanagement/knowledge",
 				RESTPath: "{kind}/{targetGuid}", RejectExtraArgs: true, DisableResponseExport: true,
 				Args: []ArgDef{
-					{Name: "kind", Type: "string", AllowedValues: []string{"resource", "alert", "account"}, Required: true, Description: "resource, alert or account"},
-					{Name: "target-guid", BodyName: "targetGuid", Type: "non-empty-uuid", Required: true, Description: "UteamUP resource, alert or billing account GUID"},
+					{Name: "kind", Type: "string", AllowedValues: []string{"resource", "alert", "account", "workorder"}, Required: true, Description: "resource, alert, account or workorder"},
+					{Name: "target-guid", BodyName: "targetGuid", Type: "non-empty-uuid", Required: true, Description: "UteamUP resource, alert, work order or billing account GUID"},
 				}},
 			// The backend lists and searches articles only through POST search (GET answers 405).
 			{Name: "list", Description: "List records", ToolName: "UteamupKnowledgeArticleList", HTTPMethod: "POST", RESTPath: "search",
