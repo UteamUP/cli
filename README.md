@@ -532,6 +532,33 @@ the cursor while one is shown, even if a page is empty. If your stock access is
 limited to certain locations, use `--order-guid`. Suggestions from supplier email
 appear only for a single order. Neither replies nor suggestions change the order.
 
+## Stock desk (Preview)
+
+Say what you took, returned, received, moved or counted, in Icelandic or English.
+The stock desk is off by default for each company. You need `Stock.View` and
+`StockTransaction.Create`. Moving stock also needs `Stock.Update`.
+
+```sh
+ut stock desk "tók 2 legur í verk 1042"
+ut stock desk undo
+ut stock desk undo "$BATCH_GUID"
+```
+
+The command shows every movement, asks about anything unclear and records the
+whole batch after one yes. Type `x` to leave a line out or `q` to stop. A large
+movement can wait for approval, and stock does not change until it is approved.
+
+If the sentence cannot be read, you see the price of reading it with AI and
+choose whether to use it. Nothing else here uses AI credits.
+
+Without a terminal the command shows the preview and stops. It never confirms,
+and it leaves the confirmation token out of JSON and YAML. Undo also needs a person in a terminal.
+
+If the answer is lost, run the same sentence again with the `--operation-guid`
+that the command shows. The batch is recorded only once. Undo without a GUID
+takes your latest batch from the last 24 hours. It undoes the whole batch or
+nothing, and is refused if any of the items has moved since.
+
 ## Ask the machine
 
 Find a fault code in the current manuals linked to an asset and in its latest
