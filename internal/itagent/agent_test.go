@@ -236,7 +236,7 @@ func testStore(t *testing.T) *Store {
 
 func enrolled(t *testing.T, b *backend) (*Store, *Enrollment) {
 	t.Helper()
-	if runtime.GOOS == "linux" && readText("/etc/machine-id") == "" && readText("/sys/class/dmi/id/product_uuid") == "" {
+	if _, err := machineID(t.Context()); err != nil && runtime.GOOS == "linux" {
 		t.Skip("this container has no machine identity")
 	}
 	store := testStore(t)
