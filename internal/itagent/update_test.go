@@ -88,7 +88,7 @@ func (r *updateRig) try(t *testing.T, version string, change func(*Release)) (*U
 	digest, err := fileDigest(program)
 	must(t, err)
 	release := Release{Schema: 1, Version: version, MinimumVersion: "6.0.0", IssuedAt: time.Now(), ExpiresAt: time.Now().Add(time.Hour),
-		RolloutPercent: 100, Packages: []Package{{runtime.GOOS, runtime.GOARCH, digest, int64(len(version))}}}
+		RolloutPercent: 100, Packages: []Package{testPackage(runtime.GOOS, runtime.GOARCH, digest, int64(len(version)))}}
 	if change != nil {
 		change(&release)
 	}
@@ -132,7 +132,11 @@ func TestUpdateRefusals(t *testing.T) {
 	})
 	expect("changed package", "6.8.0", func(rel *Release) { rel.Packages[0].SHA256 = strings.Repeat("0", 64) })
 	expect("wrong size", "6.8.0", func(rel *Release) { rel.Packages[0].Size++ })
-	expect("other processor", "6.8.0", func(rel *Release) { rel.Packages[0].Arch = "mips" })
+	expect("other processor", "6.8.0", func(rel *Release) {
+		rel.Packages[0].Arch = map[string]string{"amd64": "arm64", "arm64": "amd64"}[runtime.GOARCH]
+	})
+	expect("revoked", "6.8.0", func(rel *Release) { rel.Packages[0].Revoked = true })
+	expect("revoked and already installed", testVersion, func(rel *Release) { rel.Packages[0].Revoked = true })
 	r.check = func(context.Context, string) (string, error) { return "", errors.New("crash") }
 	expect("does not start", "6.8.0", nil)
 	r.check = func(context.Context, string) (string, error) { return "6.8.0", nil }

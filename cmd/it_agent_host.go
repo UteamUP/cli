@@ -15,17 +15,19 @@ import (
 	"golang.org/x/term"
 	"gopkg.in/yaml.v3"
 
+	"github.com/uteamup/cli/internal/client"
 	"github.com/uteamup/cli/internal/itagent"
 	"github.com/uteamup/cli/internal/security"
 )
 
-// localOnly marks commands that never use a UteamUP login. The agent has its own identity.
+// localOnly marks commands that never use a UteamUP login. The agent has its own identity. The
+// nearest mark wins, so one command in a local group can still require a login with "false".
 const localOnly = "uteamup-local-only"
 
 func isLocalOnly(cmd *cobra.Command) bool {
 	for ; cmd != nil; cmd = cmd.Parent() {
-		if cmd.Annotations[localOnly] != "" {
-			return true
+		if mark := cmd.Annotations[localOnly]; mark != "" {
+			return mark == "true"
 		}
 	}
 	return false
@@ -33,7 +35,7 @@ func isLocalOnly(cmd *cobra.Command) bool {
 
 // newITAgentCommand is the P69 host agent. It hangs under "uteamup it", so the line shown
 // on the web works as written.
-func newITAgentCommand() *cobra.Command {
+func newITAgentCommand(factory func() (*client.APIClient, error)) *cobra.Command {
 	agent := &cobra.Command{
 		Use:   "agent",
 		Short: "Connect this server to IT Management (Preview)",
@@ -169,7 +171,8 @@ Run these commands as administrator on the server itself.`,
 		},
 	}
 
-	agent.AddCommand(enrollCmd, statusCmd, updateCmd, removeCmd, runCmd, checkCmd)
+	agent.AddCommand(enrollCmd, statusCmd, updateCmd, removeCmd, runCmd, checkCmd,
+		newITAgentVerifyCommand(), newITAgentTrustCommand(factory))
 	return agent
 }
 

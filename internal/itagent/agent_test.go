@@ -60,6 +60,7 @@ type backend struct {
 	hits       []string
 	down       map[string]bool
 	refuse     int
+	proof      Proof
 	loseEnroll bool
 }
 
@@ -116,8 +117,19 @@ func (b *backend) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "down", http.StatusServiceUnavailable)
 		return
 	}
-	var body map[string]string
-	if json.NewDecoder(r.Body).Decode(&body) != nil || r.Method != http.MethodPost || r.TLS.Version != tls.VersionTLS13 ||
+	var fields map[string]json.RawMessage
+	valid := json.NewDecoder(r.Body).Decode(&fields) == nil
+	if raw, ok := fields["proof"]; ok {
+		valid = valid && action == "enroll" && json.Unmarshal(raw, &b.proof) == nil
+		delete(fields, "proof")
+	}
+	body := map[string]string{}
+	for name, raw := range fields {
+		var text string
+		valid = valid && json.Unmarshal(raw, &text) == nil
+		body[name] = text
+	}
+	if !valid || r.Method != http.MethodPost || r.TLS.Version != tls.VersionTLS13 ||
 		len(r.TLS.PeerCertificates) != 1 || r.URL.Path != "/api/itmanagement/agent-channel/"+testTenant+"/"+testAgent+"/"+action {
 		http.NotFound(w, r)
 		return
@@ -134,7 +146,7 @@ func (b *backend) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case action == "directory" && (peer || b.state == "issued" && body["code"] == testCode):
 		reply(map[string]string{"apiOrigin": b.origin, "environmentGuid": b.env})
 	case action == "enroll" && b.state == "issued" && body["code"] == testCode:
-		if len(body) != 9 || body["platform"] != runtime.GOOS || !ValidVersion(body["version"]) || leaf.IsCA ||
+		if len(body) != 9 || !b.genuine(&b.proof) || body["platform"] != runtime.GOOS || !ValidVersion(body["version"]) || leaf.IsCA ||
 			!slices.Contains(leaf.ExtKeyUsage, x509.ExtKeyUsageClientAuth) || leaf.KeyUsage&x509.KeyUsageDigitalSignature == 0 {
 			http.Error(w, "bad", http.StatusBadRequest)
 			return
@@ -158,7 +170,7 @@ func (b *backend) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		delete(b.tickets, body["ticket"])
 		payload, err := b.open(nonce, body["envelope"])
 		var s sample
-		if err != nil || json.Unmarshal(payload, &s) != nil || len(b.samples) > 0 && s.Sequence <= b.samples[len(b.samples)-1].Sequence {
+		if err != nil || json.Unmarshal(payload, &s) != nil || !b.genuine(s.Proof) || len(b.samples) > 0 && s.Sequence <= b.samples[len(b.samples)-1].Sequence {
 			b.t.Errorf("refused envelope: %v", err)
 			http.NotFound(w, r)
 			return
@@ -168,6 +180,15 @@ func (b *backend) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	default:
 		http.NotFound(w, r)
 	}
+}
+
+// genuine is the P101 rule: the proof names this very test program and no invented block.
+func (b *backend) genuine(p *Proof) bool {
+	program, err := os.Executable()
+	must(b.t, err)
+	digest, err := fileDigest(program)
+	must(b.t, err)
+	return p != nil && *p == Proof{Arch: runtime.GOARCH, SHA256: digest}
 }
 
 // open follows the P91 receive rules independently of seal.
@@ -290,7 +311,7 @@ func TestEnrollThenApprovalThenOptIn(t *testing.T) {
 	}
 	var keys map[string]any
 	must(t, json.Unmarshal([]byte(b.raw[0]), &keys))
-	if len(keys) != 2 { // sequence and version only
+	if len(keys) != 3 { // sequence, version and proof only
 		t.Fatalf("sent without permission: %s", b.raw[0])
 	}
 
@@ -601,5 +622,35 @@ func TestStoreRefusesUnsafeFolders(t *testing.T) {
 func TestPublicRootsTrustNothingLocal(t *testing.T) {
 	if len(publicRoots().Subjects()) < 50 { //nolint:staticcheck // not a system pool
 		t.Fatal("the built-in list is missing")
+	}
+}
+
+func TestWaitingReadingsCarryCurrentProof(t *testing.T) {
+	b := newBackend(t)
+	store, _ := enrolled(t, b)
+	b.state = "active"
+	a := started(t, b, store)
+	must(t, a.cycle(t.Context()))
+	b.down["api.uteamup.com"] = true
+	a.taken = false
+	a.enqueue(t.Context(), false)
+	a.saveQueue()
+	for _, s := range store.loadQueue(a.state) {
+		if s.Proof != nil {
+			t.Fatal("a waiting reading was saved with a fingerprint that may be old by the time it is sent")
+		}
+	}
+
+	// Without proof nothing is sent and nothing is lost.
+	b.down["api.uteamup.com"] = false
+	sent, waiting, prove := len(b.samples), len(a.queue), a.proof
+	a.proof = func() (*Proof, error) { return nil, errors.New("unreadable") }
+	if err := a.exchange(t.Context(), false); err == nil || len(b.samples) != sent || len(a.queue) != waiting {
+		t.Fatalf("sent without proof: %v, %d waiting", err, len(a.queue))
+	}
+	a.proof = prove
+	must(t, a.exchange(t.Context(), false))
+	if len(b.samples) != sent+waiting || len(a.queue) != 0 { // the backend checks each proof
+		t.Fatalf("%d sent, %d waiting", len(b.samples), len(a.queue))
 	}
 }

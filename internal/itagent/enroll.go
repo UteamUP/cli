@@ -80,6 +80,15 @@ func enroll(ctx context.Context, store *Store, o EnrollOptions, tune func(*http.
 		return nil, err
 	}
 
+	program, err := runningProgram()
+	if err != nil {
+		return nil, err
+	}
+	proof, err := newProver(program)()
+	if err != nil {
+		return nil, err
+	}
+
 	secret, err := o.Code()
 	if err != nil {
 		return nil, err
@@ -101,7 +110,7 @@ func enroll(ctx context.Context, store *Store, o EnrollOptions, tune func(*http.
 	}
 	result := &Enrollment{Name: state.Name, Installation: state.Installation, KeyGeneration: state.KeyGeneration,
 		KeyStorage: keyStorage, APIOrigin: state.Origin}
-	if err = ch.enroll(ctx, code, o.Version, o.Platform); err != nil {
+	if err = ch.enroll(ctx, code, o.Version, o.Platform, proof); err != nil {
 		if unanswered(err) {
 			result.Unconfirmed = true
 			return result, nil

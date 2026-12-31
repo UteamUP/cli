@@ -1,5 +1,9 @@
 version: 2
 
+# UTEAMUP_AGENT_SIGNING=1 turns on native signing for a server agent release. Every setting it
+# needs is then required, so a half-signed release stops. Without it nothing below is signed, and
+# "packaging/agent sign" refuses the result. See CLIGuidelines.md, "Server agent releases".
+
 project_name: uteamup
 
 before:
@@ -27,6 +31,37 @@ builds:
       - -X main.date={{.Date}}
       # Public keys only. Empty means "it agent update" accepts nothing.
       - -X github.com/uteamup/cli/internal/itagent.updateKeys={{ envOrDefault "UTEAMUP_AGENT_UPDATE_KEYS" "" }}
+    hooks:
+      post:
+        # Authenticode has to be inside the file before it is packed.
+        - cmd: sh packaging/windows/sign.sh "{{ .Path }}" "{{ .Os }}"
+          output: true
+
+# Developer ID signature with hardened runtime and time stamp, then Apple's notarization.
+notarize:
+  macos:
+    - enabled: '{{ isEnvSet "UTEAMUP_AGENT_SIGNING" }}'
+      ids:
+        - uteamup
+      sign:
+        certificate: "{{ .Env.MACOS_SIGN_P12 }}"
+        password: "{{ .Env.MACOS_SIGN_PASSWORD }}"
+      notarize:
+        issuer_id: "{{ .Env.MACOS_NOTARY_ISSUER_ID }}"
+        key_id: "{{ .Env.MACOS_NOTARY_KEY_ID }}"
+        key: "{{ .Env.MACOS_NOTARY_KEY }}"
+        wait: true
+        timeout: 20m # the longest Apple accepts
+
+# One list of contents per signed program. It names the program's own fingerprint.
+sboms:
+  - id: agent
+    disable: '{{ not (isEnvSet "UTEAMUP_AGENT_SIGNING") }}'
+    artifacts: binary
+    documents:
+      - "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}.cdx.json"
+    cmd: syft
+    args: ["file:$artifact", "--output", "cyclonedx-json=$document"]
 
 archives:
   - id: default
@@ -74,11 +109,16 @@ nfpms:
     scripts:
       postinstall: packaging/linux/postinstall.sh
       preremove: packaging/linux/preremove.sh
+    # The passphrase comes from NFPM_PACKAGES_PASSPHRASE.
     deb:
       lintian_overrides:
         - statically-linked-binary
+      signature:
+        key_file: '{{ if isEnvSet "UTEAMUP_AGENT_SIGNING" }}{{ .Env.UTEAMUP_LINUX_SIGN_KEY_FILE }}{{ end }}'
     rpm:
       group: Development/Tools
+      signature:
+        key_file: '{{ if isEnvSet "UTEAMUP_AGENT_SIGNING" }}{{ .Env.UTEAMUP_LINUX_SIGN_KEY_FILE }}{{ end }}'
 
 brews:
   - name: uteamup

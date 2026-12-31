@@ -184,7 +184,9 @@ Windows, and put `sudo` in front on macOS and Linux:
 sudo uteamup it agent enroll --platform linux --tenant <tenant GUID> --agent <agent GUID>
 sudo uteamup it agent status
 sudo uteamup it agent update --package ./uteamup --release ./agent-release.json
+sudo uteamup it agent verify --release ./agent-release.json
 sudo uteamup it agent remove --confirm
+uteamup it agent trust
 ```
 
 - `enroll` asks for the setup code without showing it. It works once, for 10 minutes. Compare the
@@ -195,11 +197,38 @@ sudo uteamup it agent remove --confirm
   never sent anywhere else.
 - `update` accepts only packages signed by UteamUP, installs them on a few servers first and goes
   back by itself if the new version does not work.
+- `verify` checks on the server that the program is the one UteamUP signed. It sends nothing, needs no
+  login and only succeeds when the fingerprint and the system signature match. `trust` uses your own
+  login and lists which servers run the signed program and which were stopped, with the next step.
+- The agent sends the fingerprint of its own program with the enrollment and every reading. A program
+  that does not match, or that a protection stopped, is put on hold and has to be enrolled again.
 - Enroll again if you copy a server. A copy is stopped and its enrollment is put on hold.
 - Linux needs systemd or OpenRC. Private keys are kept in a root-only file on Linux and macOS and are
   protected by Windows (DPAPI) on Windows. The certificate lasts one year.
 - Not read: pending restart on macOS and on Linux distributions without a restart marker. macOS
   purgeable space counts as used.
+
+### If a protection stops the agent
+
+Keep the protection on. The agent never turns it off and never adds itself to an exception list.
+
+1. Run `it agent verify` with the signed release description, or `it agent trust` from another computer.
+2. If the program does not match, or the release is unknown: do not allow it. Contact your security staff
+   and install the current signed version.
+3. If it matches: give your security staff the publisher, fingerprint and scan report it shows, and ask
+   the vendor of the protection to review it. They decide. Allow the publisher, never a whole folder.
+
+| Protection | What to look at |
+|---|---|
+| Virus protection | Its history shows the file and the reason. Send the file to the vendor as a false positive. |
+| AppLocker, Windows App Control (WDAC) | Event log under Applications and Services Logs, Microsoft, Windows, AppLocker or CodeIntegrity. A publisher rule covers later versions too. |
+| SELinux | `ausearch -m avc -ts recent`. Restore labels with `restorecon` first. Do not switch to permissive mode. |
+| macOS | System Settings, Privacy and Security. A signed and notarized program opens without an exception. |
+
+A server that stopped answering is shown as silent. That can be a protection, but also the network, the
+service or a server that is turned off. On Linux and macOS the system does not tell the agent what
+stopped it, so the reason is never guessed. A new certificate has no reputation with Microsoft SmartScreen
+at first. Installing through Intune, Group Policy or a package manager avoids most of those warnings.
 
 ## Image Analysis
 

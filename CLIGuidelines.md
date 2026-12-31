@@ -227,11 +227,79 @@ returns the authoritative usage receipt and Tenant Admin budgets remain the hard
 
 - Build with `UTEAMUP_AGENT_UPDATE_KEYS` set to the public key (base64, comma separated while rotating).
   A build without it refuses every update.
-- `go run ./packaging/agent` writes the release description and signature. Keep the private key on the
-  release computer, never in the repository or CI. Tests generate a throwaway key.
+- `go run ./packaging/agent sign` checks every package and then writes the release description and
+  signature. Keep the private key on the release computer, never in the repository or CI. Tests
+  generate a throwaway key.
 - Start with `--rollout 5` or `10`, then sign again with a higher number. `--minimum` withdraws every
   older version: those servers may update at once and never go back to it.
 - Raise `ITAgents:MinimumVersion` in the backend only after the servers have updated.
+- No packing, obfuscation, scripts in memory or downloaded code. The agent never changes a protection
+  and never adds itself to an exception list. `sign` refuses a program without readable build information.
+
+**1. Build and sign natively.** `UTEAMUP_AGENT_SIGNING=1 goreleaser release` needs all of these. A missing
+one stops the build. Without the switch the normal CLI release is unchanged and unsigned.
+
+| System | Settings | Tools |
+|---|---|---|
+| Windows (Authenticode) | `WINDOWS_SIGN_PKCS11_MODULE`, `WINDOWS_SIGN_CERT`, `WINDOWS_SIGN_KEY`, `WINDOWS_SIGN_PIN_FILE`, `WINDOWS_SIGN_TIMESTAMP_URL` | `osslsigncode` |
+| macOS (Developer ID, notarized) | `MACOS_SIGN_P12`, `MACOS_SIGN_PASSWORD`, `MACOS_NOTARY_ISSUER_ID`, `MACOS_NOTARY_KEY_ID`, `MACOS_NOTARY_KEY`. For the .pkg also `MACOS_INSTALLER_IDENTITY` and `MACOS_NOTARY_PROFILE` | a Mac for the check |
+| Linux (.deb and .rpm) | `UTEAMUP_LINUX_SIGN_KEY_FILE`, `NFPM_PACKAGES_PASSPHRASE` | `gpg`, `rpm`, `bsdtar`, `openssl` |
+
+The legal publisher name has to be the same in every certificate and in the OpenPGP key. The list of
+contents (SBOM) comes from `syft` in the same build. Get an RFC 3161 time stamp for each .deb and .rpm
+and save the reply next to it as `<package>.tsr`:
+
+```bash
+openssl ts -query -data uteamup.deb -sha256 -cert -out uteamup.deb.tsq
+curl -H "Content-Type: application/timestamp-query" --data-binary @uteamup.deb.tsq <time stamp address> -o uteamup.deb.tsr
+```
+
+**2. Scan the signed programs.** Needs ClamAV and trivy with current databases. Windows programs are also
+scanned with Microsoft Defender, so run the same command with the same report on a Windows computer:
+
+```bash
+go run ./packaging/agent scan --program dist/.../uteamup.exe --version 6.7.0 --report windows-amd64.scan.json
+```
+
+Results are valid for 7 days. A finding stops the release and stays in the report. If it is a false
+positive, a person sends the file to that vendor and records it. The release continues only when the vendor
+has confirmed it and the same engine then finds the same file clean:
+
+```json
+"vendorReviews": [{"engine": "clamav", "reference": "case number", "submittedAtUtc": "2026-12-31T10:00:00Z",
+  "outcome": "falsePositive", "closedAtUtc": "2026-12-31T15:00:00Z"}]
+```
+
+**3. Sign the release description.** `sign` runs the native checks again on a private copy of each file:
+signature, publisher, revocation, trusted time, notarization, contents, changes and scans. The first problem
+stops it, before the key is read. The plan holds paths and addresses, no secrets:
+
+```json
+{
+  "publisher": "<legal name>", "origin": "https://www.uteamup.com",
+  "windowsCa": "code-signing-roots.pem", "timestampCa": "time-stamp-roots.pem",
+  "linuxPublicKey": "uteamup.asc", "linuxKeyFingerprint": "<40 characters>",
+  "packages": [{
+    "platform": "linux", "arch": "amd64", "program": "dist/.../uteamup",
+    "installers": ["dist/uteamup_6.7.0_linux_amd64.deb", "dist/uteamup_6.7.0_linux_amd64.rpm"],
+    "sbom": {"file": "dist/uteamup_6.7.0_linux_amd64.cdx.json", "url": "https://www.uteamup.com/agent/6.7.0/linux-amd64.cdx.json"},
+    "changes": {"file": "CHANGELOG.md", "url": "https://www.uteamup.com/agent/6.7.0/changes.md"},
+    "scan": {"file": "linux-amd64.scan.json", "url": "https://www.uteamup.com/agent/6.7.0/linux-amd64.scan.json"}
+  }]
+}
+```
+
+```bash
+go run ./packaging/agent sign --plan plan.json --key key.pem --version 6.7.0 --minimum 6.5.0 --rollout 10
+```
+
+Publish the files it lists, then set `ITAgents:Trust` in the backend from what it prints. The backend
+refuses a description that has expired, so sign a new one before `--days` runs out.
+
+**4. Withdraw a release.** `go run ./packaging/agent revoke --release agent-release.json --key key.pem` signs
+the same packages as withdrawn. `update` and `verify` then refuse them. Remove the version from
+`ITAgents:Trust:Releases`, and raise `--minimum` in the next release. If a certificate was misused, ask its
+issuer to revoke it. The trusted time stamps keep files signed before that date valid.
 
 ### Snapshot Build (testing GoReleaser locally without publishing)
 

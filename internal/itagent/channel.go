@@ -221,16 +221,16 @@ func (c *channel) directory(ctx context.Context, code string) (directoryReply, e
 	return reply, nil
 }
 
-func (c *channel) enroll(ctx context.Context, code, version, platform string) error {
+func (c *channel) enroll(ctx context.Context, code, version, platform string, proof *Proof) error {
 	signing, recipient, err := c.state.publicKeys()
 	if err != nil {
 		return err
 	}
-	return c.post(ctx, c.state.Origin, "enroll", map[string]string{
+	return c.post(ctx, c.state.Origin, "enroll", map[string]any{
 		"code": code, "installationGuid": c.state.Installation, "keyGenerationGuid": c.state.KeyGeneration,
 		"name": c.state.Name, "platform": platform, "version": version, "keyStorage": keyStorage,
 		"signingSpki":   base64.StdEncoding.EncodeToString(signing),
-		"recipientSpki": base64.StdEncoding.EncodeToString(recipient),
+		"recipientSpki": base64.StdEncoding.EncodeToString(recipient), "proof": proof,
 	}, nil)
 }
 

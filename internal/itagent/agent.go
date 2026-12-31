@@ -49,6 +49,7 @@ type agent struct {
 	now       func() time.Time
 	collect   func(context.Context, []string) sample
 	cpuTime   func() time.Duration
+	proof     func() (*Proof, error)
 	nextTry   time.Time
 	failures  int
 	directory time.Time
@@ -69,8 +70,12 @@ func newAgent(store *Store, version string, tune func(*http.Transport)) (*agent,
 	if err != nil {
 		return nil, err
 	}
+	program, err := runningProgram()
+	if err != nil {
+		return nil, err
+	}
 	a := &agent{store: store, state: state, channel: ch, version: version,
-		now: time.Now, collect: collect, cpuTime: processCPU, queue: store.loadQueue(state)}
+		now: time.Now, collect: collect, cpuTime: processCPU, proof: newProver(program), queue: store.loadQueue(state)}
 	// Missing or damaged progress is safe: nextSequence never goes below the clock.
 	_ = store.readJSON(progressFile, &a.progress)
 	if old, err := store.LoadStatus(); err == nil {
@@ -306,6 +311,10 @@ func (a *agent) saveQueue() {
 
 func (a *agent) drain(ctx context.Context, challenge challengeReply, spki []byte) error {
 	defer a.saveQueue()
+	proof, err := a.proof()
+	if err != nil {
+		return err // without proof UteamUP would quarantine this server
+	}
 	retried := false
 	for sent := 0; len(a.queue) > 0 && sent < drainPerCycle; sent++ {
 		if challenge.Nonce == "" {
@@ -316,7 +325,7 @@ func (a *agent) drain(ctx context.Context, challenge challengeReply, spki []byte
 			a.progress.Reads = challenge.Reads
 		}
 		s := a.queue[0].allowed(challenge.Reads)
-		s.Version = a.version
+		s.Version, s.Proof = a.version, proof
 		payload, err := json.Marshal(s)
 		if err != nil {
 			return err
