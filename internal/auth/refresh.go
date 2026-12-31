@@ -101,6 +101,9 @@ type accessTokenMetadata struct {
 	Aud        jwtAudience `json:"aud"`
 	TokenUse   string      `json:"TokenUse"`
 	AuthType   string      `json:"AuthType"`
+	// Portal claims, present only on a customer's session.
+	PrincipalType    string `json:"principal_type"`
+	PortalTenantGUID string `json:"tenant_guid"`
 }
 
 // MCPResource represents the exact per-origin MCP endpoint ("/mcp" or "/mcp/read-only")
