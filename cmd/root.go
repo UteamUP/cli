@@ -127,6 +127,7 @@ func registerDomainCommands() {
 	}
 	rootCmd.AddCommand(newAskCommand(clientFactory, &outputFormat))
 	rootCmd.AddCommand(newInboxCommand(clientFactory, &outputFormat))
+	rootCmd.AddCommand(newCheckCommand(clientFactory, &outputFormat))
 	for _, cmd := range registry.DefaultRegistry.BuildCommands(clientFactory, logger, &outputFormat, exportCfg) {
 		if cmd.Name() == "journal" {
 			cmd.AddCommand(newJournalAddImagesCmd(clientFactory))

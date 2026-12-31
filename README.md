@@ -97,6 +97,40 @@ UPMate decisions stay on their original pages. After a timeout or a conflict,
 open the original record and refresh the queue before taking any further action.
 Never automate decisions or send a review version to an assistant.
 
+## Plan check (Preview)
+
+Check a week, one work order or one maintenance plan against the same server
+rules the web app uses. The command needs a server version with the plan check.
+
+```sh
+ut check week 2027-W03 --format json
+ut check week 2027-W03 --run <run-guid>
+ut check workorder <guid>
+ut check plan <guid> --locale is
+```
+
+Use `--run` to check a schedule draft before anyone puts it into effect. The
+week follows the company time zone. The command only reads. It never publishes,
+approves or changes a plan, and a clean answer is not an approval. A person
+grants a waiver in the web app, not here.
+
+| Exit code | Meaning |
+|-----------|---------|
+| `0` | Clean: a version, at least one checked item and no findings |
+| `3` | Blocked, or waived by a person |
+| `4` | Incomplete data, including an answer where nothing was checked |
+| `1` | Any other error, such as sign-in, access, network or invalid arguments |
+
+With `--format json` (or `-o json`), stdout has exactly one JSON result for exit
+codes 0, 3 and 4. For exit code 1 stdout is empty and stderr has the message.
+The result has `status`, `version`, `shadow`, `checkedCount`, `findings` and
+`preview`. Findings and preview steps only carry a code, an action key and public
+GUIDs. Unknown codes count as blockers. `shadow` is reported by the server and
+`preview` lists steps that have not been carried out.
+
+Human output is in English or Icelandic. It follows `LC_ALL`, `LC_MESSAGES` or
+`LANG` unless you pass `--locale en` or `--locale is`.
+
 ## Purchase questions (Preview)
 
 With the private preview enabled, ask a defined question using the active company.

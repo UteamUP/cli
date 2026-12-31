@@ -80,3 +80,13 @@ type NotAuthenticatedError struct{}
 func (e *NotAuthenticatedError) Error() string {
 	return "not authenticated — run \"uteamup login\" or \"ut login\" first"
 }
+
+// ExitCodeError ends the process with a documented exit code after the command has
+// already written its result. main prints no extra error line for it.
+type ExitCodeError struct {
+	Code int
+}
+
+func (e *ExitCodeError) Error() string {
+	return fmt.Sprintf("exit code %d", e.Code)
+}

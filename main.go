@@ -1,12 +1,14 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"runtime/debug"
 
 	"github.com/uteamup/cli/cmd"
 	"github.com/uteamup/cli/internal/autobug"
+	clierrors "github.com/uteamup/cli/internal/errors"
 	"github.com/uteamup/cli/internal/logging"
 )
 
@@ -28,6 +30,10 @@ func main() {
 
 	cmd.SetBuildInfo(version, commit, date)
 	if err := cmd.Execute(); err != nil {
+		var exitErr *clierrors.ExitCodeError
+		if errors.As(err, &exitErr) {
+			os.Exit(exitErr.Code)
+		}
 		fmt.Fprintln(os.Stderr, "Error:", logging.SafeDiagnostic(err.Error()))
 		os.Exit(1)
 	}
