@@ -633,6 +633,42 @@ the `minimum` and `maximum` for each threshold, and whether data arrives.
 days. It reads stored alerts, sends nothing and changes nothing. The estimate
 is incomplete when `limited` or `missingData` is true.
 
+## Is everything in use? (Preview)
+
+See which cloud resources are overloaded, too big, unused or attached to nothing,
+and what you could save each month. UteamUP only reads the cloud. A person makes
+every change.
+
+The company needs the usage preview, IT Management and IT Cost Management. Without
+the preview every command below answers 403. `list` and `show` need `CloudCost.View`.
+
+```sh
+ut it usage list
+ut it usage list --kind oversized --kind unattached --status kept
+ut it usage show "$FINDING_GUID"
+```
+
+`list` shows open findings and work in progress unless you choose a status. If too
+little has been measured, it says so and gives the reason. Resources are then not
+judged unused or too big. Suggestions for AWS and Google Cloud come from the
+provider. Unused licences need `ContractCost.View`.
+
+These commands need `CloudCost.Recommendation.Manage`:
+
+```sh
+ut it usage keep "$FINDING_GUID" --reason "Runs at month end" --ask-again-on 2027-06-30
+ut it usage plan "$FINDING_GUID" --template-guid "$TEMPLATE_GUID"
+ut it usage step "$FINDING_GUID" --step askOwner
+```
+
+- `keep` asks again after six months unless you choose a day within two years.
+- `plan` creates a work order from an approved template and also needs
+  `WorkOrder.Create`. If one is already open, you get that one. When `workorderGuid`
+  is empty, nothing was created and `message` says why.
+- `step` records that a person did the current step of retiring a resource:
+  `askOwner`, `turnOff`, `wait`, `confirmBackup`, `removeDns` or `delete`. `show`
+  lists the steps that apply. The wait lasts 30 days.
+
 ## Checklist drafts from a recording
 
 Show the current credit ceiling first. This step uploads nothing:
