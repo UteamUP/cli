@@ -61,6 +61,10 @@ func init() {
 		// to GET /api/itmanagement, which is not a route, so each command answered 404.
 		APIPath: "/api/itmanagement",
 		Actions: []Action{
+			{Group: "channel", Name: "list", Description: "List servers with the latest reading and its source", ToolName: "UteamupITManagementChannelList", HTTPMethod: "GET", RESTPath: "channels"},
+			{Group: "channel", Name: "show", Description: "Read software, status and updates on a server", ToolName: "UteamupITManagementChannelShow", HTTPMethod: "GET", RESTPath: "channels/{serverGuid}",
+				Args: []ArgDef{{Name: "server-guid", BodyName: "serverGuid", Description: "Server GUID from it channel list", Type: "non-empty-uuid", Required: true}}},
+			{Group: "channel", Name: "coverage", Description: "Count reachable servers and gaps", ToolName: "UteamupITManagementChannelCoverage", HTTPMethod: "GET", RESTPath: "channels/coverage"},
 			{
 				Name:        "dashboard",
 				Description: "Show connection health, open alerts by severity, servers, patching and unmapped resources",
