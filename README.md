@@ -394,6 +394,51 @@ alerts still notify.
 That needs the Root Cause Analysis feature and `RootCauseAnalysis.Read`. Pass
 the GUID again when you confirm later, or the link can be removed.
 
+## Permits, near misses and audit evidence
+
+```sh
+ut permit clashes "$PERMIT_GUID"
+ut permit history --location-guid "$LOCATION_GUID" --asset-guid "$ASSET_GUID"
+ut nearmiss add "A pallet fell next to the walkway" --location-guid "$LOCATION_GUID"
+ut audit search --scheduled-on-or-after-utc 2027-03-01T00:00:00Z --scheduled-before-utc 2027-04-01T00:00:00Z
+ut evidence-pack create "$AUDIT_GUID"
+ut audit measurement-add "$AUDIT_GUID" --metric Pressure --unit bar --value 9.6 --minimum 2 --maximum 10 --warning-margin 0.5
+ut audit measurements "$AUDIT_GUID"
+ut capa failure-comparison "$CAPA_GUID" --asset-guid "$ASSET_GUID"
+ut capa failure-comparison-capture "$CAPA_GUID" --asset-guid "$ASSET_GUID"
+```
+
+| Command | Permissions |
+| --- | --- |
+| `permit clashes` | `WorkPermit.Read` |
+| `permit history` | `WorkPermit.Read`, `SafetyIncident.Read` |
+| `nearmiss add` | `SafetyIncident.Create`, and `Document.View` with a photo |
+| `evidence-pack create` | `Quality.View`, `QualityAudit.View`, `Quality.Export` |
+| `audit measurements` | `Quality.View`, `QualityAudit.View` |
+| `audit measurement-add` | The same, and `QualityAudit.Execute` |
+| `capa failure-comparison` | `Quality.View`, `CAPA.View`, `AssetFailure.View` |
+| `capa failure-comparison-capture` | The same, and `CAPA.ReviewEffectiveness` |
+
+- **Overlapping permits:** an empty list does not approve the permit or assess
+  the work. If the command fails, treat the overlaps as unknown. The server
+  checks again and refuses approval with `work_permit_clash` or
+  `work_permit_window_invalid`. Approval stays in the app.
+- **Earlier incidents:** at most five lines, without names or descriptions. The
+  table uses the language in `LC_ALL`, `LC_MESSAGES` or `LANG` (13 languages,
+  otherwise English). JSON and YAML keep the codes, such as `near_miss`.
+- **Near misses:** the CLI prints the `--client-guid` it generates. After an
+  uncertain result or `near_miss_retry`, repeat the command with the same GUID,
+  text, time, location, asset and `--document-guid`. A new GUID records a second
+  event. Do not upload the photo again. `ut safety list` shows the total for the
+  whole company as `nearMissTotal`, whatever the page or status filter.
+- **Evidence packs:** search for the audit first. If several audits match the
+  dates, choose one yourself. Repeat the command with the printed
+  `--idempotency-key` to read the status of the same package.
+- **Measurements:** the server sets `WithinLimits`, `Warning` or `LimitReached`.
+  The table rounds to two decimals. Use `-o json` for exact values.
+- **CAPA comparison:** capture needs a completed effectiveness window. It counts
+  recorded failures in two equal periods and never approves the CAPA.
+
 ## Purchase questions (Preview)
 
 With the private preview enabled, ask a defined question using the active company.

@@ -17,10 +17,17 @@ func TestWorkPermitLifecycleDomainRoutesThroughMcpTools(t *testing.T) {
 		"update":    "UteamupWorkPermitUpdate",
 		"submit":    "UteamupWorkPermitSubmit",
 	}
-	if len(domain.Actions) != len(want) {
-		t.Fatalf("actions = %d, want %d", len(domain.Actions), len(want))
+	rest := map[string]string{"clashes": permitClashesTool, "history": permitHistoryTool}
+	if len(domain.Actions) != len(want)+len(rest) {
+		t.Fatalf("actions = %d, want %d", len(domain.Actions), len(want)+len(rest))
 	}
 	for _, action := range domain.Actions {
+		if tool, ok := rest[action.Name]; ok {
+			if action.ToolName != tool || action.MCPOnly || action.HTTPMethod != "GET" {
+				t.Fatalf("REST read contract = %+v", action)
+			}
+			continue
+		}
 		if want[action.Name] != action.ToolName || !action.MCPOnly {
 			t.Fatalf("action contract = %+v", action)
 		}
@@ -49,6 +56,9 @@ func TestWorkPermitLifecycleArgumentsAreGuidsWithToolNames(t *testing.T) {
 	}
 	wantArg := map[string]string{"get": "workPermitGuid", "update": "workPermitGuid", "submit": "workPermitGuid", "template": "templateGuid"}
 	for _, action := range domain.Actions {
+		if !action.MCPOnly {
+			continue // The REST reads are covered in domains_permit_safety_test.go.
+		}
 		body, ok := wantArg[action.Name]
 		if !ok {
 			if len(action.Args) != 0 {

@@ -64,10 +64,12 @@ func TestCAPADomainMirrorsGovernedOperationsAndImplementationOwner(t *testing.T)
 		domainBase bool
 	}
 	want := map[string]actionContract{
-		"implementation-get":     {tool: "UteamupCapaImplementationGet", method: "GET", restPath: "{correctivePreventiveActionGuid}/implementation"},
-		"implementation-execute": {tool: "UteamupCapaImplementationExecute", method: "POST", restPath: "{correctivePreventiveActionGuid}/implementation"},
-		"project-references":     {tool: "UteamupCapaProjectReferences", method: "GET", restPath: "improvement-projects"},
-		"project-from-rca":       {tool: "UteamupCapaProjectFromRca", method: "POST", restPath: "improvement-projects/from-rca/{rcaGuid}"},
+		"implementation-get":         {tool: "UteamupCapaImplementationGet", method: "GET", restPath: "{correctivePreventiveActionGuid}/implementation"},
+		"implementation-execute":     {tool: "UteamupCapaImplementationExecute", method: "POST", restPath: "{correctivePreventiveActionGuid}/implementation"},
+		"project-references":         {tool: "UteamupCapaProjectReferences", method: "GET", restPath: "improvement-projects"},
+		"project-from-rca":           {tool: "UteamupCapaProjectFromRca", method: "POST", restPath: "improvement-projects/from-rca/{rcaGuid}"},
+		"failure-comparison":         {tool: "UteamupCapaFailureComparison", method: "GET", restPath: "{correctivePreventiveActionGuid}/failure-comparison"},
+		"failure-comparison-capture": {tool: "UteamupCapaFailureComparison", method: "POST", restPath: "{correctivePreventiveActionGuid}/failure-comparison"},
 
 		"search": {
 			tool:       "UteamupCorrectivePreventiveActionSearch",

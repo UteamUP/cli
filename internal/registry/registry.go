@@ -937,6 +937,9 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 	if err := validateSisterQuery(action, toolArgs, queryParams); err != nil {
 		return err
 	}
+	if err := prepareSafetyRequest(cmd, action, toolArgs, queryParams); err != nil {
+		return err
+	}
 	if err := validateRepairReview(action, toolArgs); err != nil {
 		return err
 	}
@@ -1091,7 +1094,7 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 			if isSafetyRoster(action) {
 				return rosterUnavailable(err)
 			}
-			return explainReadinessError(action, err)
+			return explainSafetyError(action, toolArgs, explainReadinessError(action, err))
 		}
 	}
 
@@ -1187,6 +1190,9 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 	}
 	if action.TableView != nil && format == output.FormatTable {
 		return action.TableView(cmd.OutOrStdout(), result, viewArgs)
+	}
+	if result, err = presentSafetyResult(cmd, action, format, result); err != nil {
+		return err
 	}
 	return printActionResult(action, format, presentWaitingRows(action, format, result))
 }
