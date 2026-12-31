@@ -871,6 +871,21 @@ ut wo search "pump"
 ut wo update 123 --status Completed
 ```
 
+#### `uteamup safety`: who is on the machine
+
+| Action | Usage | Permission |
+|--------|-------|------------|
+| `people-on` | `ut safety people-on --asset GUID` | `Asset.View` |
+| `blockers` | `ut safety blockers --asset GUID` | `Asset.View` |
+
+- `people-on` lists who registered, when, and what is unknown. `blockers` lists the same open
+  entries as names and gaps to resolve before the machine is started or its work is closed.
+- An empty list means no one has registered. Check on site.
+- Exit code 0 only means the list was read. Do not use it as permission to start a machine.
+- If the list cannot be read or is inconsistent, the command fails and the situation is unknown.
+- Both commands are read only. They cannot register or sign off anyone. Names are never written
+  to the automatic JSON export.
+
 #### `uteamup user` (aliases: `users`)
 
 Manage users.

@@ -947,6 +947,8 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 		return err
 	}
 
+	rosterAsset := fmt.Sprint(toolArgs["assetGuid"])
+
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 
@@ -1029,8 +1031,15 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 			result, err = apiClient.CallREST(ctx, httpMethod, restPath, toolArgs, headers, action.Name)
 		}
 		if err != nil {
+			if isSafetyRoster(action) {
+				return rosterUnavailable(err)
+			}
 			return err
 		}
+	}
+
+	if isSafetyRoster(action) {
+		return printMachineRoster(action, rosterAsset, output.ParseFormat(*outputFormat), result)
 	}
 
 	if bundle != nil {
