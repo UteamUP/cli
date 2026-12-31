@@ -44,7 +44,7 @@ func TestBillingCommerceDomainUsesOnlyPublicGuidArguments(t *testing.T) {
 
 	for _, action := range domain.Actions {
 		for _, argument := range action.Args {
-			if argument.Type != "uuid" {
+			if argument.Type != "uuid" && argument.Type != "non-empty-uuid" {
 				t.Fatalf("%s argument %s type = %q, want uuid",
 					action.Name, argument.Name, argument.Type)
 			}
