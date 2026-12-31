@@ -17,7 +17,7 @@ func lotPickAction() Action {
 
 func lotTraceAction() Action {
 	return Action{
-		Name: "lot-trace", Description: "Preview: trace exact lot numbers to visible shelves and linked issues. Related assets do not prove installation",
+		Name: "lot-trace", Description: "Preview a recall review by physical lot. Check pending requests separately from issued stock. No inventory change. Linked assets do not prove installation",
 		HTTPMethod: "GET", RESTPath: "lot-trace", ToolName: "UteamupStockLotTrace", RejectExtraArgs: true, DisableResponseExport: true,
 		Flags: []FlagDef{
 			{Name: "lot-number", BodyName: "lotNumber", QueryName: "lotNumber", Type: "string", Required: true, Description: "Exact lot number from the label"},
@@ -42,7 +42,7 @@ func lotIssueAction() Action {
 			{Name: "reason", Type: "string", Required: true, Description: "Reason for this issue"},
 			{Name: "reason-guid", BodyName: "reasonGuid", Type: "non-empty-uuid", Description: "Adjustment reason GUID"},
 			{Name: "reference-number", BodyName: "referenceNumber", Type: "string", Description: "External reference"},
-			{Name: "workorder-guid", BodyName: "workorderGuid", Type: "non-empty-uuid", Description: "Related work order"},
+			{Name: "workorder-guid", BodyName: "workorderGuid", Type: "non-empty-uuid", Description: "Visible work order, checked again on retry"},
 			key,
 			{Name: "confirm", BodyName: "confirmed", Type: "bool", Required: true, MustBeTrue: true, Description: "Confirm the reviewed lot, item, quantity and destination"},
 		},
