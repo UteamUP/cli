@@ -192,7 +192,7 @@ func init() {
 	})
 	shiftHandoverActions = append(shiftHandoverActions, Action{
 		Name:        "generate-summary",
-		Description: "Generate an editable AI handover draft (5 credits; never submits)",
+		Description: "Write an AI summary for a draft handover (uses AI credits; never submits). It is saved on the handover unless you add --save-draft=false.",
 		ToolName:    "UteamupShiftHandoverGenerateSummary",
 		HTTPMethod:  "POST",
 		RESTPath:    "by-guid/{handoverGuid}/generate-summary",
@@ -200,6 +200,7 @@ func init() {
 		Flags: []FlagDef{
 			{Name: "language", Description: "Response language code", Default: "en", Type: "string"},
 			{Name: "summary-type", Description: "brief, detailed, or technical", Default: "detailed", Type: "string", BodyName: "summaryType"},
+			{Name: "save-draft", BodyName: "saveDraft", Description: "Save the text on the handover. With false you only get the text: read it, then save it with shift-handover update. When left out, the server saves it.", Type: "bool"},
 		},
 	})
 	shiftHandoverActions = append(shiftHandoverActions,

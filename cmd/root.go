@@ -125,6 +125,7 @@ func registerDomainCommands() {
 	clientFactory := func() (*client.APIClient, error) {
 		return newDomainAPIClient(logger, exportCfg)
 	}
+	rootCmd.AddCommand(newCheckCommand(clientFactory, &outputFormat))
 	rootCmd.AddCommand(newAskCommand(clientFactory, &outputFormat))
 	rootCmd.AddCommand(newInboxCommand(clientFactory, &outputFormat))
 	rootCmd.AddCommand(newSensorExportCmd(clientFactory))
@@ -143,6 +144,20 @@ func registerDomainCommands() {
 		if cmd.Name() == "knowledgeai" {
 			// Its released alias is "upmate", so the workday lives beside those actions.
 			cmd.AddCommand(newWorkdayCommands(clientFactory, &outputFormat)...)
+		}
+		if cmd.Name() == "knowledge" {
+			cmd.AddCommand(newKnowledgeBuildCmd(clientFactory, &outputFormat, requireKnowledgeReviewer))
+			cmd.AddCommand(newKnowledgeProposalCmd(clientFactory, &outputFormat, requireKnowledgeReviewer))
+		}
+		if cmd.Name() == "checklist" {
+			cmd.AddCommand(newChecklistFromVideoCmd(clientFactory, &outputFormat), newChecklistVideoDraftCmd(clientFactory, &outputFormat))
+		}
+		if cmd.Name() == "stock" {
+			cmd.AddCommand(newStockDeskCmd(clientFactory, &outputFormat, personAtTerminal))
+			cmd.AddCommand(newStockSleepingCmds(clientFactory, &outputFormat, personAtTerminal)...)
+		}
+		if source, ok := complianceDueSources[cmd.Name()]; ok {
+			cmd.AddCommand(newComplianceDueCmd(source, clientFactory, &outputFormat))
 		}
 		if cmd.Name() == "tenant" {
 			for _, action := range cmd.Commands() {

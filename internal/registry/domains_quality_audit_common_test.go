@@ -259,7 +259,7 @@ func TestQualityAuditRequiredGUIDFlagRejectsGuidEmpty(t *testing.T) {
 
 func TestQualityAuditConfirmationFailsClosed(t *testing.T) {
 	t.Parallel()
-	domain := qmsAuditDomain(t, "audit", "/api/quality/audits", 12)
+	domain := qmsAuditDomain(t, "audit", "/api/quality/audits", 14)
 	action := qmsAuditAction(t, domain, "transition")
 	command := buildActionCommand(domain, action, nil, nil, nil, nil)
 	if err := command.Flags().Set("confirm", "false"); err != nil {

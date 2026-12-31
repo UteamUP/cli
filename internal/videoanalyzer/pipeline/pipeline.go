@@ -9,6 +9,7 @@ import (
 
 	"github.com/schollz/progressbar/v3"
 
+	"github.com/uteamup/cli/internal/aiprice"
 	"github.com/uteamup/cli/internal/imageanalyzer/exporter"
 	"github.com/uteamup/cli/internal/imageanalyzer/grouper"
 	"github.com/uteamup/cli/internal/imageanalyzer/models"
@@ -23,6 +24,13 @@ import (
 type Pipeline struct {
 	config   *vaconfig.AppConfig
 	analyzer *mediaanalyzer.Analyzer
+	approve  func(files int) error
+}
+
+// WithApproval sets a price check that runs once, after the scan and before any video is uploaded.
+func (p *Pipeline) WithApproval(approve func(files int) error) *Pipeline {
+	p.approve = approve
+	return p
 }
 
 // NewPipeline creates a new Pipeline with the given configuration.
@@ -73,6 +81,12 @@ func (p *Pipeline) Run(ctx context.Context) error {
 		fmt.Printf("  Est. cost:     Unavailable without executing the governed route\n")
 		fmt.Printf("=============================\n")
 		return nil
+	}
+
+	if p.approve != nil {
+		if err := p.approve(len(scanResult.Videos)); err != nil {
+			return err
+		}
 	}
 
 	// ── Phase 2: Upload + Analyze ──────────────────────────────────────
@@ -126,7 +140,7 @@ func (p *Pipeline) Run(ctx context.Context) error {
 		videoBar.Describe("    Uploading & processing")
 		analysis, err := p.analyzer.AnalyzeVideo(ctx, video.Path, string(video.MIMEType))
 		if err != nil {
-			return fmt.Errorf("analyzing video %q: %s", security.SafeText(video.Filename), security.SafeText(err.Error()))
+			return aiprice.Annotate(fmt.Sprintf("analyzing video %q", security.SafeText(video.Filename)), err)
 		}
 		results := analysis.Items
 		processedVideos++

@@ -77,6 +77,47 @@ ut user list --page 1 --page-size 10
 
 ---
 
+## Plan check (Preview)
+
+Check a week, one work order or one maintenance plan against the same server
+rules the web app uses. The command needs a server version with the plan check.
+
+```sh
+ut check week 2027-W03 --format json
+ut check week 2027-W03 --draft <draft-guid>
+ut check week 2027-W03 --run <run-guid>
+ut check workorder <guid>
+ut check plan <guid> --locale is
+```
+
+A week without a selector uses the newest open schedule draft for that week, or
+the live assignments if there is none. Use `--draft` for one schedule draft or
+`--run` for one optimization run, but not both. The week follows the company
+time zone. The command only reads. It never publishes, approves or changes a
+plan, and a clean answer is not an approval. A signed-in person approves an
+exception in the web app, not here.
+
+| Exit code | Meaning |
+|-----------|---------|
+| `0` | Clean: a version, at least one checked item, no findings and no exceptions |
+| `3` | Blocked, or waived by a person |
+| `4` | Incomplete data, including an answer where nothing was checked |
+| `1` | Any other error, such as sign-in, access, a closed draft or run, network or invalid arguments |
+
+With `--format json` (or `-o json`), stdout has exactly one JSON result for exit
+codes 0, 3 and 4. For exit code 1 stdout is empty and stderr has the message.
+The result has `status`, `version`, `shadow`, `checkedCount`, `findings`,
+`preview` and `waivers`. Empty GUID fields are left out.
+
+- `findings` lists open findings with a code, an action key and public GUIDs.
+  Treat an unknown code or action as a blocker.
+- `preview` lists steps that have not been carried out.
+- `waivers` lists approved exceptions with the approver's name and the time.
+- `shadow` is always true for an API key.
+
+Human output is in English or Icelandic. It follows `LC_ALL`, `LC_MESSAGES` or
+`LANG` unless you pass `--locale en` or `--locale is`.
+
 ## Personal approval inbox (Preview)
 
 Sign in as a person in the active company. The preview is off by default.
@@ -215,6 +256,73 @@ an RFC 3339 time, in UTC.
 or reject a group, and only on the web. `asset` lists approved failures for one
 machine. The original work orders are never changed.
 
+## Machine changes and official inspections (Preview)
+
+The separate `MachineChanges` switch starts off; until it is on, the API
+refuses these commands. They only read. A signed-in person answers and
+approves in the app.
+
+```sh
+ut asset-change check "$WORKORDER_GUID"
+ut asset-change list --status AwaitingApproval
+ut asset-change list --restore-overdue
+ut inspection upcoming --days 60
+ut inspection list --open-remarks
+ut asset settings "$ASSET_GUID"
+ut asset settings diff "$ASSET_GUID" --component "Drive 1" --from-version 1 --to-version 3
+```
+
+A sign from `check` is a reason to ask, not proof of a change. Ask only
+when `askQuestion` is true. Omit both versions in `diff` to compare the
+newest version with the one before it. Saved settings are a record and
+the machine may differ. No answer means that a machine is legal,
+compliant or safe; a qualified expert decides that.
+
+## A machine is stopped
+
+These commands cover an operational stop. They are not the safety stop and
+never confirm a shutdown, lockout or permit.
+
+```bash
+ut asset stop-work "$ASSET_GUID" --minutes 120
+ut asset stop-add "$ASSET_GUID" --workorder "$FIRST_GUID" --workorder "$SECOND_GUID"
+ut asset stop-overview --from 2026-01-01 --to 2027-01-01
+ut workorder options "$WORKORDER_GUID" --own-stock-hours 6 --own-stock-price 0 --express-hours 3 --express-price 45000
+```
+
+`stop-work` lists work on the machine and the machines that stop with it.
+Without `--minutes` it uses the recorded expected end. Only `ready` means
+ready. `stop-add` adds nothing when the work makes the stop longer. A person
+must accept a longer stop in UteamUP. `stop-overview` starts at `--from` and
+ends before `--to`. It keeps each currency separate.
+
+`options` has an hours flag and a price flag for each of `own-stock`,
+`other-site`, `substitute`, `express` and `temporary`. Leave out what you do
+not know. Tables show missing values as `unknown`; JSON and YAML keep `null`.
+There is no command for the price of a stopped hour. A signed-in person
+records it in UteamUP.
+
+## Maintenance interval proposals and rule tests (Preview)
+
+```sh
+ut maintenance-plan tuning list --status Trial --asset-guid "$ASSET_GUID"
+ut maintenance-plan tuning preview "$PROPOSAL_GUID"
+ut maintenance-plan check "$ASSET_GUID"
+ut iot rule replay "$RULE_GUID" --days 90
+```
+
+All four commands only read. `tuning list` returns open proposals and running
+trials unless you choose a `--status`. `tuning preview` shows the old and new
+schedule and any reason approval would be refused. A signed-in person approves
+a change or takes it back in UteamUP; there is no command for either.
+
+`check` shows which known failures the asset's maintenance plans cover. Use
+`-o json` for the full lists. `rule replay` tests a saved rule on 1 to 90 days
+of recorded readings. It saves nothing and sends no alarm.
+
+`minutesSavedPerYear` and `alarmCount` can be missing. The table shows
+`unknown` and JSON shows `null`. Neither means zero.
+
 ## Last reported mobile work order counts (Preview)
 
 Run `ut sync workorder-queues` without arguments. The separate
@@ -225,6 +333,30 @@ or work order. Keep them separate. An empty list means unknown.
 `changes` already includes `conflicts` and `failed`. A reported zero
 applies to that observation only. The command cannot start a sync,
 change a queue or establish whether a device is online.
+
+## Calibration and inspection results
+
+`calibration` is short for `asset-calibration`, `certification` for
+`asset-certification`. Both have the same commands:
+
+```bash
+ut calibration due --days 60
+ut calibration results <calibrationGuid>
+ut calibration record <calibrationGuid> --outcome Pass --measured-value "10.02 bar" --performed-at 2026-12-31
+ut calibration attach-certificate <calibrationGuid> <resultGuid> --certificate-document-guid <documentGuid>
+ut certification due
+ut certification record <certificationGuid> --outcome Conditional --notes "Replace the guard"
+```
+
+`due` lists overdue items first. Intervals in running hours or cycles have
+no due date and are not listed. `Pass` moves the due date. `Fail` and
+`Conditional` make the item due again at once. The same outcome on the
+same day is stored once, and `alreadyRecorded: true` means nothing was
+added. `awaitingResult` means the work order is finished but its result is
+not recorded. Upload the certificate as a document first. A signed-in
+person records a statutory interval in the app or on the web. There is no
+command for it, and UteamUP does not judge whether an interval satisfies
+the law.
 
 ## Recordings on work orders (Preview)
 
@@ -270,6 +402,47 @@ ut camera clip-add --capture-file capture.json --document-guid "$DOCUMENT_GUID" 
 
 Only a `Linked` receipt confirms both links. Do not resend the file, choose
 a new key or reattach the document automatically after an uncertain result.
+
+## Build knowledge articles from manuals and maintenance history
+
+Get the price first. Names must match exactly. If several records match, the
+command lists their GUIDs. Without `--source` it lists the attached documents.
+
+```sh
+ut knowledge build --asset LP-02 --space "Pumps" --source document:<guid> --source workorder:<guid> --estimate
+ut knowledge build --asset LP-02 --space "Pumps" --source document:<guid>
+ut knowledge build-status <build-guid>
+ut knowledge proposal view <build-guid>
+ut knowledge proposal approve <build-guid>
+```
+
+Without `--estimate`, the command shows the credit cap and starts only after
+you accept it. In a script, repeat the estimate's inputs with its
+`--request-guid`, `--quote-guid` and `--accept-cap`. Reuse all three after a
+timeout. A person must accept the cap first.
+
+Approval needs a terminal and a personal sign-in, not an API key. Nothing is
+preselected. If the proposal changes, your choices are cleared and the new
+version is shown.
+
+## Repairs during warranty (Preview)
+
+With WarrantyRecovery enabled, `ut warranty find-money --months 12` lists
+repairs dated within warranty coverage. Add `--asset-guid` for one asset.
+Repairs whose recorded filing deadline has passed are left out. The last day
+counts in full (UTC). A match with an unknown deadline (`claimDeadline` null)
+stays in the list, so check the warranty terms. The end of coverage says
+nothing about the filing deadline.
+
+```sh
+ut warranty evidence "$WARRANTY_GUID" "$FAILURE_GUID" --bundle review.zip \
+  --invoice-file invoice.pdf --part-photo part.jpg
+```
+
+The ZIP is assembled on your computer and states the recorded or unknown
+deadline. The files you select are not uploaded, and no claim is sent.
+Payment and the right to a refund remain unverified. Costs are recorded
+amounts. Missing costs stay missing, and currencies are never combined.
 
 ## Repair, overhaul or replace (Preview)
 
@@ -338,6 +511,242 @@ Approve or reject a proposal in the app. The CLI cannot do it.
 
 Without `EnergyReading.Read`, `points`, `before` and `after` are empty.
 
+## Business Central links
+
+Read the saved link between a UteamUP record and Business Central. The kind is
+`purchaseOrder`, `supplierInvoice` or `stockItem`. You need the Enterprise plan,
+the Business Central integration and `Stock.View`. Orders and invoices also need
+`StockPurchaseOrder.View`.
+
+```sh
+ut accounting-link show purchaseOrder "$RECORD_GUID"
+ut accounting-link find supplierInvoice "PI-1042"
+ut accounting-link status stockItem "$RECORD_GUID" -o json
+ut accounting-link retry purchaseOrder "$RECORD_GUID" --revision "$REVISION" --confirm
+```
+
+`show` and `status` read the same saved record and do not contact Business
+Central. They print `(no data)`, or `null` with `-o json`, when no link exists.
+`find` matches the exact number and returns up to 50 records.
+
+Retry only when the status is `failed`, with the `revision` you just read. It also
+needs `StockPurchaseOrder.Update`, or `Stock.Update` for a stock item. The server
+refuses every other state and any failure that may have reached Business Central.
+Never resend an `uncertain` link. If the record has changed since approval, the
+command fails and the link becomes a `conflict`. After a timeout, read the status
+before trying again.
+
+The CLI cannot request or approve a link. A signed-in person does that in the web
+app.
+
+## IT problems
+
+An IT problem groups related alerts, so one failed switch gives you one case
+instead of ten alerts. You need the IT Management feature and
+`ITManagement.View`. Every command except `list` and `show` also needs
+`ITManagement.Alert.Update`.
+
+```sh
+ut it problem list
+ut it problem show "$PROBLEM_GUID" -o json
+ut it problem take "$PROBLEM_GUID"
+ut it problem merge "$KEEP_GUID" --source-problem-guid "$CLOSE_GUID"
+ut it problem split "$PROBLEM_GUID" --alert-guid "$ALERT_1" --alert-guid "$ALERT_2"
+ut it problem snooze "$PROBLEM_GUID" --until 2027-01-10T08:00:00Z
+ut it problem confirm "$PROBLEM_GUID" --cause-alert-guid "$ALERT_GUID"
+```
+
+`cause` is a guess until `causeConfirmed` is true. `list` hides resolved
+problems unless you add `--include-resolved`. Use `-o json` to see every alert
+GUID and the history.
+
+`merge` keeps the first problem and closes the source. `split` returns the new
+problem, and each problem must keep an active alert. Later matching alerts
+follow both choices. `snooze` mutes ordinary notifications, but new critical
+alerts still notify.
+
+`confirm` can also link a root cause analysis with `--root-cause-analysis-guid`.
+That needs the Root Cause Analysis feature and `RootCauseAnalysis.Read`. Pass
+the GUID again when you confirm later, or the link can be removed.
+
+## Permits, near misses and audit evidence
+
+```sh
+ut permit clashes "$PERMIT_GUID"
+ut permit history --location-guid "$LOCATION_GUID" --asset-guid "$ASSET_GUID"
+ut nearmiss add "A pallet fell next to the walkway" --location-guid "$LOCATION_GUID"
+ut audit search --scheduled-on-or-after-utc 2027-03-01T00:00:00Z --scheduled-before-utc 2027-04-01T00:00:00Z
+ut evidence-pack create "$AUDIT_GUID"
+ut audit measurement-add "$AUDIT_GUID" --metric Pressure --unit bar --value 9.6 --minimum 2 --maximum 10 --warning-margin 0.5
+ut audit measurements "$AUDIT_GUID"
+ut capa failure-comparison "$CAPA_GUID" --asset-guid "$ASSET_GUID"
+ut capa failure-comparison-capture "$CAPA_GUID" --asset-guid "$ASSET_GUID"
+```
+
+| Command | Permissions |
+| --- | --- |
+| `permit clashes` | `WorkPermit.Read` |
+| `permit history` | `WorkPermit.Read`, `SafetyIncident.Read` |
+| `nearmiss add` | `SafetyIncident.Create`, and `Document.View` with a photo |
+| `evidence-pack create` | `Quality.View`, `QualityAudit.View`, `Quality.Export` |
+| `audit measurements` | `Quality.View`, `QualityAudit.View` |
+| `audit measurement-add` | The same, and `QualityAudit.Execute` |
+| `capa failure-comparison` | `Quality.View`, `CAPA.View`, `AssetFailure.View` |
+| `capa failure-comparison-capture` | The same, and `CAPA.ReviewEffectiveness` |
+
+- **Overlapping permits:** an empty list does not approve the permit or assess
+  the work. If the command fails, treat the overlaps as unknown. The server
+  checks again and refuses approval with `work_permit_clash` or
+  `work_permit_window_invalid`. Approval stays in the app.
+- **Earlier incidents:** at most five lines, without names or descriptions. The
+  table uses the language in `LC_ALL`, `LC_MESSAGES` or `LANG` (13 languages,
+  otherwise English). JSON and YAML keep the codes, such as `near_miss`.
+- **Near misses:** the CLI prints the `--client-guid` it generates. After an
+  uncertain result or `near_miss_retry`, repeat the command with the same GUID,
+  text, time, location, asset and `--document-guid`. A new GUID records a second
+  event. Do not upload the photo again. `ut safety list` shows the total for the
+  whole company as `nearMissTotal`, whatever the page or status filter.
+- **Evidence packs:** search for the audit first. If several audits match the
+  dates, choose one yourself. Repeat the command with the printed
+  `--idempotency-key` to read the status of the same package.
+- **Measurements:** the server sets `WithinLimits`, `Warning` or `LimitReached`.
+  The table rounds to two decimals. Use `-o json` for exact values.
+- **CAPA comparison:** capture needs a completed effectiveness window. It counts
+  recorded failures in two equal periods and never approves the CAPA.
+
+## Server events (Preview)
+
+See what your servers reported without reading their logs. UteamUP stores the kind
+of event and how often it happened, never the log text. You need the IT Management
+feature, an active IoT plan and `ITManagement.View`.
+
+```sh
+ut it events search --query SQL-01 --from 2026-12-30T22:00:00Z --to 2026-12-31T06:00:00Z
+ut it events show "$EVENT_GUID" -o json
+ut it events rules
+ut it events sources --agent-guid "$AGENT_GUID"
+```
+
+`search` covers the last 24 hours unless you choose a range of up to 31 days. Times
+are when UteamUP received the event, and need a timezone. `slowDays` on a disk failure
+counts the days in the week before when that server reported slow storage. It shows
+timing, not cause.
+
+An event can become work. These commands also need `ITManagement.Alert.Update`:
+
+```sh
+ut it events draft "$EVENT_GUID" --template-guid "$TEMPLATE_GUID"
+ut it events workorder "$EVENT_GUID" --template-guid "$TEMPLATE_GUID"
+ut it events comment "$EVENT_GUID" --workorder-guid "$WORKORDER_GUID"
+```
+
+`draft` waits for a person to approve it. `workorder` creates the order at once. Both
+need `WorkOrder.Create` and an approved template. `comment` needs `WorkOrder.Update`
+and `Comment.Create`, and adds a new comment each time.
+
+Log collection is off until you choose sources and accept the cost. Changing it needs
+a personal sign-in with `ITManagement.Connection.Manage`. Get the estimate first, then
+pass the same amount:
+
+```sh
+ut it events sources --agent-guid "$AGENT_GUID" --daily-limit 500 -o json
+ut it events sources-set "$AGENT_GUID" --source windows --retention-days 30 \
+  --daily-limit 500 --accepted-cost-per-day "$ESTIMATED_COST_PER_DAY"
+ut it events sources-off "$AGENT_GUID"
+```
+
+`sources-set` replaces the whole selection. If the price has changed since your
+estimate, it is refused and nothing changes.
+
+## IT monitoring packs
+
+Eight ready-made packs cover servers, services, disks, websites, backups,
+databases, cloud and network equipment. You need the IT Management feature.
+`list` needs `ITManagement.View`. The other commands need
+`ITManagement.Rule.Manage`.
+
+```sh
+ut it pack list -o json
+ut it pack test "$PACK_GUID"
+ut it pack enable "$PACK_GUID"
+ut it pack enable "$PACK_GUID" --enabled=false
+ut it pack set "$PACK_GUID" --check-guid "$CHECK_GUID" --threshold 10 --free-gib 20
+```
+
+Take `packGuid` and `checkGuid` from `list -o json`. It also shows the unit,
+the `minimum` and `maximum` for each threshold, and whether data arrives.
+`--free-gib` applies only to the disk check and accepts 1 to 1024 GiB.
+
+`test` estimates how often the pack would have notified you in the last seven
+days. It reads stored alerts, sends nothing and changes nothing. The estimate
+is incomplete when `limited` or `missingData` is true.
+
+## Is everything in use? (Preview)
+
+See which cloud resources are overloaded, too big, unused or attached to nothing,
+and what you could save each month. UteamUP only reads the cloud. A person makes
+every change.
+
+The company needs the usage preview, IT Management and IT Cost Management. Without
+the preview every command below answers 403. `list` and `show` need `CloudCost.View`.
+
+```sh
+ut it usage list
+ut it usage list --kind oversized --kind unattached --status kept
+ut it usage show "$FINDING_GUID"
+```
+
+`list` shows open findings and work in progress unless you choose a status. If too
+little has been measured, it says so and gives the reason. Resources are then not
+judged unused or too big. Suggestions for AWS and Google Cloud come from the
+provider. Unused licences need `ContractCost.View`.
+
+These commands need `CloudCost.Recommendation.Manage`:
+
+```sh
+ut it usage keep "$FINDING_GUID" --reason "Runs at month end" --ask-again-on 2027-06-30
+ut it usage plan "$FINDING_GUID" --template-guid "$TEMPLATE_GUID"
+ut it usage step "$FINDING_GUID" --step askOwner
+```
+
+- `keep` asks again after six months unless you choose a day within two years.
+- `plan` creates a work order from an approved template and also needs
+  `WorkOrder.Create`. If one is already open, you get that one. When `workorderGuid`
+  is empty, nothing was created and `message` says why.
+- `step` records that a person did the current step of retiring a resource:
+  `askOwner`, `turnOff`, `wait`, `confirmBackup`, `removeDns` or `delete`. `show`
+  lists the steps that apply. The wait lasts 30 days.
+
+## Checklist drafts from a recording
+
+Show the current credit ceiling first. This step uploads nothing:
+
+```sh
+ut checklist from-video pump.mp4
+```
+
+Use an MP4 or MOV of at most 20 MiB and 60 seconds. To continue, repeat the
+command with the company and the exact ceiling you were shown:
+
+```sh
+ut checklist from-video pump.mp4 --tenant "$COMPANY_GUID" --max-credits "$SHOWN_CREDITS" --confirm-privacy
+ut checklist video-draft "$DRAFT_GUID" --file pump.mp4 -o json
+```
+
+Use `--confirm-privacy` only with permission from everyone whose face or name
+is visible, and for AI analysis of sampled frames. After a timeout, repeat the
+command with the unchanged file. Identical bytes return the same draft without
+a second charge. A changed company or price stops the upload.
+
+Each step has a time range. With a local file, JSON also contains a `clip` with
+its path, `startMs`, `endMs` and a `file:` link limited to that range. The local
+file name is never sent. `video-draft` reads only your own draft and starts no
+new analysis.
+
+Sampling can miss hazards and safety steps. Review the whole recording in the
+web or mobile app as the same user, choose the same local file, and add missing
+steps before saving. The CLI and API keys cannot approve a draft.
+
 ## Purchase questions (Preview)
 
 With the private preview enabled, ask a defined question using the active company.
@@ -384,6 +793,21 @@ ut it flow show <flow-guid> --graph > flow.json
 ut it flow edit <flow-guid> --file flow.json
 ```
 
+Add a step that calls another service. An IT manager first allows the service and
+stores its key in the web app; keys are never entered or shown in the CLI:
+
+```sh
+ut it flow step services
+ut it flow step values --file answer.json
+ut it flow step test --config step.json --input Entity_Title=web-01
+ut it flow step add http <flow-guid> --config step.json --after <node-id>
+```
+
+`values` lists what a sample answer offers. `test` runs GET for real. POST, PUT, PATCH
+and DELETE are never sent from the CLI; their values are read from `sampleResponse` in
+the step file. `add http` shows the change and saves it to the draft only when you
+confirm. See `ut it flow step --help` for the step file.
+
 Run the published version, follow it and continue after a failure:
 
 ```sh
@@ -396,6 +820,24 @@ ut it flow rerun <run-guid> --step <step-guid>
 `rerun` continues from the failed action and does not repeat completed steps.
 See `ut it flow --help` for repeated and parallel actions, time limits, failure
 paths and reading an IT resource.
+
+UteamUP pauses an IT workflow after three failures in a row, or fewer if your company
+settings say so. Find the cause and review a
+proposed repair:
+
+```sh
+ut it flow diagnose <flow-guid>
+ut it flow versions <flow-guid>
+ut it flow approve <flow-guid>
+ut it flow rollback <flow-guid>
+```
+
+`diagnose` is free, runs nothing and shows the old and new resource GUID of the
+failed step side by side. The comparison with earlier runs does not prove that a
+repair works. `approve` and `rollback` show the repair and print the exact command
+to confirm it. Approving publishes the repair and turns the workflow back on.
+Rolling back restores the previous version and leaves the workflow paused. Both
+need a person signed in as themselves; API keys are refused.
 
 ## IT service map
 
@@ -474,6 +916,55 @@ the cursor while one is shown, even if a page is empty. If your stock access is
 limited to certain locations, use `--order-guid`. Suggestions from supplier email
 appear only for a single order. Neither replies nor suggestions change the order.
 
+## Stock desk (Preview)
+
+Say what you took, returned, received, moved or counted, in Icelandic or English.
+The stock desk is off by default for each company. You need `Stock.View` and
+`StockTransaction.Create`. Moving stock also needs `Stock.Update`.
+
+```sh
+ut stock desk "tók 2 legur í verk 1042"
+ut stock desk undo
+ut stock desk undo "$BATCH_GUID"
+```
+
+The command shows every movement, asks about anything unclear and records the
+whole batch after one yes. Type `x` to leave a line out or `q` to stop. A large
+movement can wait for approval, and stock does not change until it is approved.
+
+If the sentence cannot be read, you see the price of reading it with AI and
+choose whether to use it. Nothing else here uses AI credits.
+
+Without a terminal the command shows the preview and stops. It never confirms,
+and it leaves the confirmation token out of JSON and YAML. Undo also needs a person in a terminal.
+
+If the answer is lost, run the same sentence again with the `--operation-guid`
+that the command shows. The batch is recorded only once. Undo without a GUID
+takes your latest batch from the last 24 hours. It undoes the whole batch or
+nothing, and is refused if any of the items has moved since.
+
+## Idle stock
+
+List stock that has not moved for a number of months, highest value first, with
+a suggested next step. The figures come from the latest night run.
+
+```sh
+ut stock sleeping --months 24
+ut stock sleeping --action Sell --currency ISK
+ut stock keep "$ITEM_GUID" --reason "Spare for the old press"
+ut stock sell "$ITEM_GUID" --price 12500 --currency ISK
+```
+
+Amounts are shown per currency and are never added together. An item without a
+usable price is shown as `price missing`, not 0, and is not part of any amount.
+
+With an API key, `keep` and `sell` only leave a proposal for a person to confirm.
+A signed-in person can confirm `keep` in a terminal. `sell` never sells or lists
+anything: a signed-in person counts the item and sells it on the idle stock page
+in the web app. A part for a critical machine cannot be sold.
+
+Reading needs `Stock.View`. `keep` and `sell` need `Stock.Update`.
+
 ## Ask the machine
 
 Find a fault code in the current manuals linked to an asset and in its latest
@@ -496,6 +987,42 @@ the price. Photos can be JPEG, PNG or WebP, up to 5 MiB.
 
 You need `Asset.View` and `AI.Use`. Manuals also need `Document.View`, and repairs
 follow your work order access.
+
+## AI credit prices
+
+A command that spends AI credits first reads the current price from the server,
+shows it and asks. Nothing runs and nothing is charged until you answer `y`.
+
+```sh
+ut insights rca-draft <asset-guid>
+# This command uses AI and costs up to 2 AI credits. Continue? [y/N]
+
+ut insights rca-draft <asset-guid> --yes -o json   # for scripts
+```
+
+- The price and the question go to stderr, so `-o json` output stays clean.
+- `--yes` approves only the price that is shown. If the server answers that the
+  price changed, a person is asked again and a script stops without paying.
+- Without a terminal and without `--yes`, the command stops before the AI runs.
+- The exit code is `3` when you did not approve the price, or the AI did not run
+  or did not answer. Other errors use `1`.
+- `ut ai prices` lists all prices and `ut ai balance` shows your credits.
+- `ut workforce-ai daily-brief` is free, also with `--regenerate`.
+- `ut asset-bom analyze` has no question: its request file already states the
+  credits you confirmed. `ut asset ask` confirms its price with `--photo-credits`
+  and `--summary-credits` instead.
+
+`ut shift-handover generate-summary <guid>` saves the text on the handover. Add
+`--save-draft=false` to read it first and save it yourself with
+`ut shift-handover update`.
+
+## Your language
+
+```sh
+ut profile language is
+```
+
+Supported codes: `en`, `is`, `pl`, `de`, `es`, `fr`, `da`, `sv`, `fo`, `nb`, `pt`, `hi`, `zh`.
 
 ## Image Analysis
 
@@ -1046,6 +1573,7 @@ AI-powered image analysis for CMMS inventory.
 | `--confidence-threshold` | | Min confidence to classify (0.0-1.0) | `0.5` |
 | `--config` | | Config YAML override | |
 | `--timeout` | | Maximum time for each backend request | `5m` |
+| `--yes` | | Approve the shown AI credit price without a question | `false` |
 
 **Examples:**
 ```bash
@@ -1069,7 +1597,8 @@ AI-powered video analysis for CMMS inventory.
 | `analyze` | `ut video analyze <path> [flags]` | Analyze videos in a folder or single file |
 
 MP4 and MOV are supported up to 100 MB per file. Use `--dry-run` to validate
-files and show upload scope. GIFs are reported for processing by the image
+files and show upload scope. `--yes` approves the shown AI credit price in scripts.
+GIFs are reported for processing by the image
 analyzer.
 
 ---
@@ -1285,6 +1814,63 @@ ut stock workorder-return WORKORDER_GUID --stock-take-item-guid GUID --stock-ite
 
 Serialized stock needs `--unit-guid` and `--quantity 1`. If a take or return ends with an uncertain
 result, check `ut stock workorder-stock` before you try again.
+
+**Contractor visits (`ut wo visit`):**
+
+An external worker finishes one job from an emailed link, without an app or a login.
+
+| Action | Usage | Permission |
+|--------|-------|------------|
+| `create` | `ut wo visit create --workorder-guid GUID --email EMAIL [--expires-in-days 1-30] [--language is]` | `WorkOrder.Update` |
+| `list` | `ut wo visit list <workorderGuid>` | `WorkOrder.Update` |
+| `accept` | `ut wo visit accept <visitGuid> --revision GUID` | `WorkOrder.Approve` |
+| `return` | `ut wo visit return <visitGuid> --revision GUID --note TEXT` | `WorkOrder.Approve` |
+| `revoke` | `ut wo visit revoke <visitGuid>` | `WorkOrder.Update` |
+
+- `create` shows the private `visitUrl` once. Give it only to the invited contractor. The
+  command warns if the email was not sent.
+- `accept` and `return` need the `revision` you reviewed, from `list`. A newer submission is
+  refused.
+- `accept` saves a decision only for a signed-in person (`ut login`). With an API key it saves
+  nothing and prints a `reviewUrl` with `requiresPerson: true` for a person to open.
+- Accepting approves the contractor's evidence. It does not complete the work order or sign a
+  permit.
+
+#### `uteamup portal`
+
+For customers who were invited to a company's portal. Sign in with `ut login` and that
+account's email and password; `--browser` does not accept portal customers yet. A customer who
+normally uses Microsoft or Google can set a password with "Forgot password" on the web.
+
+| Action | Usage | Description |
+|--------|-------|-------------|
+| `requests list` | `ut portal requests list` | List the requests you have sent |
+| `requests get` | `ut portal requests get <requestGuid>` | Show one of your requests |
+| `requests create` | `ut portal requests create --description TEXT [flags]` | Send a new request |
+| `visits list` | `ut portal visits list` | List your visits, earliest first (at most 200) |
+
+The company and customer always come from your sign-in, so there is no flag for them. Creating a
+request or listing visits needs that access on your portal account; the company turns it on.
+Employees and API keys are refused here and keep using the `customer-portal-*` commands.
+
+**Flags for `requests create`:**
+
+| Flag | Description | Required |
+|------|-------------|----------|
+| `--description` | What you need done (5 to 4000 characters) | Yes |
+| `--priority-hint` | How urgent it is for you, from 0 to 5 | No |
+| `--asset-guid` | Equipment the request is about | No |
+| `--location-guid` | Location the request is about | No |
+| `--service-type-guid` | Service you are asking for | No |
+| `--idempotency-key` | Pass the printed key again to retry without a duplicate | No |
+
+**Examples:**
+```bash
+ut portal requests list
+ut portal requests get 11111111-1111-4111-8111-111111111111 -o json
+ut portal requests create --description "The cold store door does not close"
+ut portal visits list -o json
+```
 
 #### `uteamup user` (aliases: `users`)
 

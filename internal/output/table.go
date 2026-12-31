@@ -35,6 +35,8 @@ func printTable(data json.RawMessage) error {
 		TotalCount int              `json:"totalCount"`
 		Page       int              `json:"page"`
 		PageSize   int              `json:"pageSize"`
+		// NearMissTotal counts the whole tenant, whatever the page or status filter.
+		NearMissTotal *int64 `json:"nearMissTotal"`
 	}
 	if err := json.Unmarshal(data, &paginated); err == nil && paginated.Items != nil {
 		if err := printArrayTable(paginated.Items); err != nil {
@@ -42,6 +44,9 @@ func printTable(data json.RawMessage) error {
 		}
 		if paginated.TotalCount > 0 {
 			fmt.Printf("\nShowing %d of %d total (page %d)\n", len(paginated.Items), paginated.TotalCount, paginated.Page)
+		}
+		if paginated.NearMissTotal != nil {
+			fmt.Printf("\nNear misses reported in total: %d\n", *paginated.NearMissTotal)
 		}
 		return nil
 	}
@@ -86,7 +91,7 @@ func printArrayTable(items []map[string]any) error {
 	for _, item := range items {
 		values := make([]string, len(columns))
 		for i, col := range columns {
-			values[i] = formatValue(item[col])
+			values[i] = formatField(col, item[col])
 		}
 		fmt.Fprintln(w, strings.Join(values, "\t"))
 	}
@@ -113,18 +118,28 @@ var blockRenderedKeys = map[string]bool{
 func printObjectTable(obj map[string]any) error {
 	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
 
+	_, isComplianceSchedule := obj["awaitingResult"]
 	keys := collectColumns(obj)
 	for _, key := range keys {
+		if isComplianceSchedule && key == "results" {
+			continue
+		}
 		// Block-rendered keys are printed below the inline table so long lists
 		// and free-form text don't get truncated to 57 chars inline.
 		if blockRenderedKeys[key] {
 			continue
 		}
-		fmt.Fprintf(w, "%s:\t%s\n", key, formatValue(obj[key]))
+		fmt.Fprintf(w, "%s:\t%s\n", key, formatField(key, obj[key]))
 	}
 
 	if err := w.Flush(); err != nil {
 		return err
+	}
+
+	if isComplianceSchedule {
+		if err := printComplianceResults(obj["results"]); err != nil {
+			return err
+		}
 	}
 
 	// Lifecycle choices are actionable response metadata, so render them before
@@ -155,6 +170,24 @@ func printObjectTable(obj map[string]any) error {
 	}
 
 	return nil
+}
+
+// printComplianceResults lists calibration or inspection results on their own rows,
+// so the result GUID that attach-certificate needs is readable in full.
+func printComplianceResults(value any) error {
+	items, _ := value.([]any)
+	rows := make([]map[string]any, 0, len(items))
+	for _, item := range items {
+		if result, ok := item.(map[string]any); ok {
+			rows = append(rows, map[string]any{
+				"guid": result["guid"], "outcome": result["outcome"], "performedAt": result["performedAt"],
+				"dueDateAfter": result["dueDateAfter"], "certificateNumber": result["certificateNumber"],
+				"certificateAttached": result["certificateDocumentGuid"] != nil,
+			})
+		}
+	}
+	fmt.Println("\nResults:")
+	return printArrayTable(rows)
 }
 
 func printTransitionAvailabilityBlock(value any) {
@@ -511,14 +544,24 @@ func collectColumns(obj map[string]any) []string {
 	return columns
 }
 
+// fullLinkKeys are links a person has to open, so they are never shortened.
+var fullLinkKeys = map[string]bool{"visitUrl": true, "reviewUrl": true}
+
+func formatField(key string, v any) string {
+	if link, ok := v.(string); ok && fullLinkKeys[key] {
+		return link
+	}
+	return formatValue(v)
+}
+
 func formatValue(v any) string {
 	if v == nil {
 		return ""
 	}
 	switch val := v.(type) {
 	case string:
-		if len(val) > 60 {
-			return val[:57] + "..."
+		if runes := []rune(val); len(runes) > 60 {
+			return string(runes[:57]) + "..."
 		}
 		return val
 	case float64:

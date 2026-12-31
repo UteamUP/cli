@@ -18,6 +18,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/uteamup/cli/internal/aiprice"
 	"github.com/uteamup/cli/internal/autobug"
 	"github.com/uteamup/cli/internal/client"
 	"github.com/uteamup/cli/internal/logging"
@@ -108,6 +109,9 @@ type FlagDef struct {
 	// StrongETag accepts the opaque token returned by an API response and sends
 	// it as one validated, quoted strong ETag header value.
 	StrongETag bool
+	// Timestamp requires an RFC 3339 value with a timezone, so the API cannot read a
+	// local time as UTC.
+	Timestamp bool
 	// GenerateGUIDIfEmpty sends a fresh GUID in HeaderName when the flag is not given,
 	// and prints it so the caller can pass the same value again to retry safely.
 	GenerateGUIDIfEmpty bool
@@ -119,6 +123,10 @@ type FlagDef struct {
 	// MaxItems, when positive, caps how many values a stringSlice flag may carry,
 	// so an oversized list fails before any request is sent.
 	MaxItems int
+	// MinValue and MaxValue, when positive, bound an int flag before any request is
+	// sent. Use them only for limits fixed by the API contract.
+	MinValue int
+	MaxValue int
 }
 
 var uuidValuePattern = regexp.MustCompile(
@@ -161,6 +169,10 @@ type Action struct {
 	// transport. Use it only when the backend intentionally exposes no REST
 	// adapter for the governed tool.
 	MCPOnly bool
+	// PersonDecision sends the REST decision only for a signed-in person. An API-key session
+	// calls ToolName over MCP instead and may only receive a link for a person to follow.
+	// Any other session is refused before a request.
+	PersonDecision bool
 	// RESTBasePath overrides the domain API path for a single action. Use it
 	// when one domain action is intentionally served by a cross-domain adapter.
 	RESTBasePath string
@@ -201,6 +213,9 @@ type Action struct {
 	FixedBody map[string]any
 	Args      []ArgDef
 	Flags     []FlagDef
+	// CustomerPortal marks an action for a company's customer, signed in with their own portal
+	// access. Employee and API-key sessions get a clear refusal before any request is sent.
+	CustomerPortal bool
 	// RejectExtraArgs opts an action into rejecting undeclared positional input
 	// before creating a client. Existing actions retain their current behavior.
 	RejectExtraArgs bool
@@ -230,6 +245,11 @@ type Action struct {
 	SecretOutputFlag    string
 	// shapeResult rewrites a successful response before it is exported or printed.
 	shapeResult func(json.RawMessage) (json.RawMessage, error)
+	// renderTable replaces the generic table for responses whose nested lists or null
+	// values it would cut short or leave blank. JSON and YAML output stay as received.
+	renderTable func(io.Writer, json.RawMessage) error
+	// explainError adds the meaning of a known refusal to a failed REST call.
+	explainError func(error) error
 	// PollWaitFlag names a LocalOnly boolean flag that turns an action which queues
 	// background work into a blocking one. After the action's own call returns, the CLI
 	// re-reads the queued record until PollStatusField holds one of
@@ -306,7 +326,11 @@ func buildDomainCommand(domain *Domain, apiClientFactory APIClientFactory, logge
 			}
 			parent = groups[action.Group]
 		}
-		parent.AddCommand(buildActionCommand(domain, action, apiClientFactory, logger, outputFormat, export))
+		command := buildActionCommand(domain, action, apiClientFactory, logger, outputFormat, export)
+		parent.AddCommand(command)
+		if action.Group == "" {
+			groups[action.Name] = command // A later action may nest under this one.
+		}
 	}
 
 	return cmd
@@ -339,6 +363,12 @@ func buildActionCommand(domain *Domain, action Action, apiClientFactory APIClien
 			}
 			return executeAction(cmd, args, domain, action, apiClient, logger, outputFormat, export)
 		},
+	}
+
+	if _, paid := aiPrices[domain.Name+"/"+action.Name]; paid {
+		cmd.Long = action.Description + "\n\nThe current AI credit price is shown first and nothing runs until you approve it. " +
+			"Use --yes in scripts. The exit code is 3 when the AI did not run or did not answer."
+		cmd.Flags().Bool(aiprice.YesFlag, false, aiprice.YesFlagHelp)
 	}
 
 	// Register flags
@@ -468,6 +498,9 @@ func validateActionInput(cmd *cobra.Command, args []string, action Action) error
 	if err := validateBugsAndFeaturesStatusChange(cmd, args, action); err != nil {
 		return err
 	}
+	if err := validateRadioWorkorderDraftInput(cmd, args, action); err != nil {
+		return err
+	}
 	if _, err := exactDecimalFlags(cmd, action); err != nil {
 		return err
 	}
@@ -497,6 +530,15 @@ func validateActionInput(cmd *cobra.Command, args []string, action Action) error
 				return fmt.Errorf("--%s accepts at most %d values", flag.Name, flag.MaxItems)
 			}
 		}
+		if flag.Type == "int" && (flag.MinValue > 0 || flag.MaxValue > 0) {
+			value, _ := cmd.Flags().GetInt(flag.Name)
+			if flag.MinValue > 0 && value < flag.MinValue {
+				return fmt.Errorf("--%s must be at least %d", flag.Name, flag.MinValue)
+			}
+			if flag.MaxValue > 0 && value > flag.MaxValue {
+				return fmt.Errorf("--%s must be at most %d", flag.Name, flag.MaxValue)
+			}
+		}
 		if flag.MustBeTrue {
 			value, _ := cmd.Flags().GetBool(flag.Name)
 			if !value {
@@ -507,6 +549,12 @@ func validateActionInput(cmd *cobra.Command, args []string, action Action) error
 			value, _ := cmd.Flags().GetString(flag.Name)
 			if _, err := formatStrongETag(value); err != nil {
 				return fmt.Errorf("invalid --%s: %w", flag.Name, err)
+			}
+		}
+		if flag.Timestamp {
+			value, _ := cmd.Flags().GetString(flag.Name)
+			if _, err := time.Parse(time.RFC3339, value); err != nil {
+				return fmt.Errorf("invalid --%s: use a date, time and timezone, for example 2027-01-10T08:00:00Z", flag.Name)
 			}
 		}
 		if len(flag.AllowedValues) > 0 {
@@ -714,6 +762,12 @@ func containsExact(values []string, candidate string) bool {
 }
 
 func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Action, apiClient *client.APIClient, logger *logging.Logger, outputFormat *string, export *ExportConfig) error {
+	return runAction(cmd, args, domain, action, apiClient, logger, outputFormat, export, nil)
+}
+
+// runAction sends one action. acceptedCredits is set only when a paid AI action is sent again after
+// the person approved a changed price; nil makes a paid action ask first.
+func runAction(cmd *cobra.Command, args []string, domain *Domain, action Action, apiClient *client.APIClient, logger *logging.Logger, outputFormat *string, export *ExportConfig, acceptedCredits *int) error {
 	decimals, decimalErr := exactDecimalFlags(cmd, action)
 	if decimalErr != nil {
 		return decimalErr
@@ -925,6 +979,7 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 		queryParams["take"] = take
 	}
 
+	prepareRadioWorkorderDraftAnswer(action, toolArgs)
 	if err := prepareCalendarMove(action, toolArgs); err != nil {
 		return err
 	}
@@ -934,7 +989,19 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 	if err := validateSisterQuery(action, toolArgs, queryParams); err != nil {
 		return err
 	}
+	if err := prepareSafetyRequest(cmd, action, toolArgs, queryParams); err != nil {
+		return err
+	}
+	if err := prepareAssetStop(action, toolArgs, queryParams); err != nil {
+		return err
+	}
+	if err := validateMaintenanceTuningQuery(action, queryParams); err != nil {
+		return err
+	}
 	if err := validateRepairReview(action, toolArgs); err != nil {
+		return err
+	}
+	if err := validateComplianceResult(action, toolArgs); err != nil {
 		return err
 	}
 	bundle, bundleErr := prepareWarrantyBundle(cmd, action, args, apiClient)
@@ -960,6 +1027,9 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 		return err
 	}
 	if err := validateWorkorderPackAction(action, toolArgs, queryParams); err != nil {
+		return err
+	}
+	if err := validateWorkorderVisitAction(action, toolArgs); err != nil {
 		return err
 	}
 	if err := validateStockLotAction(action, toolArgs, queryParams); err != nil {
@@ -993,12 +1063,48 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 		return err
 	}
 
+	if action.CustomerPortal {
+		if err := apiClient.UsePortalCustomer(); err != nil {
+			return err
+		}
+	}
+
 	secretPath, err := responseSecretPath(cmd, action)
 	if err != nil {
 		return err
 	}
 
 	rosterAsset := fmt.Sprint(toolArgs["assetGuid"])
+
+	price, paid := aiPrices[domain.Name+"/"+action.Name]
+	paid = paid && (price.free == nil || !price.free(toolArgs))
+	if paid {
+		if acceptedCredits == nil {
+			credits, err := approveAIPrice(cmd, price, apiClient, domain, action, toolArgs)
+			if err != nil {
+				return err
+			}
+			acceptedCredits = &credits
+		}
+		if price.accept != nil {
+			price.accept(toolArgs, *acceptedCredits)
+		}
+		// Endpoints that do not read the approved price ignore the query field. MCP tools reject
+		// unknown arguments, so it is never sent there.
+		if !action.MCPOnly {
+			queryParams["acceptedCredits"] = *acceptedCredits
+		}
+	}
+	// reviewPaid explains a missing AI answer, or sends the action again at a newly approved price.
+	reviewPaid := func(quote *aiprice.Quote, failure error) (resent bool, err error) {
+		if quote == nil {
+			return false, failure
+		}
+		if err := approveChangedPrice(cmd, *quote); err != nil {
+			return false, err
+		}
+		return true, runAction(cmd, args, domain, action, apiClient, logger, outputFormat, export, &quote.Credits)
+	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
@@ -1016,7 +1122,14 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 			return err
 		}
 	}
-	if action.MCPOnly {
+	continueByPerson := false
+	if action.PersonDecision {
+		continueByPerson, err = needsPersonContinuation(apiClient)
+		if err != nil {
+			return err
+		}
+	}
+	if action.MCPOnly || continueByPerson {
 		if len(headers) > 0 || len(queryParams) > 0 || uploadPath != "" {
 			return fmt.Errorf("MCP-only action %s cannot use REST headers, query flags, or uploads", action.Name)
 		}
@@ -1024,7 +1137,17 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 		logger.Debug("calling MCP tool %s with args %v", toolName, loggedArgsForAction(action, toolArgs))
 		result, err = apiClient.CallTool(ctx, toolName, toolArgs)
 		if err != nil {
+			if paid {
+				_, err = reviewPaid(aiprice.ReviewError(err))
+			}
 			return err
+		}
+		if continueByPerson {
+			result, err = personContinuation(result, toolArgs["visitGuid"])
+			if err != nil {
+				return err
+			}
+			fmt.Fprintln(cmd.ErrOrStderr(), "Not accepted. A signed-in person must open reviewUrl and decide.")
 		}
 	} else {
 		// Build REST endpoint path from domain and action. Path-template placeholders
@@ -1085,10 +1208,17 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 			result, err = apiClient.CallREST(ctx, httpMethod, restPath, toolArgs, headers, action.Name)
 		}
 		if err != nil {
+			if paid {
+				_, err = reviewPaid(aiprice.ReviewError(err))
+				return err
+			}
 			if isSafetyRoster(action) {
 				return rosterUnavailable(err)
 			}
-			return explainReadinessError(action, err)
+			if action.explainError != nil {
+				return action.explainError(err)
+			}
+			return explainSafetyError(action, toolArgs, explainReadinessError(action, err))
 		}
 	}
 
@@ -1102,12 +1232,23 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 		return printMachineRoster(action, rosterAsset, output.ParseFormat(*outputFormat), result)
 	}
 
+	if domain.Name == "accounting-link" {
+		if result, err = accountingLinkResult(action, result); err != nil {
+			return err
+		}
+	}
+
 	if bundle != nil {
 		written, bundleErr := bundle.write(result)
 		if bundleErr != nil {
 			return bundleErr
 		}
-		summary, _ := json.Marshal(map[string]any{"path": bundle.output, "bytes": written, "reviewRequired": true, "submitted": false, "maturity": "Preview"})
+		var deadline any
+		if bundle.deadline != "" {
+			deadline = bundle.deadline
+		}
+		summary, _ := json.Marshal(map[string]any{"path": bundle.output, "bytes": written, "reviewRequired": true, "submitted": false, "maturity": "Preview",
+			"claimDeadlineKnown": bundle.deadline != "", "claimDeadline": deadline})
 		return output.Print(output.ParseFormat(*outputFormat), summary)
 	}
 
@@ -1119,6 +1260,23 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 				return pollErr
 			}
 			result = polled
+		}
+	}
+
+	if paid {
+		resent, reviewErr := reviewPaid(aiprice.Review(result))
+		if resent {
+			return reviewErr
+		}
+		if reviewErr != nil {
+			// Scripts still get the answer body, and people still get anything that works without AI.
+			format := output.ParseFormat(*outputFormat)
+			if format != output.FormatTable || hasAnswerContent(result) {
+				if err := output.Print(format, result); err != nil {
+					return err
+				}
+			}
+			return reviewErr
 		}
 	}
 
@@ -1161,6 +1319,9 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 	if action.ToolName == "UteamupWorkorderComplete" && toolArgs["resolveLinkedAlert"] == true {
 		reportLinkedAlert(ctx, cmd.ErrOrStderr(), apiClient, args[0])
 	}
+	result = showUnknownValues(action, result, output.FormatJSON)
+	// Deferred so an open question is the last thing shown, below the result.
+	defer printRadioWorkorderDraftNotice(cmd.ErrOrStderr(), action, result)
 	if action.shapeResult != nil {
 		if result, err = action.shapeResult(result); err != nil {
 			return err
@@ -1169,11 +1330,17 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 
 	// Export JSON to file if enabled
 	if export != nil && export.Enabled && result != nil && !action.DisableResponseExport {
-		if exportErr := exportJSON(export, domain.Name, action.Name, result, logger); exportErr != nil {
+		exportName := action.Name
+		if action.CustomerPortal {
+			// "requests list" and "visits list" must not overwrite each other's file.
+			exportName = action.Group + "_" + action.Name
+		}
+		if exportErr := exportJSON(export, domain.Name, exportName, result, logger); exportErr != nil {
 			logger.Warn("failed to export JSON: %v", exportErr)
 		}
 	}
 
+	noteAlreadyRecorded(cmd.ErrOrStderr(), action, result)
 	format := output.ParseFormat(*outputFormat)
 	if format == output.FormatTable && action.FormatHuman != nil {
 		if text, formatErr := action.FormatHuman(result); formatErr == nil {
@@ -1184,7 +1351,20 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 	if action.TableView != nil && format == output.FormatTable {
 		return action.TableView(cmd.OutOrStdout(), result, viewArgs)
 	}
-	return printActionResult(action, format, presentWaitingRows(action, format, result))
+	if result, err = presentSafetyResult(cmd, action, format, result); err != nil {
+		return err
+	}
+	if action.ToolName == visitCreateTool {
+		result = presentVisitInvitation(cmd.ErrOrStderr(), format, result)
+	}
+	if action.renderTable != nil && format == output.FormatTable {
+		return action.renderTable(os.Stdout, result)
+	}
+	result = showUnknownValues(action, result, format)
+	if err := printActionResult(action, format, presentWaitingRows(action, format, result)); err != nil || format != output.FormatTable {
+		return err
+	}
+	return printFilingDeadlines(os.Stdout, action, result)
 }
 
 // pollWaitInterval and pollWaitTimeout bound a --wait run. The interval is long enough

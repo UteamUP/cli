@@ -8,6 +8,11 @@ func init() {
 	runGuid := ArgDef{Name: "runGuid", Description: "Run GUID", Required: true, Type: "non-empty-uuid"}
 	approvalGuid := ArgDef{Name: "requestGuid", Description: "Request GUID from the notification or approvals list (distinct from the workflow run GUID)", Required: true, Type: "non-empty-uuid"}
 
+	repairDecision := []ArgDef{
+		automationGuid,
+		{Name: "recoveryGuid", Description: "Repair GUID you reviewed with workflow-diagnose", Required: true, Type: "non-empty-uuid"},
+		{Name: "expectedUpdatedAt", Description: "expectedUpdatedAt from the same review", Required: true, Type: "string"},
+	}
 	Register(&Domain{Name: "automation", Aliases: []string{"automations", "workflow", "workflows"}, Description: "Manage automations, publish workflows and follow their runs", APIPath: "/api/automation", Actions: append([]Action{
 		{Name: "list", HTTPMethod: "POST", Description: "List automations (paged); archived automations are hidden unless you pass --archived", ToolName: "UteamupAutomationSearch", RESTPath: "search", Args: []ArgDef{
 			{Name: "nameFilter", Description: "Partial, case-insensitive name filter", Type: "string"},
@@ -37,6 +42,9 @@ func init() {
 		}},
 		{Name: "state", HTTPMethod: "GET", Description: "Published version, failures and secrets state", ToolName: "UteamupAutomationState", RESTPath: "by-guid/{externalGuid}/state", Args: []ArgDef{automationGuid}},
 		{Name: "versions", HTTPMethod: "GET", Description: "Published version history", ToolName: "UteamupAutomationVersions", RESTPath: "by-guid/{externalGuid}/versions", Args: []ArgDef{automationGuid}},
+		{Name: "workflow-diagnose", HTTPMethod: "GET", Description: "Why an IT workflow is failing and any proposed repair (free). Compares history only, runs nothing and proves nothing. Requires Automation.View and ITManagement.View", ToolName: "UteamupAutomationWorkflowDiagnose", RESTPath: "by-guid/{externalGuid}/recovery", RejectExtraArgs: true, Args: []ArgDef{automationGuid}},
+		{Name: "workflow-approve-repair", HTTPMethod: "POST", Description: "Publish the repair you reviewed and turn the workflow on. Requires Automation.Update and Automation.Publish and a person signed in as themselves", ToolName: "UteamupAutomationWorkflowApproveRepair", RESTPath: "by-guid/{externalGuid}/recovery/approve", RejectExtraArgs: true, Args: repairDecision},
+		{Name: "workflow-rollback-repair", HTTPMethod: "POST", Description: "Undo an active repair and leave the workflow paused. Requires Automation.Update and Automation.Publish and a person signed in as themselves", ToolName: "UteamupAutomationWorkflowRollbackRepair", RESTPath: "by-guid/{externalGuid}/recovery/rollback", RejectExtraArgs: true, Args: repairDecision},
 		{Name: "trigger", HTTPMethod: "POST", Description: "Start one automation by hand", ToolName: "UteamupAutomationTrigger", RESTPath: "by-guid/{externalGuid}/trigger", Args: []ArgDef{
 			automationGuid,
 			{Name: "entityType", Description: "Entity type the run is about (e.g. Workorder)", Type: "string"},
@@ -58,6 +66,14 @@ func init() {
 			{Name: "days", Description: "Window in days (default 14, max 90)", Type: "int", QueryName: "days"},
 		}},
 		{Name: "catalog", HTTPMethod: "GET", Description: "Triggers, actions and node types the builder may use", ToolName: "UteamupAutomationCatalog", RESTPath: "catalog"},
+		{Name: "api-services", HTTPMethod: "GET", Description: "Services a workflow step may call, with their allowed requests. Keys are never returned. Requires ITManagement.View", ToolName: "UteamupAutomationApiServicesList", RESTPath: "api-services", RejectExtraArgs: true},
+		{Name: "http-step-test", HTTPMethod: "POST", Description: "Test one API step. GET runs for real; requests that write are never sent and read sampleResponse instead. Requires Automation.Create and ITManagement.View", ToolName: "UteamupAutomationHttpStepTest", RESTPath: "http-step/test", RejectExtraArgs: true, Flags: []FlagDef{
+			{Name: "config-file", BodyName: "config", Description: "JSON file with serviceGuid, method, path, query, body, values, rows and sampleResponse. Never put a key in it", Required: true, Type: "string", JSONFile: true},
+			{Name: "inputs-file", BodyName: "inputs", Description: "JSON object with example text for the {{names}} the step uses", Type: "string", JSONFile: true},
+		}},
+		{Name: "http-step-values", HTTPMethod: "POST", Description: "List the values a sample JSON answer offers. Calls no other service and uses no AI credits. Requires Automation.Create", ToolName: "UteamupAutomationHttpStepValues", RESTPath: "http-step/suggest-values", RejectExtraArgs: true, Flags: []FlagDef{
+			{Name: "sample-response", Description: "Sample JSON answer of up to 16000 characters. Remove keys and personal data first", Required: true, Type: "string", Sensitive: true},
+		}},
 		{Name: "settings", HTTPMethod: "GET", Description: "Tenant automation settings and limits", ToolName: "UteamupAutomationSettings", RESTPath: "settings"},
 		{Name: "pause", HTTPMethod: "POST", Description: "Pause every automation for the tenant", ToolName: "UteamupAutomationPause", RESTPath: "settings/pause", Args: []ArgDef{
 			{Name: "reason", Description: "Why automations are paused", Type: "string"},

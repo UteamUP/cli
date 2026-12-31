@@ -457,6 +457,37 @@ Set `SecretResponseField`, `SecretOutputFlag` and `DisableResponseExport` on the
 secret there with owner-only access and removes it from the output. Do not print such a secret:
 table output cuts values at 60 characters, and terminal logs keep the rest.
 
+### Radio calls as work order drafts
+
+- `uteamup radio call-to-workorder <recordingGuid>`, or exactly one of `--transmission <guid>`,
+  `--channel-guid <guid>` or `--channel "channel 2"` (the channel's latest call).
+- `uteamup radio workorder-drafts [--status Pending|Approved|Rejected|All]` lists drafts.
+- `uteamup radio workorder-draft-asset <draftGuid> --revision <n> (--asset-guid <guid> | --none)`
+  answers which machine it is. Never guess; ask a person.
+
+No command approves or rejects a draft: a person does that in the web or mobile app. The open
+question and this rule are printed on stderr, so stdout stays parseable. The company switch is
+`workorderDraftsEnabled` in the `radio policy --file` JSON and needs `transcriptionEnabled`.
+
+### Stock desk
+
+`cmd/stock_desk.go` holds `stock desk` and `stock desk undo`. Keep these boundaries:
+
+- Never add a flag that confirms or undoes without a person in a terminal, and never output `confirmationToken`.
+- Create one `operationGuid` per batch and keep it for every question, new preview and resend.
+- Never resend `undo` without a GUID, because it could undo an earlier batch. Never resend `prepare/read`, because it costs credits.
+- Translate `questions[].code` in `deskQuestions`. The server's English text is only shown as a detail.
+- Show `PendingApproval` as waiting, never as recorded.
+
+### Idle stock
+
+`cmd/stock_sleeping.go` holds `stock sleeping`, `stock keep` and `stock sell`. Keep these boundaries:
+
+- Show amounts per currency, never a sum across currencies. Show a missing price as missing, never 0.
+- `sell` only uses `/decision` with an API key. Never call `/sell` from the CLI, and never say an item was sold.
+- The server confirms a signed-in `keep`, so never add a flag that skips the person in a terminal.
+- Report `proposal` or `decision` from the server's answer, not what the user asked for.
+
 ### Cancelling a Bugs & Features report
 
 `uteamup bugsandfeatures update-status <guid> Cancelled --expected-from-status <current status> [--note "..."]`

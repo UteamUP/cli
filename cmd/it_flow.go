@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -41,7 +42,7 @@ func newITFlowCommand(factory func() (*client.APIClient, error), format *string)
 	}
 	root := &cobra.Command{
 		Use: "flow", Aliases: []string{"flows"}, Args: cobra.NoArgs,
-		Short: "Draft, review, test, publish and follow IT workflows",
+		Short: "Draft, review, test, publish, follow and repair IT workflows",
 		Long: `Draft, review, test, publish and follow IT workflows. These are the same workflows as in the web
 builder, with the same roles, plan and AI credits. Nothing is published automatically.
 
@@ -58,16 +59,21 @@ resource. Later nodes can use Step_<nodeId>_resourceGuid, _resourceType, _lastSe
 _lastHeartbeatAtUtc and _hasHeartbeat.`,
 		Example: `  ut it flow create --from "When a server alert opens, read the server and notify the IT team" --max-credits 5
   ut it flow show <flow-guid>
+  ut it flow step add http <flow-guid> --config step.json --after <node-id>
   ut it flow edit <flow-guid> --instruction "Wait 10 minutes before notifying" --max-credits 5
   ut it flow test <flow-guid>
   ut it flow publish <flow-guid>
   ut it flow run <flow-guid>
   ut it flow runs <flow-guid> --status failed
   ut it flow detail <run-guid>
-  ut it flow rerun <run-guid> --step <step-guid>`,
+  ut it flow rerun <run-guid> --step <step-guid>
+  ut it flow diagnose <flow-guid>
+  ut it flow versions <flow-guid>
+  ut it flow approve <flow-guid>
+  ut it flow rollback <flow-guid>`,
 	}
 	root.AddCommand(f.price(), f.create(), f.apply(), f.show(), f.edit(), f.test(), f.publish(),
-		f.run(), f.runs(), f.detail(), f.rerun())
+		f.run(), f.runs(), f.detail(), f.rerun(), f.diagnose(), f.versions(), f.approve(), f.rollback(), f.step())
 	return root
 }
 
@@ -480,6 +486,60 @@ func (r *flowReview) current(updatedAt string) error {
 	return nil
 }
 
+// flowChangeReview is a proposed graph compared with the draft, and saved when the person confirmed it.
+type flowChangeReview struct {
+	changes    []flowChange
+	validation flowValidation
+	revision   string
+	saved      bool
+}
+
+func reviewFlowChange(ctx context.Context, api *client.APIClient, id string, draft *flowDraft, before *flowGraph,
+	proposed json.RawMessage, review flowReview) (*flowChangeReview, error) {
+	after, err := parseFlowGraph(proposed)
+	if err != nil {
+		return nil, err
+	}
+	change := &flowChangeReview{changes: diffFlow(before, after), revision: draft.UpdatedAt}
+	if err = flowCall(ctx, api, http.MethodPost, "/by-guid/"+id+"/validate",
+		map[string]any{"workflowDefinitionJson": string(proposed)}, &change.validation); err != nil {
+		return nil, err
+	}
+	if !review.confirm || len(change.changes) == 0 {
+		return change, nil
+	}
+	var result struct {
+		UpdatedAt string `json:"updatedAt"`
+	}
+	err = flowCall(ctx, api, http.MethodPut, "/by-guid/"+id+"/workflow",
+		map[string]any{"workflowDefinitionJson": string(proposed), "expectedUpdatedAt": review.revision}, &result)
+	if flowStatus(err) == http.StatusConflict {
+		return nil, errFlowChanged
+	}
+	if err != nil {
+		return nil, unconfirmed(err, "ut it flow show "+id)
+	}
+	change.revision, change.saved = result.UpdatedAt, true
+	return change, nil
+}
+
+func (c *flowChangeReview) report(id string) map[string]any {
+	return map[string]any{"automationGuid": id, "changes": c.changes, "validation": c.validation,
+		"updatedAt": c.revision, "saved": c.saved, "published": false}
+}
+
+// print shows the change and, when it is not saved, the exact command that saves it.
+func (c *flowChangeReview) print(out io.Writer, id, command string) {
+	printFlowChanges(out, c.changes)
+	printFlowValidation(out, &c.validation)
+	switch {
+	case c.saved:
+		fmt.Fprintf(out, "\nDraft saved, not published. Next: ut it flow test %s\n", id)
+	case len(c.changes) > 0:
+		fmt.Fprintf(out, "\nNot saved. To save this change:\n  ut it flow %s --confirm --expected-updated-at %s\n", command, shellQuote(c.revision))
+	}
+}
+
 func (f flowCLI) edit() *cobra.Command {
 	var instruction, file, generation string
 	var spend flowSpend
@@ -564,33 +624,11 @@ Each review prints the exact command that saves it.`,
 			if generated != nil {
 				proposed = generated.Definition
 			}
-			after, err := parseFlowGraph(proposed)
+			change, err := reviewFlowChange(cmd.Context(), api, id, draft, before, proposed, review)
 			if err != nil {
 				return err
 			}
-			changes := diffFlow(before, after)
-			var validation flowValidation
-			if err = flowCall(cmd.Context(), api, http.MethodPost, "/by-guid/"+id+"/validate",
-				map[string]any{"workflowDefinitionJson": string(proposed)}, &validation); err != nil {
-				return err
-			}
-
-			revision, saved := draft.UpdatedAt, false
-			if review.confirm && len(changes) > 0 {
-				var result struct {
-					UpdatedAt string `json:"updatedAt"`
-				}
-				err = flowCall(cmd.Context(), api, http.MethodPut, "/by-guid/"+id+"/workflow",
-					map[string]any{"workflowDefinitionJson": string(proposed), "expectedUpdatedAt": review.revision}, &result)
-				if flowStatus(err) == http.StatusConflict {
-					return errFlowChanged
-				}
-				if err != nil {
-					return unconfirmed(err, "ut it flow show "+id)
-				}
-				revision, saved = result.UpdatedAt, true
-			}
-			result := map[string]any{"automationGuid": id, "changes": changes, "validation": validation, "updatedAt": revision, "saved": saved, "published": false}
+			result := change.report(id)
 			if generated != nil {
 				result["generation"] = generated
 			}
@@ -599,14 +637,7 @@ Each review prints the exact command that saves it.`,
 				if instruction != "" {
 					printFlowNotes(out, generated)
 				}
-				printFlowChanges(out, changes)
-				printFlowValidation(out, &validation)
-				switch {
-				case saved:
-					fmt.Fprintf(out, "\nDraft saved, not published. Next: ut it flow test %s\n", id)
-				case len(changes) > 0:
-					fmt.Fprintf(out, "\nNot saved. To save this change:\n  ut it flow edit %s %s --confirm --expected-updated-at %s\n", id, source, shellQuote(revision))
-				}
+				change.print(out, id, "edit "+id+" "+source)
 			})
 		},
 	}
