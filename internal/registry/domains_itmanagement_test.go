@@ -30,28 +30,32 @@ func TestITManagementDomainMirrorsMCPTools(t *testing.T) {
 		t.Fatal("expected itmanagement domain to be registered")
 	}
 	expected := map[string]string{
-		"dashboard":          "UteamupITManagementDashboard",
-		"alerts":             "UteamupITManagementAlertsList",
-		"alert":              "UteamupITManagementAlertGet",
-		"alert-ack":          "UteamupITManagementAlertAcknowledge",
-		"alert-resolve":      "UteamupITManagementAlertResolve",
-		"rules":              "UteamupITManagementRulesList",
-		"rule-get":           "UteamupITManagementRuleGet",
-		"rule-data-status":   "UteamupITManagementRuleDataStatus",
-		"rule-create":        "UteamupITManagementRuleCreate",
-		"rule-update":        "UteamupITManagementRuleUpdate",
-		"rule-test":          "UteamupITManagementRuleSimulate",
-		"rule-enable":        "UteamupITManagementRuleSetActive",
-		"rule-disable":       "UteamupITManagementRuleSetActive",
-		"rule-delete":        "UteamupITManagementRuleDelete",
-		"connections":        "UteamupITManagementConnectionsList",
-		"connections-quota":  "UteamupITManagementConnectionsQuota",
-		"resources":          "UteamupITManagementResourcesList",
-		"resource-children":  "UteamupITManagementResourceChildren",
-		"resource-proposals": "UteamupITManagementResourceProposals",
-		"servicemap":         "UteamupITManagementServiceMapSummary",
-		"flows":              "UteamupITManagementFlowsSummary",
-		"activity":           "UteamupITManagementActivityLog",
+		"dashboard":                 "UteamupITManagementDashboard",
+		"alerts":                    "UteamupITManagementAlertsList",
+		"alert":                     "UteamupITManagementAlertGet",
+		"alert-ack":                 "UteamupITManagementAlertAcknowledge",
+		"alert-resolve":             "UteamupITManagementAlertResolve",
+		"alert-to-workorder":        "UteamupITAlertToWorkorder",
+		"alert-workorder-preview":   "UteamupITWorkorderPreview",
+		"problem-to-workorder":      "UteamupITProblemToWorkorder",
+		"problem-workorder-preview": "UteamupITProblemWorkorderPreview",
+		"rules":                     "UteamupITManagementRulesList",
+		"rule-get":                  "UteamupITManagementRuleGet",
+		"rule-data-status":          "UteamupITManagementRuleDataStatus",
+		"rule-create":               "UteamupITManagementRuleCreate",
+		"rule-update":               "UteamupITManagementRuleUpdate",
+		"rule-test":                 "UteamupITManagementRuleSimulate",
+		"rule-enable":               "UteamupITManagementRuleSetActive",
+		"rule-disable":              "UteamupITManagementRuleSetActive",
+		"rule-delete":               "UteamupITManagementRuleDelete",
+		"connections":               "UteamupITManagementConnectionsList",
+		"connections-quota":         "UteamupITManagementConnectionsQuota",
+		"resources":                 "UteamupITManagementResourcesList",
+		"resource-children":         "UteamupITManagementResourceChildren",
+		"resource-proposals":        "UteamupITManagementResourceProposals",
+		"servicemap":                "UteamupITManagementServiceMapSummary",
+		"flows":                     "UteamupITManagementFlowsSummary",
+		"activity":                  "UteamupITManagementActivityLog",
 	}
 	for _, action := range domain.Actions {
 		if tool, ok := expected[action.Name]; ok {
@@ -446,6 +450,16 @@ func TestITManagementRuleActionsRejectInvalidInputBeforeSending(t *testing.T) {
 		{"rule-delete", codingTestGUID},
 		{"rule-delete", codingTestGUID, "--confirm=false"},
 		{"rule-delete", "not-a-guid", "--confirm"},
+		{"rule-create", "--name", "x", "--workorder-after-minutes", "soon"},
+		{"alerts", "--workorder-guid", "nope"},
+		{"alert-to-workorder"},
+		{"alert-to-workorder", "not-a-guid"},
+		{"alert-to-workorder", codingTestGUID, "--existing-workorder-guid", "nope"},
+		{"alert-to-workorder", codingTestGUID, "--additional-alert-guid", strings.Repeat(codingTestGUID+",", 200) + codingTestGUID},
+		{"alert-workorder-preview", emptyUUIDValue},
+		{"problem-to-workorder", "not-a-guid"},
+		{"problem-to-workorder", codingTestGUID, "--workorder-template-guid", emptyUUIDValue},
+		{"problem-workorder-preview", "not-a-guid"},
 	}
 	for _, args := range cases {
 		request, err := runCodingCommand(t, "itmanagement", args...)
@@ -456,4 +470,129 @@ func TestITManagementRuleActionsRejectInvalidInputBeforeSending(t *testing.T) {
 			t.Errorf("%v: sent %s %s", args, request.method, request.path)
 		}
 	}
+}
+
+func TestITManagementWorkorderActions(t *testing.T) {
+	t.Run("alert-to-workorder", func(t *testing.T) {
+		request, err := runCodingCommand(t, "itmanagement",
+			"alert-to-workorder", codingTestGUID,
+			"--workorder-template-guid", codingTestGUID,
+			"--knowledge-article-guid", codingTestGUID,
+			"--additional-alert-guid", codingTestGUID,
+			"--attempted-steps", "Restarted service",
+		)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if request.method != http.MethodPost || request.path != "/api/itmanagement/alerts/"+codingTestGUID+"/create-workorder" {
+			t.Fatalf("request = %s %s", request.method, request.path)
+		}
+		if request.body["workorderTemplateGuid"] != codingTestGUID {
+			t.Errorf("workorderTemplateGuid = %v, want %s", request.body["workorderTemplateGuid"], codingTestGUID)
+		}
+		if request.body["knowledgeArticleGuid"] != codingTestGUID {
+			t.Errorf("knowledgeArticleGuid = %v, want %s", request.body["knowledgeArticleGuid"], codingTestGUID)
+		}
+		if alerts, ok := request.body["additionalAlertGuids"].([]any); !ok || len(alerts) != 1 || alerts[0] != codingTestGUID {
+			t.Errorf("additionalAlertGuids = %v, want [%s]", request.body["additionalAlertGuids"], codingTestGUID)
+		}
+		if request.body["attemptedSteps"] != "Restarted service" {
+			t.Errorf("attemptedSteps = %v, want Restarted service", request.body["attemptedSteps"])
+		}
+	})
+
+	for _, kind := range []string{"alert", "problem"} {
+		t.Run(kind+" direct sends no options", func(t *testing.T) {
+			request, err := runCodingCommand(t, "itmanagement", kind+"-to-workorder", codingTestGUID)
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if request.path != "/api/itmanagement/"+kind+"s/"+codingTestGUID+"/create-workorder" || len(request.body) != 0 {
+				t.Errorf("request = %s %#v, want an empty body", request.path, request.body)
+			}
+		})
+		t.Run(kind+" links an existing work order", func(t *testing.T) {
+			request, err := runCodingCommand(t, "itmanagement", kind+"-to-workorder", codingTestGUID, "--existing-workorder-guid", codingTestGUID)
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if len(request.body) != 1 || request.body["existingWorkorderGuid"] != codingTestGUID {
+				t.Errorf("body = %#v, want only existingWorkorderGuid", request.body)
+			}
+		})
+	}
+
+	t.Run("problem-to-workorder request-only", func(t *testing.T) {
+		request, err := runCodingCommand(t, "itmanagement",
+			"problem-to-workorder", codingTestGUID,
+			"--request-only",
+		)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if request.method != http.MethodPost || request.path != "/api/itmanagement/problems/"+codingTestGUID+"/create-workorder" {
+			t.Fatalf("request = %s %s", request.method, request.path)
+		}
+		if request.body["requestOnly"] != true {
+			t.Errorf("requestOnly = %v, want true", request.body["requestOnly"])
+		}
+	})
+
+	t.Run("alert-workorder-preview", func(t *testing.T) {
+		request, err := runCodingCommand(t, "itmanagement", "alert-workorder-preview", codingTestGUID)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if request.method != http.MethodGet || request.path != "/api/itmanagement/alerts/"+codingTestGUID+"/workorder-preview" {
+			t.Fatalf("request = %s %s", request.method, request.path)
+		}
+	})
+
+	t.Run("problem-workorder-preview", func(t *testing.T) {
+		request, err := runCodingCommand(t, "itmanagement", "problem-workorder-preview", codingTestGUID)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if request.method != http.MethodGet || request.path != "/api/itmanagement/problems/"+codingTestGUID+"/workorder-preview" {
+			t.Fatalf("request = %s %s", request.method, request.path)
+		}
+	})
+
+	t.Run("alerts reverse list", func(t *testing.T) {
+		request, err := runCodingCommand(t, "itmanagement", "alerts", "--workorder-guid", codingTestGUID, "--include-detected")
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if request.method != http.MethodGet || request.path != "/api/itmanagement/alerts" {
+			t.Fatalf("request = %s %s", request.method, request.path)
+		}
+		if request.query.Get("workorderGuid") != codingTestGUID {
+			t.Errorf("workorderGuid = %q, want %s", request.query.Get("workorderGuid"), codingTestGUID)
+		}
+		if request.query.Get("includeDetected") != "true" {
+			t.Errorf("includeDetected = %q, want true", request.query.Get("includeDetected"))
+		}
+	})
+
+	t.Run("rule-create new workorder fields", func(t *testing.T) {
+		request, err := runCodingCommand(t, "itmanagement",
+			"rule-create",
+			"--name", "Auto WO rule",
+			"--workorder-after-minutes", "30",
+			"--workorder-on-automation-failure",
+			"--automation-guid", codingTestGUID,
+		)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if request.method != http.MethodPost || request.path != "/api/itmanagement/rules" {
+			t.Fatalf("request = %s %s", request.method, request.path)
+		}
+		if request.body["workorderAfterMinutes"] != float64(30) {
+			t.Errorf("workorderAfterMinutes = %v, want 30", request.body["workorderAfterMinutes"])
+		}
+		if request.body["workorderOnAutomationFailure"] != true {
+			t.Errorf("workorderOnAutomationFailure = %v, want true", request.body["workorderOnAutomationFailure"])
+		}
+	})
 }

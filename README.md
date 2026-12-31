@@ -1030,3 +1030,19 @@ validation gate. Completed activities require their actual event instant;
 informational notes require context and a follow-up decision. Unknown facts
 must follow the server's explicit disposition rules. Inspect `entryReceipt`
 before claiming success, and repair a failed attachment on the saved GUID.
+
+### Work orders from IT alerts and problems
+
+```bash
+uteamup it alert-workorder-preview <alert-guid>       # what the work order would contain
+uteamup it alert-to-workorder <alert-guid>            # create directly, no template needed
+uteamup it problem-to-workorder <problem-guid> --existing-workorder-guid <guid>  # link instead
+uteamup it problem-to-workorder <problem-guid> --request-only  # only ask for one in the inbox
+uteamup it alerts --workorder-guid <guid> --include-detected   # alerts behind a work order
+```
+
+Both `-to-workorder` commands also take `--workorder-template-guid`,
+`--knowledge-article-guid`, `--additional-alert-guid` (repeatable, up to 200) and
+`--attempted-steps`. The server checks permissions and rejects `--request-only`
+together with create or link options. Alert rules accept `--workorder-after-minutes`
+(1-10080) and `--workorder-on-automation-failure`, which needs `--automation-guid`.
