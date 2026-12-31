@@ -220,6 +220,8 @@ type Action struct {
 	// DisableResponseExport prevents the profile-level JSON export feature
 	// from persisting secret-bearing responses such as transfer challenges.
 	DisableResponseExport bool
+	// shapeResult rewrites a successful response before it is exported or printed.
+	shapeResult func(json.RawMessage) (json.RawMessage, error)
 	// PollWaitFlag names a LocalOnly boolean flag that turns an action which queues
 	// background work into a blocking one. After the action's own call returns, the CLI
 	// re-reads the queued record until PollStatusField holds one of
@@ -400,6 +402,10 @@ func buildActionCommand(domain *Domain, action Action, apiClientFactory APIClien
 		if flag.Required && !flag.Sensitive {
 			_ = cmd.MarkFlagRequired(flag.Name)
 		}
+	}
+
+	if domain.Name == "workorder" && action.Name == "create" {
+		addWorkorderPlanDryRun(cmd, domain, action, apiClientFactory, logger, outputFormat, export)
 	}
 
 	return cmd
@@ -1099,6 +1105,12 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 		}
 		// The body is a file, not JSON, so the profile JSON export is skipped.
 		return output.Print(output.ParseFormat(*outputFormat), summary)
+	}
+
+	if action.shapeResult != nil {
+		if result, err = action.shapeResult(result); err != nil {
+			return err
+		}
 	}
 
 	// Export JSON to file if enabled
