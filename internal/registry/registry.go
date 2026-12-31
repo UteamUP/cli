@@ -907,6 +907,9 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 	if err := validateRepairReview(action, toolArgs); err != nil {
 		return err
 	}
+	if err := validateCreditRequestAnswer(action, toolArgs); err != nil {
+		return err
+	}
 	if err := validateWorkorderMoveAction(action, toolArgs); err != nil {
 		return err
 	}

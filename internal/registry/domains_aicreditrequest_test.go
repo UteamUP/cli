@@ -37,10 +37,12 @@ func TestAiCreditRequestDomainRegistered(t *testing.T) {
 
 func TestAiCreditRequestActionsWired(t *testing.T) {
 	expected := map[string]string{
-		"submit":  "UteamupAiCreditRequestSubmit",
-		"mine":    "UteamupAiCreditRequestMine",
-		"pending": "UteamupAiCreditRequestPending",
-		"reject":  "UteamupAiCreditRequestReject",
+		"submit":         "UteamupAiCreditRequestSubmit",
+		"mine":           "UteamupAiCreditRequestMine",
+		"pending":        "UteamupAiCreditRequestPending",
+		"reject":         "UteamupAiCreditRequestReject",
+		"answer":         "UteamupAiCreditRequestAnswer",
+		"answer-options": "UteamupAiCreditRequestAnswerOptions",
 	}
 	d := findAiCreditRequestDomain(t)
 	if len(d.Actions) != len(expected) {
@@ -116,5 +118,49 @@ func TestAiCreditRequestPendingWiring(t *testing.T) {
 	}
 	if len(pending.Args) != 0 {
 		t.Errorf("pending must take no positional args, got %+v", pending.Args)
+	}
+}
+
+func TestCreditRequestAnswerMustBeExplicit(t *testing.T) {
+	answer := findAiCreditRequestAction(t, "answer")
+	if !answer.JSONBody || answer.HTTPMethod != "POST" || answer.RESTPath != "{guid}/answer" || !answer.RejectExtraArgs || !answer.DisableResponseExport || answer.MCPOnly {
+		t.Fatal("expected an explicit REST-only answer")
+	}
+	var confirm, company, sensitive bool
+	for _, flag := range answer.Flags {
+		switch flag.Name {
+		case "confirm":
+			confirm = flag.Required && flag.MustBeTrue && flag.BodyName == "confirmed"
+		case "company-guid":
+			company = flag.Required && flag.BodyName == "tenantGuid" && flag.Type == "non-empty-uuid"
+		case "explanation":
+			sensitive = flag.Required && flag.Sensitive
+		}
+	}
+	if !confirm || !company || !sensitive {
+		t.Fatal("missing answer safeguards")
+	}
+	for _, args := range []map[string]any{
+		{"other": true, "explanation": "   "}, {"explanation": "Granted"},
+		{"explanation": "Granted", "grantGuid": "g"},
+		{"explanation": "Granted", "grantGuid": "g", "grantedAmount": 0},
+		{"explanation": "Another solution", "other": true, "grantGuid": "g", "grantedAmount": 500},
+	} {
+		if validateCreditRequestAnswer(*answer, args) == nil {
+			t.Error("accepted an invalid answer")
+		}
+	}
+	for _, args := range []map[string]any{
+		{"explanation": " Granted ", "grantGuid": "g", "grantedAmount": 500},
+		{"explanation": "Another solution", "other": true},
+	} {
+		if err := validateCreditRequestAnswer(*answer, args); err != nil {
+			t.Error(err)
+		}
+	}
+	options := findAiCreditRequestAction(t, "answer-options")
+	if options.HTTPMethod != "GET" || options.RESTPath != "{guid}/answer-options" ||
+		validateCreditRequestAnswer(*options, map[string]any{"page": 0}) == nil {
+		t.Fatal("expected paged read-only options")
 	}
 }
