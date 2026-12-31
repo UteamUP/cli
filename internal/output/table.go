@@ -113,8 +113,12 @@ var blockRenderedKeys = map[string]bool{
 func printObjectTable(obj map[string]any) error {
 	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
 
+	_, isComplianceSchedule := obj["awaitingResult"]
 	keys := collectColumns(obj)
 	for _, key := range keys {
+		if isComplianceSchedule && key == "results" {
+			continue
+		}
 		// Block-rendered keys are printed below the inline table so long lists
 		// and free-form text don't get truncated to 57 chars inline.
 		if blockRenderedKeys[key] {
@@ -125,6 +129,12 @@ func printObjectTable(obj map[string]any) error {
 
 	if err := w.Flush(); err != nil {
 		return err
+	}
+
+	if isComplianceSchedule {
+		if err := printComplianceResults(obj["results"]); err != nil {
+			return err
+		}
 	}
 
 	// Lifecycle choices are actionable response metadata, so render them before
@@ -155,6 +165,24 @@ func printObjectTable(obj map[string]any) error {
 	}
 
 	return nil
+}
+
+// printComplianceResults lists calibration or inspection results on their own rows,
+// so the result GUID that attach-certificate needs is readable in full.
+func printComplianceResults(value any) error {
+	items, _ := value.([]any)
+	rows := make([]map[string]any, 0, len(items))
+	for _, item := range items {
+		if result, ok := item.(map[string]any); ok {
+			rows = append(rows, map[string]any{
+				"guid": result["guid"], "outcome": result["outcome"], "performedAt": result["performedAt"],
+				"dueDateAfter": result["dueDateAfter"], "certificateNumber": result["certificateNumber"],
+				"certificateAttached": result["certificateDocumentGuid"] != nil,
+			})
+		}
+	}
+	fmt.Println("\nResults:")
+	return printArrayTable(rows)
 }
 
 func printTransitionAvailabilityBlock(value any) {

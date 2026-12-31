@@ -149,6 +149,30 @@ or work order. Keep them separate. An empty list means unknown.
 applies to that observation only. The command cannot start a sync,
 change a queue or establish whether a device is online.
 
+## Calibration and inspection results
+
+`calibration` is short for `asset-calibration`, `certification` for
+`asset-certification`. Both have the same commands:
+
+```bash
+ut calibration due --days 60
+ut calibration results <calibrationGuid>
+ut calibration record <calibrationGuid> --outcome Pass --measured-value "10.02 bar" --performed-at 2026-12-31
+ut calibration attach-certificate <calibrationGuid> <resultGuid> --certificate-document-guid <documentGuid>
+ut certification due
+ut certification record <certificationGuid> --outcome Conditional --notes "Replace the guard"
+```
+
+`due` lists overdue items first. Intervals in running hours or cycles have
+no due date and are not listed. `Pass` moves the due date. `Fail` and
+`Conditional` make the item due again at once. The same outcome on the
+same day is stored once, and `alreadyRecorded: true` means nothing was
+added. `awaitingResult` means the work order is finished but its result is
+not recorded. Upload the certificate as a document first. A signed-in
+person records a statutory interval in the app or on the web. There is no
+command for it, and UteamUP does not judge whether an interval satisfies
+the law.
+
 ## Recordings on work orders (Preview)
 
 The optional `WorkorderClips` switch starts off. The camera commands handle

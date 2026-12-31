@@ -910,6 +910,9 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 	if err := validateRepairReview(action, toolArgs); err != nil {
 		return err
 	}
+	if err := validateComplianceResult(action, toolArgs); err != nil {
+		return err
+	}
 	bundle, bundleErr := prepareWarrantyBundle(cmd, action, args, apiClient)
 	if bundleErr != nil {
 		return bundleErr
@@ -1108,6 +1111,7 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 		}
 	}
 
+	noteAlreadyRecorded(cmd.ErrOrStderr(), action, result)
 	format := output.ParseFormat(*outputFormat)
 	return output.Print(format, result)
 }
