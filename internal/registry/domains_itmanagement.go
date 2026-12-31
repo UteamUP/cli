@@ -273,6 +273,11 @@ func init() {
 					{Name: "max-nodes", BodyName: "maxNodes", Description: "Node cap applied after scoping (10-2000)", Type: "int", Default: 300},
 				},
 			},
+			itMapShowAction(),
+			itMapLinksAction(),
+			itMapImpactAction(),
+			itMapConfirmAction(),
+			itMapRejectAction(),
 			{
 				Name:        "flows",
 				Description: "List network flows over a window, optionally for one asset",

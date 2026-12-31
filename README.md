@@ -179,6 +179,53 @@ excluded. A missing delivery date cannot establish a delay. See the next 50 sour
 orders with `--page 2`. The summary covers all pages. Choose a shorter period if
 the full result exceeds the limit of 10,000 lines.
 
+## IT service map
+
+See which servers and network devices depend on each other, and how UteamUP knows.
+Reading needs the IT Management feature and `ITManagement.View`.
+
+```sh
+ut it map show
+ut it map show --view service
+ut it map links <asset-guid>
+ut it map impact <asset-guid>
+```
+
+`show` lists the assets, services and coverage. `links` lists the neighbours of one
+asset with ports and evidence:
+
+| Evidence | Meaning |
+|----------|---------|
+| Measured | Seen in traffic or on the network |
+| Recorded | Entered in UteamUP, not seen in traffic |
+| Guess | A question for you. Never used for impact |
+
+`impact` shows what an outage could affect. It uses only measured links that a person
+has confirmed, so an empty result does not prove that nothing is affected. The command
+says when the result is cut short.
+
+Review a proposed link with `links`, then decide with its proposal GUID:
+
+```sh
+ut it map confirm <proposal-guid> --confirm
+ut it map reject <proposal-guid> --reason notRelated --confirm
+```
+
+Reasons are `notRelated`, `monitoringOnly`, `temporary` and `other`. Decisions need
+`ITManagement.ServiceMap.Manage` and the Asset Groups feature. A rejected link cannot
+be confirmed later. "Not found" on a decision means that the link was already decided,
+cannot be confirmed (standby or hidden origin) or is outside your access.
+
+A suggested service is only a suggestion. If you agree, choose a name and create the
+group yourself with the asset GUIDs from `show`, or add them to an existing group:
+
+```sh
+ut asset-group create --name "Payroll" --kind System --member-asset-guid <asset-guid>
+ut asset-group members-add <group-guid> --asset-guid <asset-guid>
+```
+
+Use `-o json` for the complete response.
+
 ## Image Analysis
 
 AI-powered image analysis for bulk CMMS inventory onboarding. The CLI sends
