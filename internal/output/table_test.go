@@ -282,3 +282,13 @@ func TestTransitionAvailabilityRemainsOpaqueInJSONAndYAML(t *testing.T) {
 		t.Errorf("YAML output received human table decoration:\n%s", yamlOut)
 	}
 }
+
+func TestComplianceResultsKeepTheFullResultGuid(t *testing.T) {
+	const guid = "22222222-2222-4222-8222-222222222222"
+	out := captureStdout(t, func() {
+		_ = printTable([]byte(`{"scheduleGuid":"x","awaitingResult":true,"results":[{"guid":"` + guid + `","outcome":"Fail","certificateDocumentGuid":null}]}`))
+	})
+	if !strings.Contains(out, guid) || !strings.Contains(out, "Fail") {
+		t.Fatalf("results are not readable: %s", out)
+	}
+}

@@ -3,9 +3,10 @@ package registry
 func init() {
 	Register(&Domain{
 		Name:        "asset-calibration",
+		Aliases:     []string{"calibration", "calibrations"},
 		Description: "Manage asset calibration records",
 		APIPath:     "/api/assetcalibration",
-		Actions: []Action{
+		Actions: append([]Action{
 			{
 				Name:        "due-soon",
 				Description: "List calibrations due within a planning window",
@@ -85,6 +86,6 @@ func init() {
 					{Name: "calibrationGuid", Description: "Public calibration GUID", Required: true, Type: "string"},
 				},
 			},
-		},
+		}, complianceResultActions("calibration", "calibrationGuid", "UteamupAssetcalibration")...),
 	})
 }
