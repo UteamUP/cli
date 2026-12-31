@@ -220,6 +220,10 @@ type Action struct {
 	// DisableResponseExport prevents the profile-level JSON export feature
 	// from persisting secret-bearing responses such as transfer challenges.
 	DisableResponseExport bool
+	// SecretResponseField names a one-time secret in the response. It is saved to the new
+	// owner-only file named by the required SecretOutputFlag and never printed.
+	SecretResponseField string
+	SecretOutputFlag    string
 	// PollWaitFlag names a LocalOnly boolean flag that turns an action which queues
 	// background work into a blocking one. After the action's own call returns, the CLI
 	// re-reads the queued record until PollStatusField holds one of
@@ -521,6 +525,12 @@ func validateActionDefinition(action Action) error {
 			)
 		}
 	}
+	if action.SecretResponseField != "" || action.SecretOutputFlag != "" {
+		if action.SecretResponseField == "" || !action.DisableResponseExport ||
+			!declaresStringFlag(action.Flags, action.SecretOutputFlag) {
+			return fmt.Errorf("invalid action %s: a response secret needs an output flag and no response export", action.Name)
+		}
+	}
 	if action.UseDomainBasePath && action.RESTPath != "" {
 		return fmt.Errorf(
 			"invalid action %s: domain-base routing cannot use REST path overrides",
@@ -735,7 +745,7 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 			}
 			continue
 		}
-		if flag.LocalOnly {
+		if flag.LocalOnly || flag.Name == action.SecretOutputFlag {
 			continue
 		}
 		if flag.Type == "decimal" {
@@ -947,11 +957,15 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 		return err
 	}
 
+	secretPath, err := responseSecretPath(cmd, action)
+	if err != nil {
+		return err
+	}
+
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 
 	var result json.RawMessage
-	var err error
 	if action.DownloadResponseBody {
 		if downloadOutputPath == "" {
 			downloadOutputPath, err = defaultResponseBodyPath(action, toolArgs, queryParams)
@@ -1029,6 +1043,12 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 			result, err = apiClient.CallREST(ctx, httpMethod, restPath, toolArgs, headers, action.Name)
 		}
 		if err != nil {
+			return err
+		}
+	}
+
+	if secretPath != "" {
+		if result, err = saveResponseSecret(action, secretPath, result); err != nil {
 			return err
 		}
 	}
