@@ -3,9 +3,10 @@ package registry
 func init() {
 	Register(&Domain{
 		Name:        "asset-certification",
+		Aliases:     []string{"certification", "certifications"},
 		Description: "Manage asset certifications",
 		APIPath:     "/api/assetcertification",
-		Actions: []Action{
+		Actions: append([]Action{
 			{
 				Name:        "expired",
 				Description: "List expired tenant asset certifications",
@@ -85,6 +86,6 @@ func init() {
 					{Name: "certificationGuid", Description: "Public certification GUID", Required: true, Type: "string"},
 				},
 			},
-		},
+		}, complianceResultActions("certification", "certificationGuid", "UteamupAssetcertification")...),
 	})
 }
