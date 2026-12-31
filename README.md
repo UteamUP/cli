@@ -1427,6 +1427,27 @@ ut stock workorder-return WORKORDER_GUID --stock-take-item-guid GUID --stock-ite
 Serialized stock needs `--unit-guid` and `--quantity 1`. If a take or return ends with an uncertain
 result, check `ut stock workorder-stock` before you try again.
 
+**Contractor visits (`ut wo visit`):**
+
+An external worker finishes one job from an emailed link, without an app or a login.
+
+| Action | Usage | Permission |
+|--------|-------|------------|
+| `create` | `ut wo visit create --workorder-guid GUID --email EMAIL [--expires-in-days 1-30] [--language is]` | `WorkOrder.Update` |
+| `list` | `ut wo visit list <workorderGuid>` | `WorkOrder.Update` |
+| `accept` | `ut wo visit accept <visitGuid> --revision GUID` | `WorkOrder.Approve` |
+| `return` | `ut wo visit return <visitGuid> --revision GUID --note TEXT` | `WorkOrder.Approve` |
+| `revoke` | `ut wo visit revoke <visitGuid>` | `WorkOrder.Update` |
+
+- `create` shows the private `visitUrl` once. Give it only to the invited contractor. The
+  command warns if the email was not sent.
+- `accept` and `return` need the `revision` you reviewed, from `list`. A newer submission is
+  refused.
+- `accept` saves a decision only for a signed-in person (`ut login`). With an API key it saves
+  nothing and prints a `reviewUrl` with `requiresPerson: true` for a person to open.
+- Accepting approves the contractor's evidence. It does not complete the work order or sign a
+  permit.
+
 #### `uteamup user` (aliases: `users`)
 
 Manage users.

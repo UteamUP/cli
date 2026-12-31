@@ -91,7 +91,7 @@ func printArrayTable(items []map[string]any) error {
 	for _, item := range items {
 		values := make([]string, len(columns))
 		for i, col := range columns {
-			values[i] = formatValue(item[col])
+			values[i] = formatField(col, item[col])
 		}
 		fmt.Fprintln(w, strings.Join(values, "\t"))
 	}
@@ -125,7 +125,7 @@ func printObjectTable(obj map[string]any) error {
 		if blockRenderedKeys[key] {
 			continue
 		}
-		fmt.Fprintf(w, "%s:\t%s\n", key, formatValue(obj[key]))
+		fmt.Fprintf(w, "%s:\t%s\n", key, formatField(key, obj[key]))
 	}
 
 	if err := w.Flush(); err != nil {
@@ -514,6 +514,16 @@ func collectColumns(obj map[string]any) []string {
 	columns = append(columns, remaining...)
 
 	return columns
+}
+
+// fullLinkKeys are links a person has to open, so they are never shortened.
+var fullLinkKeys = map[string]bool{"visitUrl": true, "reviewUrl": true}
+
+func formatField(key string, v any) string {
+	if link, ok := v.(string); ok && fullLinkKeys[key] {
+		return link
+	}
+	return formatValue(v)
 }
 
 func formatValue(v any) string {
