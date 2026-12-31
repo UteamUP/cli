@@ -32,6 +32,7 @@ func TestMain(m *testing.M) {
 const (
 	checkGUID   = "2bf89d84-12d8-42c6-87e6-acba61d4c983"
 	checkRun    = "7d0a2f52-0f0e-4c5e-9b57-0a5f5b1f6a11"
+	checkDraft  = "3c1f7e64-7a55-4d0e-8a0b-6f2f0c9d2b22"
 	checkTenant = "11111111-1111-4111-8111-111111111111"
 	cleanAnswer = `{"status":"clean","version":"v1","shadow":true,"checkedCount":2,"findings":[],"preview":[]}`
 )
@@ -120,7 +121,7 @@ func TestCheckProcessExitCodesAndJSON(t *testing.T) {
 	}{
 		{"clean", cleanAnswer, "clean", 0},
 		{"blocked", `{"status":"blocked","version":"v1","shadow":false,"checkedCount":1,"findings":[{"code":"PC004","workorderGuid":"` + checkGUID + `"}],"preview":[]}`, "blocked", 3},
-		{"waived", `{"status":"waived","version":"v1","shadow":false,"checkedCount":1,"findings":[{"code":"PC001"}],"preview":[]}`, "waived", 3},
+		{"waived", `{"status":"waived","version":"v1","shadow":false,"checkedCount":1,"findings":[],"preview":[],"waivers":[{"code":"PC001","approvedByName":"Anna","approvedAtUtc":"2027-01-11T09:30:00Z"}]}`, "waived", 3},
 		{"incomplete", `{"status":"incomplete","version":"v1","shadow":true,"checkedCount":1,"findings":[{"code":"PC006","workorderGuid":"` + checkGUID + `","action":"completeData"}],"preview":[]}`, "incomplete", 4},
 		{"nothing checked", `{"status":"clean","version":"v1","shadow":true,"checkedCount":0,"findings":[],"preview":[]}`, "incomplete", 4},
 		{"no version", `{"status":"clean","shadow":true,"checkedCount":3,"findings":[],"preview":[]}`, "incomplete", 4},
@@ -152,6 +153,7 @@ func TestCheckProcessSelectsOneTarget(t *testing.T) {
 	}{
 		{"week=2027-W03", []string{"week", "2027-W03"}},
 		{"runGuid=" + checkRun + "&week=2027-W03", []string{"week", "2027-W03", "--run", strings.ToUpper(checkRun)}},
+		{"draftGuid=" + checkDraft + "&week=2027-W03", []string{"week", "2027-W03", "--draft", checkDraft}},
 		{"workorderGuid=" + checkGUID, []string{"workorder", checkGUID}},
 		{"planGuid=" + checkGUID, []string{"plan", checkGUID}},
 	} {
@@ -178,15 +180,19 @@ func TestCheckProcessErrorsUseExitOneWithoutOutput(t *testing.T) {
 	}{
 		{"denied", 403, `{"message":"` + private + `"}`, 1, []string{"week", "2027-W03"}},
 		{"not found", 404, `{"message":"` + private + `"}`, 1, []string{"plan", checkGUID}},
+		{"closed draft", 409, `{"code":"plan_expired","message":"` + private + `"}`, 1, []string{"week", "2027-W03", "--draft", checkDraft}},
 		{"empty answer", 200, ``, 1, []string{"week", "2027-W03"}},
 		{"unknown status", 200, strings.Replace(cleanAnswer, `"clean"`, `"green"`, 1), 1, []string{"week", "2027-W03"}},
 		{"findings missing", 200, strings.Replace(cleanAnswer, `"findings":[],`, ``, 1), 1, []string{"week", "2027-W03"}},
 		{"bad week", 200, cleanAnswer, 0, []string{"week", "2027-W54"}},
 		{"empty week", 200, cleanAnswer, 0, []string{"week", ""}},
 		{"bad work order", 200, cleanAnswer, 0, []string{"workorder", "42"}},
-		{"bad draft", 200, cleanAnswer, 0, []string{"week", "2027-W03", "--run", "draft"}},
-		{"empty draft", 200, cleanAnswer, 0, []string{"week", "2027-W03", "--run", ""}},
-		{"draft without week", 200, cleanAnswer, 0, []string{"plan", checkGUID, "--run", checkRun}},
+		{"bad run", 200, cleanAnswer, 0, []string{"week", "2027-W03", "--run", "run"}},
+		{"empty run", 200, cleanAnswer, 0, []string{"week", "2027-W03", "--run", ""}},
+		{"bad draft", 200, cleanAnswer, 0, []string{"week", "2027-W03", "--draft", "draft"}},
+		{"empty draft", 200, cleanAnswer, 0, []string{"week", "2027-W03", "--draft", ""}},
+		{"draft and run", 200, cleanAnswer, 0, []string{"week", "2027-W03", "--draft", checkDraft, "--run", checkRun}},
+		{"run without week", 200, cleanAnswer, 0, []string{"plan", checkGUID, "--run", checkRun}},
 		{"bad format", 200, cleanAnswer, 0, []string{"week", "2027-W03", "--format", "xml"}},
 		{"bad locale", 200, cleanAnswer, 0, []string{"week", "2027-W03", "--locale", "fr"}},
 		{"session of another profile", 200, cleanAnswer, 0, []string{"week", "2027-W03", "--profile", "other"}},

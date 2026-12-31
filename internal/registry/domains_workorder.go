@@ -6,6 +6,7 @@ func init() {
 		Aliases:     []string{"wo", "workorders"},
 		Description: "Manage work orders",
 		Actions: []Action{
+			workorderRepeatCheck(),
 			workorderMovePreview(),
 			workorderMoveConfirmation("apply", "UteamupWorkorderBulkApplyHuman", "Apply only the unchanged work orders from your preview"),
 			workorderMoveConfirmation("undo", "UteamupWorkorderBulkUndoHuman", "Restore only unchanged work orders from your applied batch"),

@@ -23,7 +23,7 @@ func TestDecodeDropsEverythingOutsideTheContract(t *testing.T) {
 	}
 	want := `{"status":"blocked","version":"","shadow":true,"checkedCount":1,` +
 		`"findings":[{"action":"unknown","code":"PC004","userGuid":"` + testGUID + `"},{"code":"unknown"}],` +
-		`"preview":[{"action":"moveWorkorder","workorderGuid":"` + testGUID + `"}]}`
+		`"preview":[{"action":"moveWorkorder","workorderGuid":"` + testGUID + `"}],"waivers":[]}`
 	if string(encoded) != want {
 		t.Fatalf("json = %s\nwant   %s", encoded, want)
 	}
@@ -34,6 +34,42 @@ func TestDecodeDropsEverythingOutsideTheContract(t *testing.T) {
 		}
 		if strings.Contains(out.String(), private) || strings.Contains(out.String(), "\x1b") || !strings.Contains(out.String(), catalog[locale].unknownCode) {
 			t.Fatalf("%s output = %q", locale, out.String())
+		}
+	}
+}
+
+func TestDecodeKeepsApprovedExceptionsApart(t *testing.T) {
+	answer := func(status, findings string) []byte {
+		return []byte(`{"status":"` + status + `","version":"v1:9f2c","shadow":false,"checkedCount":2,"findings":[` + findings + `],"preview":[],
+			"waivers":[{"code":"PC001","entryGuid":null,"workorderGuid":"` + testGUID + `","reason":"private reason",
+			"approvedByName":"Anna \u001b[31mJónsdóttir","approvedAtUtc":"2027-01-11T09:30:00.1234567"}]}`)
+	}
+	for _, tc := range []struct{ status, findings, want string }{
+		{"waived", ``, statusWaived},
+		{"clean", ``, statusWaived},
+		{"waived", `{"code":"PC005","action":"reduceHours"}`, statusBlocked},
+	} {
+		result, err := Decode(answer(tc.status, tc.findings))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if result.Status != tc.want || result.ExitCode() != ExitBlocked {
+			t.Fatalf("%s with findings [%s] = %s", tc.status, tc.findings, result.Status)
+		}
+		encoded, err := json.Marshal(result.Waivers)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := `[{"approvedAtUtc":"2027-01-11T09:30:00Z","approvedByName":"Anna [31mJónsdóttir","code":"PC001","workorderGuid":"` + testGUID + `"}]`
+		if string(encoded) != want {
+			t.Fatalf("waivers = %s\nwant      %s", encoded, want)
+		}
+		var out bytes.Buffer
+		if err := result.Write(&out, "en"); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(out.String(), "Approved exceptions (1):") || !strings.Contains(out.String(), "Jónsdóttir · 2027-01-11T09:30:00Z") || strings.Contains(out.String(), "\x1b") {
+			t.Fatalf("output = %q", out.String())
 		}
 	}
 }

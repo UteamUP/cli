@@ -10,6 +10,8 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"time"
+	"unicode"
 
 	clierrors "github.com/uteamup/cli/internal/errors"
 )
@@ -48,11 +50,12 @@ func validGUID(value string) bool {
 	return guidPattern.MatchString(value) && value != emptyGUID
 }
 
-// Query selects exactly one week, work order or maintenance plan. RunGUID
-// selects a schedule draft and only applies to a week.
+// Query selects exactly one week, work order or maintenance plan. A week
+// may also name one schedule draft or one optimization run.
 type Query struct {
 	Week          string
 	RunGUID       string
+	DraftGUID     string
 	WorkorderGUID string
 	PlanGUID      string
 }
@@ -72,10 +75,13 @@ func (q Query) Validate() error {
 	if q.Week != "" && !isoWeekPattern.MatchString(q.Week) {
 		return clierrors.NewValidationError("week", "use an ISO week such as 2027-W03")
 	}
-	if q.RunGUID != "" && q.Week == "" {
-		return clierrors.NewValidationError("run", "a draft can only be checked together with a week")
+	if q.Week == "" && (q.RunGUID != "" || q.DraftGUID != "") {
+		return clierrors.NewValidationError("target", "a draft or run can only be checked together with a week")
 	}
-	for field, value := range map[string]string{"run": q.RunGUID, "workorder": q.WorkorderGUID, "plan": q.PlanGUID} {
+	if q.RunGUID != "" && q.DraftGUID != "" {
+		return clierrors.NewValidationError("target", "choose a draft or a run, not both")
+	}
+	for field, value := range map[string]string{"run": q.RunGUID, "draft": q.DraftGUID, "workorder": q.WorkorderGUID, "plan": q.PlanGUID} {
 		if value != "" && !validGUID(value) {
 			return clierrors.NewValidationError(field, "use the public GUID")
 		}
@@ -89,6 +95,7 @@ func (q Query) Params() map[string]any {
 	for key, value := range map[string]string{
 		"week":          q.Week,
 		"runGuid":       strings.ToLower(q.RunGUID),
+		"draftGuid":     strings.ToLower(q.DraftGUID),
 		"workorderGuid": strings.ToLower(q.WorkorderGUID),
 		"planGuid":      strings.ToLower(q.PlanGUID),
 	} {
@@ -130,7 +137,9 @@ func (i *Item) UnmarshalJSON(data []byte) error {
 }
 
 // MarshalJSON writes the same flat shape as the REST contract.
-func (i Item) MarshalJSON() ([]byte, error) {
+func (i Item) MarshalJSON() ([]byte, error) { return json.Marshal(i.fields()) }
+
+func (i Item) fields() map[string]string {
 	fields := make(map[string]string, len(i.GUIDs)+2)
 	for key, value := range i.GUIDs {
 		fields[key] = value
@@ -141,7 +150,7 @@ func (i Item) MarshalJSON() ([]byte, error) {
 	if i.Action != "" {
 		fields["action"] = i.Action
 	}
-	return json.Marshal(fields)
+	return fields
 }
 
 // safeKey returns "" for an absent key and "unknown" for one that is not a key.
@@ -156,6 +165,56 @@ func safeKey(value any) string {
 	return text
 }
 
+// Waiver is an exception a person has approved. The approver's name and the time
+// are part of the contract. The stored reason is not.
+type Waiver struct {
+	Item
+	ApprovedByName string
+	ApprovedAtUTC  string
+}
+
+// UnmarshalJSON keeps the item fields, a printable name and a valid time.
+func (w *Waiver) UnmarshalJSON(data []byte) error {
+	var item Item
+	if err := json.Unmarshal(data, &item); err != nil {
+		return err
+	}
+	var approval struct {
+		Name string `json:"approvedByName"`
+		At   string `json:"approvedAtUtc"`
+	}
+	if err := json.Unmarshal(data, &approval); err != nil {
+		return err
+	}
+	*w = Waiver{Item: item, ApprovedByName: printable(approval.Name)}
+	// .NET leaves out the zone when it does not know it. The field is always UTC.
+	for _, layout := range []string{time.RFC3339Nano, "2006-01-02T15:04:05"} {
+		if at, err := time.Parse(layout, approval.At); err == nil {
+			w.ApprovedAtUTC = at.UTC().Format(time.RFC3339)
+			break
+		}
+	}
+	return nil
+}
+
+// MarshalJSON writes the same flat shape as the REST contract.
+func (w Waiver) MarshalJSON() ([]byte, error) {
+	fields := w.fields()
+	fields["approvedByName"] = w.ApprovedByName
+	fields["approvedAtUtc"] = w.ApprovedAtUTC
+	return json.Marshal(fields)
+}
+
+// printable removes control and formatting characters that could alter a terminal.
+func printable(value string) string {
+	return strings.TrimSpace(strings.Map(func(r rune) rune {
+		if !unicode.IsPrint(r) {
+			return -1
+		}
+		return r
+	}, value))
+}
+
 // Result is a plan check answer that has passed Decode.
 type Result struct {
 	Status       string `json:"status"`
@@ -164,19 +223,23 @@ type Result struct {
 	CheckedCount int    `json:"checkedCount"`
 	Findings     []Item `json:"findings"`
 	Preview      []Item `json:"preview"`
+	// Waivers holds approved exceptions. Findings lists only what is still open.
+	Waivers []Waiver `json:"waivers"`
 }
 
 // Decode reads a REST answer. A missing required field or an unknown status is
 // an error. A clean or waived answer without a version or any checked item is
-// reported as incomplete, and a clean answer with findings as blocked.
+// reported as incomplete. One with open findings is reported as blocked, and a
+// clean one with approved exceptions as waived.
 func Decode(data []byte) (*Result, error) {
 	var raw struct {
-		Status       string  `json:"status"`
-		Version      string  `json:"version"`
-		Shadow       *bool   `json:"shadow"`
-		CheckedCount *int    `json:"checkedCount"`
-		Findings     *[]Item `json:"findings"`
-		Preview      []Item  `json:"preview"`
+		Status       string   `json:"status"`
+		Version      string   `json:"version"`
+		Shadow       *bool    `json:"shadow"`
+		CheckedCount *int     `json:"checkedCount"`
+		Findings     *[]Item  `json:"findings"`
+		Preview      []Item   `json:"preview"`
+		Waivers      []Waiver `json:"waivers"`
 	}
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return nil, errUnreadable
@@ -191,12 +254,21 @@ func Decode(data []byte) (*Result, error) {
 		CheckedCount: *raw.CheckedCount,
 		Findings:     *raw.Findings,
 		Preview:      raw.Preview,
+		Waivers:      raw.Waivers,
 	}
 	if !versionPattern.MatchString(result.Version) {
 		result.Version = ""
 	}
 	if result.Preview == nil {
 		result.Preview = []Item{}
+	}
+	if result.Waivers == nil {
+		result.Waivers = []Waiver{}
+	}
+	for index := range result.Waivers {
+		if result.Waivers[index].Code == "" {
+			result.Waivers[index].Code = unknownKey
+		}
 	}
 	for index := range result.Findings {
 		if result.Findings[index].Code == "" {
@@ -206,15 +278,13 @@ func Decode(data []byte) (*Result, error) {
 
 	hasEvidence := result.Version != "" && result.CheckedCount > 0
 	switch result.Status {
-	case statusClean:
+	case statusClean, statusWaived:
 		if len(result.Findings) > 0 {
 			result.Status = statusBlocked
 		} else if !hasEvidence {
 			result.Status = statusIncomplete
-		}
-	case statusWaived:
-		if !hasEvidence {
-			result.Status = statusIncomplete
+		} else if len(result.Waivers) > 0 {
+			result.Status = statusWaived
 		}
 	case statusBlocked, statusIncomplete:
 	default:
@@ -243,12 +313,16 @@ func RequestError(err error) error {
 		return err
 	}
 	switch apiErr.StatusCode {
+	case 400:
+		return errors.New("the server did not accept this selection; check the week or GUID (HTTP 400)")
 	case 401:
 		return errors.New("the plan check needs a new sign-in (HTTP 401)")
 	case 403:
 		return errors.New("you do not have access to this plan check (HTTP 403)")
 	case 404:
 		return errors.New("the plan check or the selected record was not found (HTTP 404)")
+	case 409:
+		return errors.New("this draft or run is no longer open; choose a current one (HTTP 409)")
 	default:
 		return fmt.Errorf("the plan check failed (HTTP %d)", apiErr.StatusCode)
 	}

@@ -21,7 +21,7 @@ Exit codes:
   1  any other error, such as sign-in, access, network or invalid arguments`
 
 func newCheckCommand(factory func() (*client.APIClient, error), output *string) *cobra.Command {
-	var format, locale, run string
+	var format, locale, run, draft string
 	root := &cobra.Command{
 		Use:   "check",
 		Short: "Check a week, work order or maintenance plan before it is used",
@@ -43,10 +43,13 @@ func newCheckCommand(factory func() (*client.APIClient, error), output *string) 
 		root.AddCommand(sub)
 		return sub
 	}
-	week := add("week <YYYY-Www>", "Check an ISO week in the company time zone, or a draft for it",
-		"  ut check week 2027-W03 --format json\n  ut check week 2027-W03 --run <run-guid>",
-		func(value string) plancheck.Query { return plancheck.Query{Week: value, RunGUID: run} })
-	week.Flags().StringVar(&run, "run", "", "Check this schedule draft (optimization run GUID) instead of the current week")
+	week := add("week <YYYY-Www>", "Check an ISO week in the company time zone, or one draft or optimization run for it",
+		"  ut check week 2027-W03 --format json\n  ut check week 2027-W03 --draft <draft-guid>\n  ut check week 2027-W03 --run <run-guid>",
+		func(value string) plancheck.Query {
+			return plancheck.Query{Week: value, RunGUID: run, DraftGUID: draft}
+		})
+	week.Flags().StringVar(&run, "run", "", "Check this optimization run (public GUID)")
+	week.Flags().StringVar(&draft, "draft", "", "Check this schedule draft (public GUID) instead of the newest open one")
 	add("workorder <guid>", "Check one work order", "  ut check workorder <guid>",
 		func(value string) plancheck.Query { return plancheck.Query{WorkorderGUID: value} })
 	add("plan <guid>", "Check one maintenance plan", "  ut check plan <guid>",
@@ -74,8 +77,11 @@ func runCheck(cmd *cobra.Command, factory func() (*client.APIClient, error), que
 	if err != nil {
 		return err
 	}
-	if cmd.Flags().Changed("run") && query.RunGUID == "" {
-		return clierrors.NewValidationError("run", "use the public GUID")
+	// An empty selector must not silently check something else.
+	for name, value := range map[string]string{"run": query.RunGUID, "draft": query.DraftGUID} {
+		if cmd.Flags().Changed(name) && value == "" {
+			return clierrors.NewValidationError(name, "use the public GUID")
+		}
 	}
 	if query.Week == "" && query.WorkorderGUID == "" && query.PlanGUID == "" {
 		return clierrors.NewValidationError("target", "the value cannot be empty")

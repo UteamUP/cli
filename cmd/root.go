@@ -125,9 +125,9 @@ func registerDomainCommands() {
 	clientFactory := func() (*client.APIClient, error) {
 		return newDomainAPIClient(logger, exportCfg)
 	}
+	rootCmd.AddCommand(newCheckCommand(clientFactory, &outputFormat))
 	rootCmd.AddCommand(newAskCommand(clientFactory, &outputFormat))
 	rootCmd.AddCommand(newInboxCommand(clientFactory, &outputFormat))
-	rootCmd.AddCommand(newCheckCommand(clientFactory, &outputFormat))
 	for _, cmd := range registry.DefaultRegistry.BuildCommands(clientFactory, logger, &outputFormat, exportCfg) {
 		if cmd.Name() == "journal" {
 			cmd.AddCommand(newJournalAddImagesCmd(clientFactory))

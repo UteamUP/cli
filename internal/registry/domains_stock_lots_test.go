@@ -1,6 +1,9 @@
 package registry
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 const lotItemID = "11111111-1111-4111-8111-111111111111"
 const reviewedLotID = "22222222-2222-4222-8222-222222222222"
@@ -47,6 +50,74 @@ func TestStockLotIssueConfirmsOnlyOneReviewedLot(t *testing.T) {
 		{"--quantity", "2", "--confirm"}} {
 		if req, err := run(extra...); err == nil || len(req) != 0 {
 			t.Error("unsafe lot issue reached server")
+		}
+	}
+}
+
+func TestLotTransferRequiresACompleteReviewAndRetainsWireValues(t *testing.T) {
+	const revision = "2026-12-30T10:00:00.1234567Z"
+	const lotRevision = "2026-12-30T10:00:01.7654321Z"
+	const existingItem = "77777777-7777-4777-8777-777777777777"
+	hash := strings.Repeat("AB", 32)
+	base := []string{"transfer-lot", "--stock-item-guid", lotItemID, "--destination-stock-guid", lotStoreID,
+		"--lot-guid", reviewedLotID, "--expected-updated-at", revision, "--expected-lot-updated-at", lotRevision,
+		"--expected-source-catalog-sha256", hash, "--expected-destination-stock-updated-at", revision,
+		"--idempotency-key", lotIssueID, "--reason", "replenish", "--quantity", "2.125", "--confirm"}
+	for _, mode := range []string{"absent", "existing"} {
+		args := append(append([]string{}, base...), "--destination-expectation", mode)
+		if mode == "existing" {
+			args = append(args, "--destination-item-guid", existingItem, "--expected-destination-item-updated-at", revision)
+		}
+		req, err := runRegisteredDomainCommand(t, "stock", args...)
+		if err != nil || len(req) != 1 || req[0].method != "POST" || req[0].path != "/api/stock/transfers/lot" {
+			t.Fatalf("reviewed lot transfer did not reach its dedicated route: %v", err)
+		}
+		body := req[0].body
+		if body["stockItemGuid"] != lotItemID || body["destinationStockGuid"] != lotStoreID ||
+			body["lotGuid"] != reviewedLotID || body["expectedLotUpdatedAt"] != lotRevision ||
+			body["expectedUpdatedAt"] != revision || body["expectedDestinationStockUpdatedAt"] != revision ||
+			body["quantity"] != 2.125 || body["expectedSourceCatalogSha256"] != hash ||
+			body["idempotencyKey"] != lotIssueID || body["confirmed"] != true || body["destinationExpectation"] != mode ||
+			(body["destinationItemGuid"] == existingItem) != (mode == "existing") ||
+			(body["expectedDestinationItemUpdatedAt"] == revision) != (mode == "existing") {
+			t.Errorf("reviewed transfer fields changed for %s", mode)
+		}
+	}
+	for _, variant := range [][]string{
+		{"--destination-expectation", "existing"},
+		{"--destination-expectation", "absent", "--destination-item-guid", existingItem},
+		{"--destination-expectation", "existing", "--destination-item-guid", existingItem},
+		{"--destination-expectation", "existing", "--destination-item-guid", lotItemID, "--expected-destination-item-updated-at", revision},
+		{"--destination-expectation", "absent", "--expected-destination-item-updated-at", revision},
+		{"--destination-expectation", "absent", "--unit-guids-file", "unexpected.json"},
+		{"--destination-expectation", "absent", "--destination-bin-guid", emptyUUIDValue},
+	} {
+		args := append(append([]string{}, base...), variant...)
+		if req, err := runRegisteredDomainCommand(t, "stock", args...); err == nil || len(req) > 0 {
+			t.Error("ambiguous lot transfer reached a server")
+		}
+	}
+	for _, change := range [][2]string{
+		{"--lot-guid", emptyUUIDValue}, {"--expected-lot-updated-at", "2026-12-30T10:00:00.12345678Z"},
+		{"--expected-updated-at", "today"}, {"--expected-source-catalog-sha256", strings.Repeat("G", 64)},
+		{"--expected-destination-stock-updated-at", "2026-12-30T10:00:00+01:00"},
+		{"--quantity", "0.0000001"}, {"--quantity", "0.00"}, {"--quantity", "-1"}, {"--quantity", "2147483647.1"},
+		{"--reason", "   "}, {"--idempotency-key", emptyUUIDValue}, {"--confirm", ""},
+	} {
+		args := append([]string{}, base...)
+		for i, flag := range args {
+			if flag == change[0] {
+				if flag == "--confirm" {
+					args = args[:i]
+				} else {
+					args[i+1] = change[1]
+				}
+				break
+			}
+		}
+		args = append(args, "--destination-expectation", "absent")
+		if req, err := runRegisteredDomainCommand(t, "stock", args...); err == nil || len(req) > 0 {
+			t.Errorf("invalid %s reached a server", change[0])
 		}
 	}
 }

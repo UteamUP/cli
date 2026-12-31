@@ -11,6 +11,12 @@ func init() {
 		Actions: []Action{
 			{Name: "list", Description: "List projects", ToolName: "UteamupProjectList", Flags: paginationFlags()},
 			{Name: "get", Description: "Get a project by GUID", ToolName: "UteamupProjectGet", Args: externalGUIDArg()},
+			{
+				Name: "handover-check", Description: "Preview handover evidence for one project. Unavailable sections require review. No commissioning or warranty changes",
+				ToolName: "UteamupProjectHandoverCheck", HTTPMethod: "GET", RESTBasePath: "/api/projects",
+				RESTPath: "{projectGuid}/service-readiness/handover/check", RejectExtraArgs: true, DisableResponseExport: true,
+				Args: []ArgDef{{Name: "project-guid", BodyName: "projectGuid", Required: true, Type: "non-empty-uuid", Description: "One visible project GUID"}},
+			},
 			{Name: "create", Description: "Create a project from its complete model", ToolName: "UteamupProjectCreate", MCPOnly: true, Flags: []FlagDef{projectMCPModelFile()}},
 			{Name: "update", Description: "Update a project by GUID with its complete model", ToolName: "UteamupProjectUpdate", MCPOnly: true,
 				Args: []ArgDef{{Name: "externalGuid", BodyName: "projectGuid", Description: "Project GUID", Required: true, Type: "uuid"}}, Flags: []FlagDef{projectMCPModelFile()}},
