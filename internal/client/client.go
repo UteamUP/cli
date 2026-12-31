@@ -567,7 +567,7 @@ func pascalCase(key string) string {
 
 // sendREST performs one REST request with retries, auth, tenant and CSRF headers.
 func (c *APIClient) sendREST(ctx context.Context, method, path, query string, bodyBytes []byte, contentType string, token *auth.TokenData, extraHeaders map[string]string) (json.RawMessage, error) {
-	if err := ensureRESTTokenAllowed(token, path); err != nil {
+	if err := ensureRESTTokenAllowed(token, redactSecretPath(path)); err != nil {
 		return nil, err
 	}
 	target, err := c.resolveRequestTarget(ctx, token, path)
@@ -575,13 +575,16 @@ func (c *APIClient) sendREST(ctx context.Context, method, path, query string, bo
 		return nil, err
 	}
 
+	// Sensor export paths carry a bearer-like token: keep it out of logs, errors and bug reports.
+	logPath := redactSecretPath(path)
+
 	execute := func(t requestTarget) (json.RawMessage, error) {
 		var result json.RawMessage
 		endpointURL := security.JoinAPIEndpoint(t.baseURL, path)
 		fullURL := appendQueryString(endpointURL, query)
 		httpClient := c.httpClientForOrigin(t.origin)
 
-		err := RetryWithBackoff(ctx, c.logger, fmt.Sprintf("REST %s %s", method, path), c.retryOptionsForRequest(method), func() error {
+		err := RetryWithBackoff(ctx, c.logger, fmt.Sprintf("REST %s %s", method, logPath), c.retryOptionsForRequest(method), func() error {
 			// Each attempt must start at byte zero. Reusing a consumed reader turns
 			// an otherwise idempotent retry into an empty or truncated request.
 			var bodyReader io.Reader
@@ -627,11 +630,11 @@ func (c *APIClient) sendREST(ctx context.Context, method, path, query string, bo
 				req.Header.Set(k, v)
 			}
 
-			c.logger.Debug("%s %s tenant=%s", method, endpointURL, c.tenantGUID(token))
+			c.logger.Debug("%s %s tenant=%s", method, security.JoinAPIEndpoint(t.baseURL, logPath), c.tenantGUID(token))
 
 			resp, err := httpClient.Do(req)
 			if err != nil {
-				return fmt.Errorf("request failed: %w", err)
+				return fmt.Errorf("request failed: %w", redactTransportError(path, err))
 			}
 			defer resp.Body.Close()
 
@@ -641,7 +644,7 @@ func (c *APIClient) sendREST(ctx context.Context, method, path, query string, bo
 			}
 
 			if resp.StatusCode >= 400 {
-				return clierrors.NewAPIError(resp.StatusCode, resp.Status, string(respBody))
+				return clierrors.NewAPIError(resp.StatusCode, resp.Status, redactSecretText(path, string(respBody)))
 			}
 
 			result = json.RawMessage(respBody)
@@ -654,12 +657,12 @@ func (c *APIClient) sendREST(ctx context.Context, method, path, query string, bo
 	if err != nil {
 		retryTarget, handledErr := c.handleDedicatedFailure(ctx, token, target, method, path, extraHeaders, err)
 		if handledErr != nil {
-			reportServerAPIError(method, path, err)
+			reportServerAPIError(method, logPath, err)
 			return nil, handledErr
 		}
 		result, err = execute(*retryTarget)
 		if err != nil {
-			reportServerAPIError(method, path, err)
+			reportServerAPIError(method, logPath, err)
 			return nil, err
 		}
 	}
