@@ -77,6 +77,47 @@ ut user list --page 1 --page-size 10
 
 ---
 
+## Plan check (Preview)
+
+Check a week, one work order or one maintenance plan against the same server
+rules the web app uses. The command needs a server version with the plan check.
+
+```sh
+ut check week 2027-W03 --format json
+ut check week 2027-W03 --draft <draft-guid>
+ut check week 2027-W03 --run <run-guid>
+ut check workorder <guid>
+ut check plan <guid> --locale is
+```
+
+A week without a selector uses the newest open schedule draft for that week, or
+the live assignments if there is none. Use `--draft` for one schedule draft or
+`--run` for one optimization run, but not both. The week follows the company
+time zone. The command only reads. It never publishes, approves or changes a
+plan, and a clean answer is not an approval. A signed-in person approves an
+exception in the web app, not here.
+
+| Exit code | Meaning |
+|-----------|---------|
+| `0` | Clean: a version, at least one checked item, no findings and no exceptions |
+| `3` | Blocked, or waived by a person |
+| `4` | Incomplete data, including an answer where nothing was checked |
+| `1` | Any other error, such as sign-in, access, a closed draft or run, network or invalid arguments |
+
+With `--format json` (or `-o json`), stdout has exactly one JSON result for exit
+codes 0, 3 and 4. For exit code 1 stdout is empty and stderr has the message.
+The result has `status`, `version`, `shadow`, `checkedCount`, `findings`,
+`preview` and `waivers`. Empty GUID fields are left out.
+
+- `findings` lists open findings with a code, an action key and public GUIDs.
+  Treat an unknown code or action as a blocker.
+- `preview` lists steps that have not been carried out.
+- `waivers` lists approved exceptions with the approver's name and the time.
+- `shadow` is always true for an API key.
+
+Human output is in English or Icelandic. It follows `LC_ALL`, `LC_MESSAGES` or
+`LANG` unless you pass `--locale en` or `--locale is`.
+
 ## Personal approval inbox (Preview)
 
 Sign in as a person in the active company. The preview is off by default.
