@@ -944,6 +944,9 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 	if err := prepareSBOMAffected(action, toolArgs); err != nil {
 		return err
 	}
+	if err := validateWorkorderWaitingAction(action, toolArgs, queryParams); err != nil {
+		return err
+	}
 	if err := validateStockLotAction(action, toolArgs, queryParams); err != nil {
 		return err
 	}
@@ -1146,7 +1149,7 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 	if action.TableView != nil && format == output.FormatTable {
 		return action.TableView(cmd.OutOrStdout(), result, viewArgs)
 	}
-	return printActionResult(action, format, result)
+	return printActionResult(action, format, presentWaitingRows(action, format, result))
 }
 
 // pollWaitInterval and pollWaitTimeout bound a --wait run. The interval is long enough
