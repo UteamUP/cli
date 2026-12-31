@@ -526,6 +526,50 @@ ut capa failure-comparison-capture "$CAPA_GUID" --asset-guid "$ASSET_GUID"
 - **CAPA comparison:** capture needs a completed effectiveness window. It counts
   recorded failures in two equal periods and never approves the CAPA.
 
+## Server events (Preview)
+
+See what your servers reported without reading their logs. UteamUP stores the kind
+of event and how often it happened, never the log text. You need the IT Management
+feature, an active IoT plan and `ITManagement.View`.
+
+```sh
+ut it events search --query SQL-01 --from 2026-12-30T22:00:00Z --to 2026-12-31T06:00:00Z
+ut it events show "$EVENT_GUID" -o json
+ut it events rules
+ut it events sources --agent-guid "$AGENT_GUID"
+```
+
+`search` covers the last 24 hours unless you choose a range of up to 31 days. Times
+are when UteamUP received the event, and need a timezone. `slowDays` on a disk failure
+counts the days in the week before when that server reported slow storage. It shows
+timing, not cause.
+
+An event can become work. These commands also need `ITManagement.Alert.Update`:
+
+```sh
+ut it events draft "$EVENT_GUID" --template-guid "$TEMPLATE_GUID"
+ut it events workorder "$EVENT_GUID" --template-guid "$TEMPLATE_GUID"
+ut it events comment "$EVENT_GUID" --workorder-guid "$WORKORDER_GUID"
+```
+
+`draft` waits for a person to approve it. `workorder` creates the order at once. Both
+need `WorkOrder.Create` and an approved template. `comment` needs `WorkOrder.Update`
+and `Comment.Create`, and adds a new comment each time.
+
+Log collection is off until you choose sources and accept the cost. Changing it needs
+a personal sign-in with `ITManagement.Connection.Manage`. Get the estimate first, then
+pass the same amount:
+
+```sh
+ut it events sources --agent-guid "$AGENT_GUID" --daily-limit 500 -o json
+ut it events sources-set "$AGENT_GUID" --source windows --retention-days 30 \
+  --daily-limit 500 --accepted-cost-per-day "$ESTIMATED_COST_PER_DAY"
+ut it events sources-off "$AGENT_GUID"
+```
+
+`sources-set` replaces the whole selection. If the price has changed since your
+estimate, it is refused and nothing changes.
+
 ## Purchase questions (Preview)
 
 With the private preview enabled, ask a defined question using the active company.
