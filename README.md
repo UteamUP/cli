@@ -206,6 +206,25 @@ sudo uteamup it agent remove --confirm
 - Not read: pending restart on macOS and on Linux distributions without a restart marker. macOS
   purgeable space counts as used.
 
+### Server repairs (Preview)
+
+```bash
+uteamup it repair list
+uteamup it repair get <run GUID>
+uteamup it repair run --plan <plan GUID> --alert <alert GUID>
+uteamup it repair approve <run GUID>
+uteamup it repair approve <run GUID> --reject
+uteamup it repair stop-all
+```
+
+- `run` and `approve` show the consequence and ask yes or no in a terminal. Anything but yes sends nothing.
+- `run` only asks for the repair. It then waits for a signed-in person's approval. An API key cannot
+  approve or reject.
+- `stop-all` works at once without asking, turns repairs off and cancels everything not yet sent. A person
+  turns them on again in UteamUP.
+- Add `--json` for JSON. The question goes to stderr.
+- While servers cannot receive repairs, `list` says so and `run` and `approve` refuse.
+
 ## Image Analysis
 
 AI-powered image analysis for bulk CMMS inventory onboarding. The CLI sends
