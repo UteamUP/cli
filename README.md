@@ -224,6 +224,37 @@ excluded. A missing delivery date cannot establish a delay. See the next 50 sour
 orders with `--page 2`. The summary covers all pages. Choose a shorter period if
 the full result exceeds the limit of 10,000 lines.
 
+## Server agent for IT Management (Preview)
+
+Connects one Windows, macOS or Linux server to IT Management. Everything is off until a person
+approves the server on the web and chooses what may be read: uptime, processor, memory, disks,
+services and pending restart. It never reads files, passwords or the screen, never runs commands
+and opens no ports.
+
+Create a setup code on the web and paste the line it shows. Use an administrator terminal on
+Windows, and put `sudo` in front on macOS and Linux:
+
+```bash
+sudo uteamup it agent enroll --platform linux --tenant <tenant GUID> --agent <agent GUID>
+sudo uteamup it agent status
+sudo uteamup it agent update --package ./uteamup --release ./agent-release.json
+sudo uteamup it agent remove --confirm
+```
+
+- `enroll` asks for the setup code without showing it. It works once, for 10 minutes. Compare the
+  installation GUID and key generation GUID it prints with the web before you approve.
+- The agent connects out over TLS 1.3 to `api.uteamup.com`, or to your company's own
+  `*.api.uteamup.com`. Exempt that host from TLS inspection. Use `--proxy` if the server needs one.
+- If your own environment is unreachable, up to 288 readings wait encrypted on the server. They are
+  never sent anywhere else.
+- `update` accepts only packages signed by UteamUP, installs them on a few servers first and goes
+  back by itself if the new version does not work.
+- Enroll again if you copy a server. A copy is stopped and its enrollment is put on hold.
+- Linux needs systemd or OpenRC. Private keys are kept in a root-only file on Linux and macOS and are
+  protected by Windows (DPAPI) on Windows. The certificate lasts one year.
+- Not read: pending restart on macOS and on Linux distributions without a restart marker. macOS
+  purgeable space counts as used.
+
 ## Image Analysis
 
 AI-powered image analysis for bulk CMMS inventory onboarding. The CLI sends

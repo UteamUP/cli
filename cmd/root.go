@@ -68,6 +68,10 @@ Examples:
 	SilenceUsage:  true,
 	SilenceErrors: true,
 	PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
+		// The host agent has its own identity and never touches a user's login or profile.
+		if isLocalOnly(cmd) {
+			return nil
+		}
 		configureAutoBug()
 
 		// Skip auth check for exempt commands
@@ -130,6 +134,9 @@ func registerDomainCommands() {
 	for _, cmd := range registry.DefaultRegistry.BuildCommands(clientFactory, logger, &outputFormat, exportCfg) {
 		if cmd.Name() == "journal" {
 			cmd.AddCommand(newJournalAddImagesCmd(clientFactory))
+		}
+		if cmd.Name() == "itmanagement" { // also reachable as "it"
+			cmd.AddCommand(newITAgentCommand())
 		}
 		if cmd.Name() == "tenant" {
 			for _, action := range cmd.Commands() {
