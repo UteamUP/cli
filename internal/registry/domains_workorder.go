@@ -12,6 +12,7 @@ func init() {
 			workorderWaitingResolve(),
 			workorderPack(),
 			workorderReadiness(),
+			workorderOptions(),
 			workorderMovePreview(),
 			workorderMoveConfirmation("apply", "UteamupWorkorderBulkApplyHuman", "Apply only the unchanged work orders from your preview"),
 			workorderMoveConfirmation("undo", "UteamupWorkorderBulkUndoHuman", "Restore only unchanged work orders from your applied batch"),

@@ -235,6 +235,11 @@ type Action struct {
 	// owner-only file named by the required SecretOutputFlag and never printed.
 	SecretResponseField string
 	SecretOutputFlag    string
+	// renderTable replaces the generic table for responses whose nested lists or null
+	// values it would cut short or leave blank. JSON and YAML output stay as received.
+	renderTable func(io.Writer, json.RawMessage) error
+	// explainError adds the meaning of a known refusal to a failed REST call.
+	explainError func(error) error
 	// PollWaitFlag names a LocalOnly boolean flag that turns an action which queues
 	// background work into a blocking one. After the action's own call returns, the CLI
 	// re-reads the queued record until PollStatusField holds one of
@@ -948,6 +953,9 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 	if err := prepareSafetyRequest(cmd, action, toolArgs, queryParams); err != nil {
 		return err
 	}
+	if err := prepareAssetStop(action, toolArgs, queryParams); err != nil {
+		return err
+	}
 	if err := validateRepairReview(action, toolArgs); err != nil {
 		return err
 	}
@@ -1119,6 +1127,9 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 			if isSafetyRoster(action) {
 				return rosterUnavailable(err)
 			}
+			if action.explainError != nil {
+				return action.explainError(err)
+			}
 			return explainSafetyError(action, toolArgs, explainReadinessError(action, err))
 		}
 	}
@@ -1221,6 +1232,9 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 	}
 	if action.ToolName == visitCreateTool {
 		result = presentVisitInvitation(cmd.ErrOrStderr(), format, result)
+	}
+	if action.renderTable != nil && format == output.FormatTable {
+		return action.renderTable(os.Stdout, result)
 	}
 	return printActionResult(action, format, presentWaitingRows(action, format, result))
 }
