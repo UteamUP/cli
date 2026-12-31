@@ -460,6 +460,21 @@ checks that the flag is present before sending. Read the current status with
 `bugsandfeatures get <guid>`; a `409 stale_status` response means it changed in the meantime.
 Other target statuses do not need the flag, and the backend ignores it for them.
 
+### Fresh confirmation and refused approvals
+
+The backend decides both. The CLI never blocks or allows a change on its own.
+
+- `401 STEP_UP_REQUIRED`: `internal/client/step_up.go` asks the signed-in person in the terminal
+  for their sign-in proof or an emailed code, gets one single-use grant from
+  `POST /api/auth/credential-step-up`, and sends the same request once more with
+  `X-Credential-Step-Up`. The grant is bound to the CLI session, so one from the web app does not
+  work. It tries once, because wrong answers lock the account.
+- API keys, pipes and scripts are never asked. They get a link to the web app.
+- A new purpose must be added to `stepUpReasons`; an unknown one is refused.
+- `approval_requires_person`, `approval_requires_second_person` and
+  `self_approval_choice_required` print the server's finish link on its own stderr line.
+- `ut approval-settings stock-owner` is read only. The owner adds or revokes the exception in the app.
+
 ### Bugs & Features approval commands
 
 The `bugsandfeatures` domain exposes an approval workflow (UTE-2689) against

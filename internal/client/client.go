@@ -90,6 +90,7 @@ type APIClient struct {
 	autoDiscover       bool
 	mu                 sync.Mutex
 	resolvedRoute      *cachedDedicatedRoute
+	stepUpPrompt       StepUpPrompt
 }
 
 // NewAPIClient creates a new APIClient.
@@ -107,8 +108,14 @@ func (c *APIClient) httpClient() *http.Client {
 	return c.httpClientForOrigin(c.baseURL)
 }
 
-// CallTool sends a JSON-RPC 2.0 tools/call request to the /mcp endpoint.
+// CallTool sends a JSON-RPC 2.0 tools/call request to the /mcp endpoint. A refused approval keeps
+// the link where a signed-in person finishes.
 func (c *APIClient) CallTool(ctx context.Context, toolName string, args map[string]any) (json.RawMessage, error) {
+	result, err := c.callTool(ctx, toolName, args)
+	return result, c.withPersonLink(err)
+}
+
+func (c *APIClient) callTool(ctx context.Context, toolName string, args map[string]any) (json.RawMessage, error) {
 	token, err := auth.LoadTokenForOrigin(c.baseURL, c.profile)
 	if err != nil {
 		return nil, clierrors.NewAuthError("loading token", err)
@@ -565,8 +572,8 @@ func pascalCase(key string) string {
 	return strings.ToUpper(key[:1]) + key[1:]
 }
 
-// sendREST performs one REST request with retries, auth, tenant and CSRF headers.
-func (c *APIClient) sendREST(ctx context.Context, method, path, query string, bodyBytes []byte, contentType string, token *auth.TokenData, extraHeaders map[string]string) (json.RawMessage, error) {
+// sendRESTOnce performs one REST request with retries, auth, tenant and CSRF headers.
+func (c *APIClient) sendRESTOnce(ctx context.Context, method, path, query string, bodyBytes []byte, contentType string, token *auth.TokenData, extraHeaders map[string]string) (json.RawMessage, error) {
 	if err := ensureRESTTokenAllowed(token, path); err != nil {
 		return nil, err
 	}

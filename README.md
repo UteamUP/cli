@@ -97,6 +97,19 @@ UPMate decisions stay on their original pages. After a timeout or a conflict,
 open the original record and refresh the queue before taking any further action.
 Never automate decisions or send a review version to an assistant.
 
+## Confirm a protected change
+
+Changing the owner, member access, API keys or company protection asks you to confirm it is you.
+Billing changes ask too once that rule is switched on. Run the command in a terminal and answer
+the hidden prompt. The change is sent only after the server accepts your answer.
+
+```sh
+ut tenant transfer-ownership <tenant-guid> --new-owner-user-guid <user-guid>
+ut approval-settings stock-owner
+```
+
+API keys and scripts cannot confirm or approve. They get a link where a signed-in person finishes.
+
 ## Browse attached manuals
 
 When direct manual import is enabled, choose the asset and inspect the
