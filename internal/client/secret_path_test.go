@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/uteamup/cli/internal/auth"
 	"github.com/uteamup/cli/internal/logging"
 )
 
@@ -36,7 +37,9 @@ func captureStderr(t *testing.T, fn func()) string {
 }
 
 func TestSensorExportTokenNeverReachesLogsOrErrors(t *testing.T) {
-	t.Setenv("UTEAMUP_API_KEY", "test-api-key")
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	path := sensorExportPathPrefix + exportToken
 
 	echoing := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -52,6 +55,10 @@ func TestSensorExportTokenNeverReachesLogsOrErrors(t *testing.T) {
 
 	for name, baseURL := range map[string]string{"server error": echoing.URL, "network error": unreachable.URL} {
 		t.Run(name, func(t *testing.T) {
+			if err := auth.SaveToken(&auth.TokenData{APIOrigin: baseURL, AccessToken: "test-token", ExpiresAt: time.Now().Add(time.Hour),
+				TenantGUID: "44444444-4444-4444-8444-444444444444"}); err != nil {
+				t.Fatal(err)
+			}
 			var callErr error
 			logs := captureStderr(t, func() {
 				api := NewAPIClient(baseURL, 2*time.Second, true,

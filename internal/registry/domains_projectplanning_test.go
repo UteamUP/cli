@@ -13,10 +13,20 @@ func findDomainAction(t *testing.T, domainName, actionName string) *Action {
 	if d == nil {
 		t.Fatalf("expected %s domain to be registered", domainName)
 	}
+	var grouped *Action
 	for i := range d.Actions {
-		if d.Actions[i].Name == actionName {
+		if d.Actions[i].Name != actionName {
+			continue
+		}
+		if d.Actions[i].Group == "" {
 			return &d.Actions[i]
 		}
+		if grouped == nil {
+			grouped = &d.Actions[i]
+		}
+	}
+	if grouped != nil {
+		return grouped
 	}
 	t.Fatalf("expected `%s` action on %s domain", actionName, domainName)
 	return nil
