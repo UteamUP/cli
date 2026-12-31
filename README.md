@@ -919,6 +919,28 @@ that the command shows. The batch is recorded only once. Undo without a GUID
 takes your latest batch from the last 24 hours. It undoes the whole batch or
 nothing, and is refused if any of the items has moved since.
 
+## Idle stock
+
+List stock that has not moved for a number of months, highest value first, with
+a suggested next step. The figures come from the latest night run.
+
+```sh
+ut stock sleeping --months 24
+ut stock sleeping --action Sell --currency ISK
+ut stock keep "$ITEM_GUID" --reason "Spare for the old press"
+ut stock sell "$ITEM_GUID" --price 12500 --currency ISK
+```
+
+Amounts are shown per currency and are never added together. An item without a
+usable price is shown as `price missing`, not 0, and is not part of any amount.
+
+With an API key, `keep` and `sell` only leave a proposal for a person to confirm.
+A signed-in person can confirm `keep` in a terminal. `sell` never sells or lists
+anything: a signed-in person counts the item and sells it on the idle stock page
+in the web app. A part for a critical machine cannot be sold.
+
+Reading needs `Stock.View`. `keep` and `sell` need `Stock.Update`.
+
 ## Ask the machine
 
 Find a fault code in the current manuals linked to an asset and in its latest
