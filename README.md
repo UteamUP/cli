@@ -690,6 +690,21 @@ ut it flow show <flow-guid> --graph > flow.json
 ut it flow edit <flow-guid> --file flow.json
 ```
 
+Add a step that calls another service. An IT manager first allows the service and
+stores its key in the web app; keys are never entered or shown in the CLI:
+
+```sh
+ut it flow step services
+ut it flow step values --file answer.json
+ut it flow step test --config step.json --input Entity_Title=web-01
+ut it flow step add http <flow-guid> --config step.json --after <node-id>
+```
+
+`values` lists what a sample answer offers. `test` runs GET for real. POST, PUT, PATCH
+and DELETE are never sent from the CLI; their values are read from `sampleResponse` in
+the step file. `add http` shows the change and saves it to the draft only when you
+confirm. See `ut it flow step --help` for the step file.
+
 Run the published version, follow it and continue after a failure:
 
 ```sh
