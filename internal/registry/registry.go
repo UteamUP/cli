@@ -1042,6 +1042,12 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 		}
 	}
 
+	if domain.Name == "accounting-link" {
+		if result, err = accountingLinkResult(action, result); err != nil {
+			return err
+		}
+	}
+
 	if bundle != nil {
 		written, bundleErr := bundle.write(result)
 		if bundleErr != nil {
