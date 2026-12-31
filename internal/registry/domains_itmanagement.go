@@ -69,6 +69,24 @@ func init() {
 				RESTPath:    "dashboard",
 			},
 			{
+				Name:        "clocks",
+				Description: "List latest 100 security incident clocks (read-only)",
+				ToolName:    "uteamup_it_management_incident_clocks_list",
+				HTTPMethod:  "GET",
+				RESTPath:    "security/clocks",
+			},
+			{
+				Name:            "incident-clock",
+				Description:     "Get a security incident clock by incident GUID (read-only)",
+				ToolName:        "uteamup_it_management_incident_clock_get",
+				HTTPMethod:      "GET",
+				RESTPath:        "security/incidents/{incidentGuid}/clock",
+				RejectExtraArgs: true,
+				Args: []ArgDef{
+					{Name: "incidentGuid", Description: "Security incident public GUID", Required: true, Type: "non-empty-uuid"},
+				},
+			},
+			{
 				Name:        "alerts",
 				Description: "List IT alerts with state, severity, source, asset and time filters",
 				ToolName:    "UteamupITManagementAlertsList",
