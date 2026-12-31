@@ -248,6 +248,41 @@ excluded. A missing delivery date cannot establish a delay. See the next 50 sour
 orders with `--page 2`. The summary covers all pages. Choose a shorter period if
 the full result exceeds the limit of 10,000 lines.
 
+## AI credit prices
+
+A command that spends AI credits first reads the current price from the server,
+shows it and asks. Nothing runs and nothing is charged until you answer `y`.
+
+```sh
+ut asset ask <asset-guid> -q "When was the bearing last changed?"
+# This command uses AI and costs up to 2 AI credits. Continue? [y/N]
+
+ut asset ask <asset-guid> -q "..." --yes -o json   # for scripts
+```
+
+- The price and the question go to stderr, so `-o json` output stays clean.
+- `--yes` approves only the price that is shown. If the server answers that the
+  price changed, a person is asked again and a script stops without paying.
+- Without a terminal and without `--yes`, the command stops before the AI runs.
+- The exit code is `3` when you did not approve the price, or the AI did not run
+  or did not answer. Other errors use `1`.
+- `ut ai prices` lists all prices and `ut ai balance` shows your credits.
+- `ut workforce-ai daily-brief` is free, also with `--regenerate`.
+- `ut asset-bom analyze` has no question: its request file already states the
+  credits you confirmed.
+
+`ut shift-handover generate-summary <guid>` saves the text on the handover. Add
+`--save-draft=false` to read it first and save it yourself with
+`ut shift-handover update`.
+
+## Your language
+
+```sh
+ut profile language is
+```
+
+Supported codes: `en`, `is`, `pl`, `de`, `es`, `fr`, `da`, `sv`, `fo`, `nb`, `pt`, `hi`, `zh`.
+
 ## Image Analysis
 
 AI-powered image analysis for bulk CMMS inventory onboarding. The CLI sends
@@ -797,6 +832,7 @@ AI-powered image analysis for CMMS inventory.
 | `--confidence-threshold` | | Min confidence to classify (0.0-1.0) | `0.5` |
 | `--config` | | Config YAML override | |
 | `--timeout` | | Maximum time for each backend request | `5m` |
+| `--yes` | | Approve the shown AI credit price without a question | `false` |
 
 **Examples:**
 ```bash
@@ -820,7 +856,8 @@ AI-powered video analysis for CMMS inventory.
 | `analyze` | `ut video analyze <path> [flags]` | Analyze videos in a folder or single file |
 
 MP4 and MOV are supported up to 100 MB per file. Use `--dry-run` to validate
-files and show upload scope. GIFs are reported for processing by the image
+files and show upload scope. `--yes` approves the shown AI credit price in scripts.
+GIFs are reported for processing by the image
 analyzer.
 
 ---

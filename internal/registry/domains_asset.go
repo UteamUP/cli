@@ -37,7 +37,7 @@ func init() {
 			},
 			{
 				Name:        "ask",
-				Description: "Ask a source-grounded question about an asset (2 AI credits; requires Asset.View)",
+				Description: "Ask a source-grounded question about an asset (uses AI credits; requires Asset.View)",
 				ToolName:    "UteamupAssetAsk",
 				HTTPMethod:  "POST",
 				RESTPath:    "{assetGuid}/ask",
