@@ -8,6 +8,8 @@ func init() {
 	for index := range workorderTemplateActions {
 		if workorderTemplateActions[index].Name == "list" {
 			workorderTemplateActions[index].Flags = append(workorderTemplateActions[index].Flags,
+				FlagDef{Name: "name-filter", BodyName: "nameFilter", Description: "Filter by template name, or search multiple fields with --worker-picker", Type: "string"},
+				FlagDef{Name: "worker-picker", BodyName: "workerPicker", Description: "WorkerTemplatePicker Preview. Active library only. Up to 12 words and 100 characters in --name-filter. Omit --project-guid", Type: "bool"},
 				FlagDef{Name: "project-guid", BodyName: "projectGuid", Description: "Only templates owned by this project or project template (GUID); omit to list the general template library", Type: "uuid"})
 		}
 	}

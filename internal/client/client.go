@@ -1263,6 +1263,17 @@ func (c *APIClient) WithTenant(tenantGUID string) *APIClient {
 	return c
 }
 
+// SelectedTenantGUID resolves the same profile and tenant override as a REST read.
+func (c *APIClient) SelectedTenantGUID() (string, error) {
+	token, err := auth.LoadTokenForOrigin(c.baseURL, c.profile)
+	if err != nil || token == nil || !token.IsValid() {
+		return "", &clierrors.NotAuthenticatedError{}
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.tenantGUID(token), nil
+}
+
 func (c *APIClient) tenantGUID(token *auth.TokenData) string {
 	if c.tenant != "" {
 		return c.tenant

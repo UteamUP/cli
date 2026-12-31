@@ -1,6 +1,9 @@
 package registry
 
 import (
+	"os"
+	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -62,6 +65,45 @@ func TestAssetMaintenancePlanRoutesAreGuidOnly(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestAssetMaintenancePlanCoverageChecksOneAssetWithoutMutation(t *testing.T) {
+	const asset = "11111111-1111-4111-8111-111111111111"
+	const template = "22222222-2222-4222-8222-222222222222"
+	_, action := maintenancePlanAction(t, "coverage")
+	if action.ToolName != "UteamupAssetMaintenancePlanCoverage" || !action.RejectExtraArgs {
+		t.Fatalf("unexpected coverage contract: %+v", action)
+	}
+	logged, _ := redactSensitiveActionValues(action, map[string]any{"serviceName": "Filter"}, nil)
+	if logged["serviceName"] != "[REDACTED]" {
+		t.Fatal("diagnostics must redact the service name")
+	}
+	requests, err := runRegisteredDomainCommand(t, "asset-maintenance-plan", "coverage", asset,
+		"--service-name", "Filter", "--workorder-template-guid", template, "--calendar-interval-days", "30")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]any{"serviceName": "Filter", "workorderTemplateGuid": template, "calendarIntervalDays": float64(30)}
+	if len(requests) != 1 || requests[0].method != "POST" ||
+		requests[0].path != "/api/v1/maintenanceplans/asset/"+asset+"/coverage" ||
+		len(requests[0].query) > 0 || !reflect.DeepEqual(requests[0].body, want) {
+		t.Fatalf("unexpected coverage request: %+v", requests)
+	}
+}
+
+func TestMaintenanceCoverageRejectsInvalidGuidsBeforeSending(t *testing.T) {
+	const asset = "11111111-1111-4111-8111-111111111111"
+	for _, args := range [][]string{
+		{"coverage", "42"},
+		{"coverage", "00000000-0000-0000-0000-000000000000"},
+		{"coverage", asset, "--workorder-template-guid", "42"},
+		{"coverage", asset, "unexpected"},
+	} {
+		requests, err := runRegisteredDomainCommand(t, "asset-maintenance-plan", args...)
+		if err == nil || len(requests) != 0 {
+			t.Fatalf("coverage %v reached transport or did not fail: %+v", args, requests)
+		}
 	}
 }
 
@@ -195,5 +237,47 @@ func TestMaintenancePlanItemRejectsAnInvalidManualDocumentGuid(t *testing.T) {
 	}
 	if request != nil {
 		t.Fatalf("sent %s %s despite the invalid GUID", request.method, request.path)
+	}
+}
+
+func TestCalendarMoveHonoursExplicitScope(t *testing.T) {
+	const asset = "11111111-1111-4111-8111-111111111111"
+	const item = "22222222-2222-4222-8222-222222222222"
+	const operation = "33333333-3333-4333-8333-333333333333"
+	file := filepath.Join(t.TempDir(), "reason")
+	if err := os.WriteFile(file, []byte("Service window"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	flags := []string{"coverage-move", asset, "--item", item, "--operation", operation, "--revision", strings.Repeat("a", 64), "--service-name", "Oil", "--start-at", "2031-01-25T00:00:00Z", "--reason-file", file}
+	if calls, err := runRegisteredDomainCommand(t, "asset-maintenance-plan", flags...); err == nil || len(calls) != 0 {
+		t.Fatal("unconfirmed change")
+	}
+	calls, err := runRegisteredDomainCommand(t, "asset-maintenance-plan", append(flags, "--confirm")...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(calls) != 1 || calls[0].method != "POST" || calls[0].path != "/api/v1/maintenanceplans/asset/"+asset+"/coverage/move" {
+		t.Fatal("wrong calendar endpoint")
+	}
+	body := calls[0].body
+	if body["assetGuid"] != asset || body["itemGuid"] != item || body["operationGuid"] != operation || body["reason"] != "Service window" || body["confirmed"] != true || body["assetExternalGuid"] != nil {
+		t.Fatal("wrong confirmed decision")
+	}
+	_, action := maintenancePlanAction(t, "coverage-move")
+	logged, _ := redactSensitiveActionValues(action, body, nil)
+	for _, k := range []string{"revision", "reason", "serviceName", "operationGuid"} {
+		if logged[k] != "[REDACTED]" {
+			t.Fatal("exposed private request details")
+		}
+	}
+}
+func TestCalendarMoveRejectsChangedEvidence(t *testing.T) {
+	_, action := maintenancePlanAction(t, "coverage-move")
+	for k, v := range map[string]any{"confirmed": false, "reason": "  ", "serviceName": "a\nb", "revision": "bad", "startAt": "2030-01-02"} {
+		body := map[string]any{"assetExternalGuid": "11111111-1111-4111-8111-111111111111", "confirmed": true, "revision": strings.Repeat("a", 64), "startAt": "2031-01-25T00:00:00Z", "serviceName": "Oil", "reason": "Why"}
+		body[k] = v
+		if prepareCalendarMove(action, body) == nil {
+			t.Fatal("accepted invalid " + k)
+		}
 	}
 }

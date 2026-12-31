@@ -77,6 +77,130 @@ ut user list --page 1 --page-size 10
 
 ---
 
+## Personal approval inbox (Preview)
+
+Sign in as a person in the active company. The preview is off by default.
+The list includes the first page of each group you can access.
+
+```sh
+ut inbox
+ut inbox --kind stock --page 2 --page-size 12
+ut inbox get stock <request-guid>
+ut inbox reject stock <request-guid> --review-version <version> --reason-stdin --confirm
+```
+
+Review the exact request before deciding. Use `approve` or `reject` only when
+offered, with your own reason and the version you just read. Use stdin to keep
+the reason out of shell history. Approving an alert creates a work order.
+Rejecting an alert dismisses only your suggestion. Permit, purchase order and
+UPMate decisions stay on their original pages. After a timeout or a conflict,
+open the original record and refresh the queue before taking any further action.
+Never automate decisions or send a review version to an assistant.
+
+## Browse attached manuals
+
+When direct manual import is enabled, choose the asset and inspect the
+current versions. This lookup costs no credits. Only accessible files on
+the selected asset are listed, in pages of up to 100.
+
+```sh
+ut manual sources --asset "$ASSET_GUID" --include-recent-sources
+ut manual sources --asset "$ASSET_GUID" --after-document-guid "$NEXT_AFTER_DOCUMENT_GUID"
+```
+
+Copy `nextAfterDocumentGuid` from the preceding response. Stop when
+`truncated` is false. If the last document is no longer available, start
+again on the first page. Use `--include-recent-sources` to resume your own
+reviews with files on other pages. The extra `recentSources` references
+apply only to those reviews. Confirm each selected document and version
+before requesting a read. Price estimates and same-model reuse are separate
+Preview options.
+
+## Repair, overhaul or replace (Preview)
+
+With WarrantyRecovery enabled, use `ut asset repair-replace ASSET_GUID --years 5`
+to inspect recorded repairs and the current replacement plan. To calculate
+a comparison without saving a decision, run
+
+```sh
+ut asset repair-options "$ASSET_GUID" --years 5 --rows-file options.json
+```
+
+The same period of 1–10 years applies to past records and future estimates.
+This example deliberately leaves some costs unknown.
+
+```json
+[
+  {"option":"Repair","cost":"Repairs","source":"History"},
+  {"option":"Overhaul","cost":"Initial","source":"Estimate","amount":520000,"currency":"ISK"},
+  {"option":"Replace","cost":"Initial","source":"Plan","planGuid":"b5d58021-8a76-4911-88e3-b5c103f8a907"}
+]
+```
+
+Use the plan GUID returned for this asset. Include one row for each known
+cost for each of `Repair`, `Overhaul` and `Replace`. Use `Initial` for the
+purchase and labour, `Repairs` for later maintenance excluding the initial
+job, `Energy` and `Downtime` for running costs, and `Disposal` only for
+replacement. Each estimate covers the entire period in one active currency.
+Enter zero only when you know that the cost is zero.
+
+`History` is optional and projects prior recorded repairs once for the repair
+option. `Plan` uses the active replacement estimate. Neither accepts an amount
+override. Missing rows, unavailable references and mixed currencies prevent
+ranking. A tie returns every lowest estimate. The input row numbers start at 1.
+The result creates no budget, claim or purchase order.
+
+## Purchase questions (Preview)
+
+With the private preview enabled, ask a defined question using the active company.
+You need UPMate, stock and purchase-order access. These read-only questions do not
+start a paid AI analysis. A company can limit which stock locations you see.
+
+```sh
+ut ask "Hvaða birgðir kostuðu mest í ár?"
+ut ask "Hvaða pantanir eru of seinar?"
+ut ask stock.spend --from 2026-09-01 --through 2026-09-30 -o csv
+ut ask stock.late -o json
+```
+
+The table groups approved order lines by category and currency. It uses the order
+date and the recorded price. Tax inclusion is unknown. Source links are relative
+to the company app. Read the gaps before comparing totals. Missing prices are
+excluded. A missing delivery date cannot establish a delay. See the next 50 source
+orders with `--page 2`. The summary covers all pages. Choose a shorter period if
+the full result exceeds the limit of 10,000 lines.
+
+## Server agent for IT Management (Preview)
+
+Connects one Windows, macOS or Linux server to IT Management. Everything is off until a person
+approves the server on the web and chooses what may be read: uptime, processor, memory, disks,
+services and pending restart. It never reads files, passwords or the screen, never runs commands
+and opens no ports.
+
+Create a setup code on the web and paste the line it shows. Use an administrator terminal on
+Windows, and put `sudo` in front on macOS and Linux:
+
+```bash
+sudo uteamup it agent enroll --platform linux --tenant <tenant GUID> --agent <agent GUID>
+sudo uteamup it agent status
+sudo uteamup it agent update --package ./uteamup --release ./agent-release.json
+sudo uteamup it agent remove --confirm
+```
+
+- `enroll` asks for the setup code without showing it. It works once, for 10 minutes. Compare the
+  installation GUID and key generation GUID it prints with the web before you approve.
+- The agent connects out over TLS 1.3 to `api.uteamup.com`, or to your company's own
+  `*.api.uteamup.com`. Exempt that host from TLS inspection. Use `--proxy` if the server needs one.
+- If your own environment is unreachable, up to 288 readings wait encrypted on the server. They are
+  never sent anywhere else.
+- `update` accepts only packages signed by UteamUP, installs them on a few servers first and goes
+  back by itself if the new version does not work.
+- Enroll again if you copy a server. A copy is stopped and its enrollment is put on hold.
+- Linux needs systemd or OpenRC. Private keys are kept in a root-only file on Linux and macOS and are
+  protected by Windows (DPAPI) on Windows. The certificate lasts one year.
+- Not read: pending restart on macOS and on Linux distributions without a restart marker. macOS
+  purgeable space counts as used.
+
 ## Image Analysis
 
 AI-powered image analysis for bulk CMMS inventory onboarding. The CLI sends
