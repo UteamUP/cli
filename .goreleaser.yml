@@ -25,6 +25,8 @@ builds:
       - -X main.version={{.Version}}
       - -X main.commit={{.Commit}}
       - -X main.date={{.Date}}
+      # Public keys only. Empty means "it agent update" accepts nothing.
+      - -X github.com/uteamup/cli/internal/itagent.updateKeys={{ envOrDefault "UTEAMUP_AGENT_UPDATE_KEYS" "" }}
 
 archives:
   - id: default

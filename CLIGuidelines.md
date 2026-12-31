@@ -221,6 +221,18 @@ returns the authoritative usage receipt and Tenant Admin budgets remain the hard
 - ❌ Hand-edit `Formula/uteamup.rb` in the tap — GoReleaser overwrites it.
 - ❌ Add a `v` prefix when referencing post-1.0 tags (`1.2.0` not `v1.2.0`). Older `v0.x` tags kept the prefix; new tags do not.
 
+### Server agent releases
+
+`uteamup it agent update` checks an Ed25519 signature before it opens a package.
+
+- Build with `UTEAMUP_AGENT_UPDATE_KEYS` set to the public key (base64, comma separated while rotating).
+  A build without it refuses every update.
+- `go run ./packaging/agent` writes the release description and signature. Keep the private key on the
+  release computer, never in the repository or CI. Tests generate a throwaway key.
+- Start with `--rollout 5` or `10`, then sign again with a higher number. `--minimum` withdraws every
+  older version: those servers may update at once and never go back to it.
+- Raise `ITAgents:MinimumVersion` in the backend only after the servers have updated.
+
 ### Snapshot Build (testing GoReleaser locally without publishing)
 
 ```bash
