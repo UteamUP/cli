@@ -50,6 +50,7 @@ func TestEveryRegisteredActionPreservesPermissionDenial(t *testing.T) {
 			for _, action := range domain.Actions {
 				t.Run(method+"/"+domain.Name+"/"+action.Name, func(t *testing.T) {
 					args := []string{}
+					sample := rbacSampleFlags(action.ToolName, guid)
 					for _, argument := range action.Args {
 						value := rbacInputValue(argument.Type, guid)
 						if len(argument.AllowedValues) > 0 {
@@ -58,7 +59,8 @@ func TestEveryRegisteredActionPreservesPermissionDenial(t *testing.T) {
 						args = append(args, value)
 					}
 					for _, flag := range action.Flags {
-						if !flag.Required && !flag.MustBeTrue {
+						override, sampled := sample[flag.Name]
+						if !flag.Required && !flag.MustBeTrue && !sampled {
 							continue
 						}
 						value := rbacInputValue(flag.Type, guid)
@@ -79,6 +81,15 @@ func TestEveryRegisteredActionPreservesPermissionDenial(t *testing.T) {
 						}
 						if flag.StrongETag {
 							value = `"rbac-version"`
+						}
+						if sampled {
+							value = override
+							if flag.JSONFile || flag.RootJSONObjectFile {
+								value = filepath.Join(t.TempDir(), "sample.json")
+								if err := os.WriteFile(value, []byte(override), 0600); err != nil {
+									t.Fatal(err)
+								}
+							}
 						}
 						if flag.Sensitive {
 							protected := filepath.Join(t.TempDir(), "protected-input")
@@ -140,6 +151,47 @@ func reviewedOriginalFixture(toolName, guid string) string {
 		return `{` + operation + `,"expectedUpdatedAtUtc":"` + rbacRevision + `"}`
 	default:
 		return ""
+	}
+}
+
+// rbacSampleFlags returns valid flag values, by flag name, for actions whose client-side validators
+// need more than a value of the right type. Without them the request never reaches the server and
+// its 403 is not observed. JSON file flags hold the file content.
+func rbacSampleFlags(toolName, guid string) map[string]string {
+	const other = "22222222-2222-4222-8222-222222222222"
+	sources := `[{"documentGuid":"` + guid + `","version":1}]`
+	digest := strings.Repeat("a", 64)
+	capture := `{"operationGuid":"` + guid + `","tenantGuid":"` + guid + `","actorGuid":"` + guid +
+		`","workorderGuid":"` + guid + `","assetGuid":"` + guid + `","capturedAtUtc":"` + rbacRevision +
+		`","wasRunning":false,"sourceSha256":"` + digest + `","confirmed":true}`
+	switch toolName {
+	case "UteamupAiCreditRequestAnswer":
+		return map[string]string{"other": "true"}
+	case "UteamupAssetRepairOptions":
+		return map[string]string{"rows-file": `[]`}
+	case "UteamupMaintenanceCoverageMoveHuman":
+		return map[string]string{"start-at": "2026-01-02T03:04:05Z", "revision": digest}
+	case "UteamupWorkorderClips":
+		return map[string]string{"asset-guid": guid}
+	case "UteamupWorkorderClipPrepareHuman", "UteamupWorkorderClipReceiptHuman", "UteamupWorkorderClipAttachHuman":
+		return map[string]string{"capture-file": capture}
+	case "UteamupStockTransferLotHuman":
+		return map[string]string{"expected-source-catalog-sha256": strings.ToUpper(digest),
+			"expected-lot-updated-at": rbacRevision, "expected-destination-stock-updated-at": rbacRevision}
+	case "UteamupStockDemandDraftsHuman":
+		return map[string]string{"review": digest}
+	case "UteamupPartMergePreview":
+		return map[string]string{"duplicate-guid": other}
+	case "UteamupManualEstimate", "UteamupManualRead", "UteamupDocumentPlacePreview":
+		return map[string]string{"sources-file": sources}
+	case "UteamupManualRevise":
+		return map[string]string{"action": "exclude", "proposal-guid": guid}
+	case "UteamupManualApproveHuman":
+		return map[string]string{"lines-file": "[" + manualApprovedLine() + "]"}
+	case "UteamupWorkorderBulkPreview":
+		return map[string]string{"target-date": "2026-01-02", "workorder-guid": guid}
+	default:
+		return nil
 	}
 }
 
