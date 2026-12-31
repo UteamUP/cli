@@ -163,6 +163,8 @@ func init() {
 				ToolName:    "UteamupWorkorderCreate",
 				MCPOnly:     true,
 				Flags: []FlagDef{
+					{Name: planPreviewFlag, Description: "Preview only: maintenance plan line GUID to read list minutes and earlier job times for; requires --dry-run", Type: "non-empty-uuid", LocalOnly: true},
+					{Name: planPreviewDryRunFlag, Description: "Preview the --from-plan line without creating anything; combines only with --check-list-guids and --task-list-guids", Type: "bool", LocalOnly: true},
 					{Name: "check-list-guids", BodyName: "checkListGuids", Description: "Selected checklist GUIDs", Type: "stringSlice"},
 					{Name: "task-list-guids", BodyName: "taskListGuids", Description: "Selected task list GUIDs", Type: "stringSlice"},
 					{Name: "estimated-minutes", BodyName: "estimatedMinutes", Description: "Whole minutes from 1 to 525600", Type: "int"},
