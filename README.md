@@ -125,6 +125,19 @@ always belongs to the asset. On `ut manual receipt "$REVIEW_GUID"`, read
 `emptyStock.maturity` and `knowledgeHistoryMaturity` separately from the
 direct import. A stock receipt requires the human reviewer's access.
 
+## Sister machines (Preview)
+
+`ut asset sisters "$ASSET_GUID"` returns up to 20 active machines with
+the same recorded manufacturer and model. To compare a single machine,
+supply `--candidate-guid`. For another page, use `--after` with nextAfter
+and the original filters. Do not combine these two selectors.
+
+Only Confirmed indicates a pair reviewed by a person. The optional
+`--failure-guid` is a specific failure on the source machine. An
+inspection suggestion needs a visible serious failure and a confirmed
+pair. The command cannot approve a relationship or create work.
+A matching model does not establish a shared fault or cause.
+
 ## Last reported mobile work order counts (Preview)
 
 Run `ut sync workorder-queues` without arguments. The separate
