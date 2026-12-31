@@ -4,497 +4,707 @@ import (
 	"bufio"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
-	"net/url"
 	"os"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
+	"github.com/uteamup/cli/internal/auth"
 	"github.com/uteamup/cli/internal/client"
+	clierrors "github.com/uteamup/cli/internal/errors"
+	"github.com/uteamup/cli/internal/output"
+	"golang.org/x/term"
 )
+
+const (
+	knowledgeBuildsPath = "/api/KnowledgeArticle/builds"
+	// The mention-search endpoints return at most this many matches.
+	knowledgeLookupLimit = 20
+	knowledgeSourceKinds = "document, workorder, failure or rootCauseAnalysis"
+)
+
+// knowledgeLocales mirrors KnowledgeConstants.SupportedLocales in the backend.
+var knowledgeLocales = []string{"en", "is", "pl", "de", "es", "fr", "da", "sv", "fo", "nb", "pt", "hi", "zh"}
+
+type knowledgeClientFactory func() (*client.APIClient, error)
 
 type knowledgeBuildSource struct {
 	Kind       string `json:"kind"`
 	SourceGUID string `json:"sourceGuid"`
 }
 
-type knowledgeBuildRequestBody struct {
-	RequestGUID    string                 `json:"requestGuid"`
-	SubjectType    string                 `json:"subjectType"`
-	SubjectGUID    string                 `json:"subjectGuid"`
-	SpaceGUID      string                 `json:"spaceGuid"`
-	ArticleGUID    string                 `json:"articleGuid,omitempty"`
-	Locale         string                 `json:"locale"`
-	Sources        []knowledgeBuildSource `json:"sources"`
-	QuoteGUID      string                 `json:"quoteGuid,omitempty"`
-	MaximumCredits *float64               `json:"maximumCredits,omitempty"`
+type knowledgeQuote struct {
+	RequestGUID    string `json:"requestGuid"`
+	QuoteGUID      string `json:"quoteGuid"`
+	MaximumCredits *int   `json:"maximumCredits"`
+	Lines          []struct {
+		Key     string `json:"key"`
+		Units   int    `json:"units"`
+		Credits int    `json:"credits"`
+	} `json:"lines"`
+	ExpiresAtUTC time.Time `json:"expiresAtUtc"`
 }
 
-type knowledgeBuildEstimateLine struct {
-	Key     string  `json:"key"`
-	Units   float64 `json:"units"`
-	Credits float64 `json:"credits"`
-}
-
-type knowledgeBuildEstimateResponse struct {
-	QuoteGUID      string                       `json:"quoteGuid"`
-	MaximumCredits float64                      `json:"maximumCredits"`
-	Lines          []knowledgeBuildEstimateLine `json:"lines"`
-	ExpiresAtUTC   string                       `json:"expiresAtUtc"`
-}
-
-type knowledgeProposalCitation struct {
+type knowledgeCitation struct {
 	Kind       string `json:"kind"`
 	SourceGUID string `json:"sourceGuid"`
 	Version    string `json:"version"`
 }
 
-type knowledgeProposalSection struct {
-	SectionGUID string                      `json:"sectionGuid"`
-	Heading     string                      `json:"heading"`
-	Before      string                      `json:"before"`
-	After       string                      `json:"after"`
-	Citations   []knowledgeProposalCitation `json:"citations"`
-	Conflict    bool                        `json:"conflict"`
+type knowledgeSection struct {
+	SectionGUID string              `json:"sectionGuid"`
+	Heading     string              `json:"heading"`
+	Before      string              `json:"before"`
+	After       string              `json:"after"`
+	Citations   []knowledgeCitation `json:"citations"`
+	Conflict    bool                `json:"conflict"`
 }
 
-type knowledgeBuildStatusResponse struct {
-	BuildGUID   string                     `json:"buildGuid"`
-	Status      string                     `json:"status"`
-	ArticleGUID string                     `json:"articleGuid,omitempty"`
-	ErrorCode   string                     `json:"errorCode,omitempty"`
-	Sections    []knowledgeProposalSection `json:"sections,omitempty"`
+type knowledgeBuildState struct {
+	BuildGUID   string             `json:"buildGuid"`
+	Status      string             `json:"status"`
+	ArticleGUID string             `json:"articleGuid"`
+	ErrorCode   string             `json:"errorCode"`
+	Sections    []knowledgeSection `json:"sections"`
 }
 
-type knowledgeProposalApproveBody struct {
-	OperationGUID        string   `json:"operationGuid"`
-	AcceptedSectionGUIDs []string `json:"acceptedSectionGuids"`
+type knowledgeCandidate struct {
+	GUID  string `json:"guid"`
+	Label string `json:"label"`
+	Name  string `json:"name"`
+	Code  string `json:"code"`
 }
 
-func newKnowledgeBuildCmd(clientFactory func() (*client.APIClient, error)) *cobra.Command {
-	var assetRef, partRef, toolRef, chemicalRef string
-	var spaceRef, articleGUID, locale, requestGUID string
+func (c knowledgeCandidate) title() string {
+	if c.Label != "" {
+		return c.Label
+	}
+	return c.Name
+}
+
+func newKnowledgeBuildCmd(factory knowledgeClientFactory, format *string, requireHuman func(*cobra.Command) error) *cobra.Command {
+	var space, article, locale, requestGUID, quoteGUID string
 	var sources []string
-	var estimateOnly, acceptCap bool
+	var estimateOnly bool
+	var acceptCap int
+	subjects := map[string]*string{"asset": new(string), "part": new(string), "tool": new(string), "chemical": new(string)}
 
 	cmd := &cobra.Command{
 		Use:   "build",
-		Short: "Estimate or request a knowledge article build",
-		RunE: func(cmd *cobra.Command, args []string) error {
-			apiClient, err := clientFactory()
+		Short: "Estimate or start a knowledge article build from manuals and maintenance history",
+		Long: `Build a knowledge article proposal from selected documents and maintenance records.
+
+--estimate only returns the price. Without it, the exact credit cap is shown and a
+person must accept it before the build starts. To start an estimate you have already
+reviewed, or to retry after a timeout, repeat the same inputs with its --request-guid,
+--quote-guid and --accept-cap.`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			style, err := knowledgeFormat(*format)
+			if err != nil {
+				return err
+			}
+			subjectType, subjectRef, err := pickKnowledgeSubject(subjects)
+			if err != nil {
+				return err
+			}
+			if !containsString(knowledgeLocales, locale) {
+				return fmt.Errorf("--locale must be one of %s", strings.Join(knowledgeLocales, ", "))
+			}
+			if article != "" && !validPublicGUID(article) {
+				return errors.New("--article must be a knowledge article GUID")
+			}
+			quoted := quoteGUID != "" || cmd.Flags().Changed("accept-cap")
+			if quoted && (estimateOnly || !validPublicGUID(quoteGUID) || !validPublicGUID(requestGUID) ||
+				!cmd.Flags().Changed("accept-cap") || acceptCap < 0) {
+				return errors.New("to start a reviewed quote, supply --request-guid, --quote-guid and --accept-cap from the same estimate, without --estimate")
+			}
+			if requestGUID == "" {
+				if requestGUID, err = newKnowledgeGUID(); err != nil {
+					return err
+				}
+			} else if !validPublicGUID(requestGUID) {
+				return errors.New("--request-guid must be a non-empty GUID")
+			}
+			if !quoted && !estimateOnly {
+				if err := requireHuman(cmd); err != nil {
+					return fmt.Errorf("%w. Use --estimate to see the price first", err)
+				}
+			}
+
+			api, err := factory()
+			if err != nil {
+				return err
+			}
+			subjectGUID, err := resolveKnowledgeRef(cmd, api, subjectType, subjectRef)
+			if err != nil {
+				return err
+			}
+			if len(sources) == 0 {
+				return missingKnowledgeSources(cmd, api, subjectType, subjectGUID)
+			}
+			selected, err := resolveKnowledgeSources(cmd, api, sources)
+			if err != nil {
+				return err
+			}
+			spaceGUID, err := resolveKnowledgeSpace(cmd, api, space)
 			if err != nil {
 				return err
 			}
 
-			subjectType, subjectRef, err := pickKnowledgeSubject(assetRef, partRef, toolRef, chemicalRef)
-			if err != nil {
-				return err
+			body := map[string]any{
+				"requestGuid": requestGUID, "subjectType": subjectType, "subjectGuid": subjectGUID,
+				"spaceGuid": spaceGUID, "locale": locale, "sources": selected,
 			}
-			if strings.TrimSpace(spaceRef) == "" {
-				return fmt.Errorf("--space is required")
-			}
-
-			subjectGUID, err := resolveKnowledgeNamedGUID(apiClient, subjectType, subjectRef)
-			if err != nil {
-				return err
-			}
-			spaceGUID, err := resolveKnowledgeNamedGUID(apiClient, "knowledgespace", spaceRef)
-			if err != nil {
-				return err
+			if article != "" {
+				body["articleGuid"] = article
 			}
 
-			parsedSources, err := parseKnowledgeBuildSources(sources)
-			if err != nil {
-				return err
-			}
-
-			if strings.TrimSpace(requestGUID) == "" {
-				requestGUID = newKnowledgeUUID()
-			}
-
-			reqBody := knowledgeBuildRequestBody{
-				RequestGUID: requestGUID,
-				SubjectType: subjectType,
-				SubjectGUID: subjectGUID,
-				SpaceGUID:   spaceGUID,
-				ArticleGUID: strings.TrimSpace(articleGUID),
-				Locale:      locale,
-				Sources:     parsedSources,
-			}
-
-			estResp, err := postKnowledgeBuildEstimate(apiClient, reqBody)
-			if err != nil {
-				return err
-			}
-
-			out := cmd.OutOrStdout()
-			if estimateOnly {
-				return printKnowledgeJSON(out, estResp)
-			}
-
-			if !acceptCap {
-				ok, err := promptHumanCapAcceptance(cmd.InOrStdin(), out, estResp)
+			if !quoted {
+				quote, err := estimateKnowledgeBuild(cmd, api, body, requestGUID)
+				if err != nil {
+					return err
+				}
+				if estimateOnly {
+					return printKnowledgeQuote(cmd.OutOrStdout(), style, quote)
+				}
+				// The prompt goes to stderr so -o json keeps stdout parseable.
+				if err := printKnowledgeQuote(cmd.ErrOrStderr(), "table", quote); err != nil {
+					return err
+				}
+				ok, err := askKnowledge(bufio.NewReader(cmd.InOrStdin()), cmd.ErrOrStderr(),
+					fmt.Sprintf("Accept a maximum of %d credits and start the build? [y/N]: ", *quote.MaximumCredits))
 				if err != nil {
 					return err
 				}
 				if !ok {
-					return fmt.Errorf("build cancelled: credit cap %.2f not accepted", estResp.MaximumCredits)
+					return errors.New("build cancelled. No credits were accepted")
 				}
+				quoteGUID, acceptCap = quote.QuoteGUID, *quote.MaximumCredits
 			}
 
-			reqBody.QuoteGUID = estResp.QuoteGUID
-			maxCredits := estResp.MaximumCredits
-			reqBody.MaximumCredits = &maxCredits
-
-			buildResp, err := postKnowledgeBuildRequest(apiClient, reqBody)
+			body["quoteGuid"], body["maximumCredits"] = quoteGUID, acceptCap
+			data, err := api.CallREST(cmd.Context(), http.MethodPost, knowledgeBuildsPath, body, nil, "knowledge.build")
 			if err != nil {
-				return err
+				return knowledgeStartError(err, requestGUID, quoteGUID, acceptCap)
 			}
-			return printKnowledgeJSON(out, buildResp)
+			state, err := parseKnowledgeBuild(data, "")
+			if err != nil {
+				return fmt.Errorf("the build start was not confirmed. Retry the same inputs with --request-guid %s --quote-guid %s --accept-cap %d: %w", requestGUID, quoteGUID, acceptCap, err)
+			}
+			return printKnowledgeBuild(cmd.OutOrStdout(), style, state)
 		},
 	}
 
-	cmd.Flags().StringVar(&assetRef, "asset", "", "Asset name or GUID")
-	cmd.Flags().StringVar(&partRef, "part", "", "Part name or GUID")
-	cmd.Flags().StringVar(&toolRef, "tool", "", "Tool name or GUID")
-	cmd.Flags().StringVar(&chemicalRef, "chemical", "", "Chemical name or GUID")
-	cmd.Flags().StringVar(&spaceRef, "space", "", "Knowledge space name or GUID")
-	cmd.Flags().StringVar(&articleGUID, "article", "", "Existing knowledge article GUID (optional)")
-	cmd.Flags().StringVar(&locale, "locale", "en", "Target locale")
-	cmd.Flags().StringArrayVar(&sources, "source", nil, "Build source as kind:guid (document, workorder, failure, rootCauseAnalysis)")
-	cmd.Flags().StringVar(&requestGUID, "request-guid", "", "Stable request GUID for retries")
-	cmd.Flags().BoolVar(&estimateOnly, "estimate", false, "Only estimate credits without starting the build")
-	cmd.Flags().BoolVar(&acceptCap, "accept-cap", false, "Explicitly accept the quoted maximumCredits cap")
-
+	cmd.Flags().StringVar(subjects["asset"], "asset", "", "Asset name, code or GUID")
+	cmd.Flags().StringVar(subjects["part"], "part", "", "Part name or GUID")
+	cmd.Flags().StringVar(subjects["tool"], "tool", "", "Tool name or GUID")
+	cmd.Flags().StringVar(subjects["chemical"], "chemical", "", "Chemical name or GUID")
+	cmd.Flags().StringVar(&space, "space", "", "Knowledge space name or GUID. Optional when you can edit only one")
+	cmd.Flags().StringVar(&article, "article", "", "Existing article GUID to propose changes to")
+	cmd.Flags().StringVar(&locale, "locale", "en", "Article language: "+strings.Join(knowledgeLocales, ", "))
+	cmd.Flags().StringArrayVar(&sources, "source", nil, "Source as kind:guid, repeatable. Kinds: "+knowledgeSourceKinds+". workorder also accepts a ticket number")
+	cmd.Flags().StringVar(&requestGUID, "request-guid", "", "Request GUID from an earlier estimate or attempt")
+	cmd.Flags().StringVar(&quoteGUID, "quote-guid", "", "Quote GUID from the reviewed estimate")
+	cmd.Flags().IntVar(&acceptCap, "accept-cap", 0, "Exact maximumCredits a person accepted from the reviewed estimate")
+	cmd.Flags().BoolVar(&estimateOnly, "estimate", false, "Show the price without starting the build")
 	return cmd
 }
 
-func newKnowledgeProposalCmd(clientFactory func() (*client.APIClient, error)) *cobra.Command {
-	proposalCmd := &cobra.Command{
-		Use:   "proposal",
-		Short: "View or approve a knowledge build proposal",
-	}
+func newKnowledgeProposalCmd(factory knowledgeClientFactory, format *string, requireHuman func(*cobra.Command) error) *cobra.Command {
+	root := &cobra.Command{Use: "proposal", Short: "Review a knowledge build proposal", Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error { return cmd.Help() }}
 
-	viewCmd := &cobra.Command{
-		Use:   "view <buildGuid>",
-		Short: "View a knowledge build proposal",
-		Args:  cobra.ExactArgs(1),
+	root.AddCommand(&cobra.Command{
+		Use: "view <build-guid>", Short: "Show the proposed changes, sources and conflicts", Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			apiClient, err := clientFactory()
+			style, err := knowledgeFormat(*format)
 			if err != nil {
 				return err
 			}
-			prop, err := getKnowledgeBuildProposal(apiClient, args[0])
+			if !validPublicGUID(args[0]) {
+				return errors.New("supply a knowledge build GUID")
+			}
+			api, err := factory()
 			if err != nil {
 				return err
 			}
-			renderKnowledgeProposal(cmd.OutOrStdout(), prop)
-			return nil
+			state, err := getKnowledgeProposal(cmd, api, args[0])
+			if err != nil {
+				return err
+			}
+			return printKnowledgeBuild(cmd.OutOrStdout(), style, state)
+		},
+	})
+
+	var operationGUID string
+	approve := &cobra.Command{
+		Use: "approve <build-guid>", Short: "Personally select and approve proposed sections", Args: cobra.ExactArgs(1),
+		Long: `Review the proposal and choose which sections to accept. Nothing is preselected.
+Needs a terminal and a personal sign-in. API keys and scripts cannot approve.`,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if !validPublicGUID(args[0]) || operationGUID != "" && !validPublicGUID(operationGUID) {
+				return errors.New("supply a knowledge build GUID, and a valid --operation-guid when retrying")
+			}
+			if err := requireHuman(cmd); err != nil {
+				return err
+			}
+			api, err := factory()
+			if err != nil {
+				return err
+			}
+			return approveKnowledgeProposal(cmd, api, args[0], operationGUID)
 		},
 	}
+	approve.Flags().StringVar(&operationGUID, "operation-guid", "", "Operation GUID from an unconfirmed approval, to retry the same selection")
+	root.AddCommand(approve)
+	return root
+}
 
-	approveCmd := &cobra.Command{
-		Use:   "approve <buildGuid>",
-		Short: "Interactively review and approve selected proposal sections",
-		Args:  cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			apiClient, err := clientFactory()
-			if err != nil {
+func approveKnowledgeProposal(cmd *cobra.Command, api *client.APIClient, buildGUID, operationGUID string) error {
+	out := cmd.OutOrStdout()
+	// One reader for the whole review. A new one per prompt would drop buffered input.
+	in := bufio.NewReader(cmd.InOrStdin())
+	for {
+		state, err := getKnowledgeProposal(cmd, api, buildGUID)
+		if err != nil {
+			return err
+		}
+		if err := printKnowledgeBuild(out, "table", state); err != nil {
+			return err
+		}
+		// A retry may find the first attempt applied. The server replays the operation.
+		if state.Status != "proposed" && (operationGUID == "" || state.Status != "applied") {
+			return fmt.Errorf("this build is %s and cannot be approved", state.Status)
+		}
+		if len(state.Sections) == 0 {
+			return errors.New("there are no proposed sections to approve")
+		}
+		selected, err := selectKnowledgeSections(in, out, state.Sections)
+		if err != nil {
+			return err
+		}
+		if operationGUID == "" {
+			if operationGUID, err = newKnowledgeGUID(); err != nil {
 				return err
 			}
-			buildGUID := args[0]
-			in := cmd.InOrStdin()
-			out := cmd.OutOrStdout()
-
-			for {
-				prop, err := getKnowledgeBuildProposal(apiClient, buildGUID)
-				if err != nil {
-					return err
-				}
-				renderKnowledgeProposal(out, prop)
-
-				selected, confirmed, err := promptHumanProposalSelection(in, out, prop.Sections)
-				if err != nil {
-					return err
-				}
-				if !confirmed {
-					return fmt.Errorf("proposal approval cancelled")
-				}
-
-				body := knowledgeProposalApproveBody{
-					OperationGUID:        newKnowledgeUUID(),
-					AcceptedSectionGUIDs: selected,
-				}
-				statusCode, respBody, err := postKnowledgeProposalApprove(apiClient, buildGUID, body)
-				if statusCode == http.StatusConflict {
-					fmt.Fprintln(out, "Proposal changed (409 Conflict). Clearing selections and refreshing...")
-					continue
-				}
-				if err != nil {
-					return err
-				}
-				fmt.Fprintf(out, "Approved %d section(s): %s\n", len(selected), strings.TrimSpace(string(respBody)))
-				return nil
+		}
+		data, err := api.CallREST(cmd.Context(), http.MethodPost, knowledgeBuildsPath+"/"+buildGUID+"/approve",
+			map[string]any{"operationGuid": operationGUID, "acceptedSectionGuids": selected}, nil, "knowledge.approve")
+		if knowledgeStatus(err) == http.StatusConflict {
+			operationGUID = ""
+			if _, err := fmt.Fprintln(out, "\nThe proposal or article changed. Nothing was approved and your choices were cleared. Review the current version."); err != nil {
+				return err
 			}
-		},
-	}
-
-	proposalCmd.AddCommand(viewCmd)
-	proposalCmd.AddCommand(approveCmd)
-	return proposalCmd
-}
-
-func pickKnowledgeSubject(assetRef, partRef, toolRef, chemicalRef string) (string, string, error) {
-	candidates := []struct {
-		kind string
-		val  string
-	}{
-		{"asset", strings.TrimSpace(assetRef)},
-		{"part", strings.TrimSpace(partRef)},
-		{"tool", strings.TrimSpace(toolRef)},
-		{"chemical", strings.TrimSpace(chemicalRef)},
-	}
-	var chosenKind, chosenVal string
-	count := 0
-	for _, c := range candidates {
-		if c.val != "" {
-			chosenKind = c.kind
-			chosenVal = c.val
-			count++
-		}
-	}
-	if count == 0 {
-		return "", "", fmt.Errorf("one of --asset, --part, --tool, or --chemical is required")
-	}
-	if count > 1 {
-		return "", "", fmt.Errorf("specify only one of --asset, --part, --tool, or --chemical")
-	}
-	return chosenKind, chosenVal, nil
-}
-
-func parseKnowledgeBuildSources(raw []string) ([]knowledgeBuildSource, error) {
-	out := make([]knowledgeBuildSource, 0, len(raw))
-	for _, item := range raw {
-		parts := strings.SplitN(strings.TrimSpace(item), ":", 2)
-		if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
-			return nil, fmt.Errorf("invalid --source %q: expected kind:guid", item)
-		}
-		switch parts[0] {
-		case "document", "workorder", "failure", "rootCauseAnalysis":
-			out = append(out, knowledgeBuildSource{Kind: parts[0], SourceGUID: parts[1]})
-		default:
-			return nil, fmt.Errorf("invalid source kind %q: must be document, workorder, failure, or rootCauseAnalysis", parts[0])
-		}
-	}
-	return out, nil
-}
-
-func resolveKnowledgeNamedGUID(apiClient *client.APIClient, kind, ref string) (string, error) {
-	if isLikelyUUID(ref) {
-		return ref, nil
-	}
-	endpoint := "/api/" + kind + "?search=" + url.QueryEscape(ref)
-	resp, err := apiClient.DoRequest("GET", endpoint, nil, nil)
-	if err != nil {
-		return "", err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return "", fmt.Errorf("failed to resolve %s %q: HTTP %d", kind, ref, resp.StatusCode)
-	}
-	raw, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return "", err
-	}
-	var items []struct {
-		GUID string `json:"guid"`
-		Name string `json:"name"`
-	}
-	if err := json.Unmarshal(raw, &items); err != nil {
-		return "", fmt.Errorf("invalid %s lookup response: %w", kind, err)
-	}
-	if len(items) == 0 {
-		return "", fmt.Errorf("no %s found matching %q", kind, ref)
-	}
-	if len(items) > 1 {
-		choices := make([]string, 0, len(items))
-		for _, it := range items {
-			choices = append(choices, fmt.Sprintf("%s (%s)", it.Name, it.GUID))
-		}
-		return "", fmt.Errorf("ambiguous %s %q: matches %s", kind, ref, strings.Join(choices, ", "))
-	}
-	return items[0].GUID, nil
-}
-
-func postKnowledgeBuildEstimate(apiClient *client.APIClient, reqBody knowledgeBuildRequestBody) (*knowledgeBuildEstimateResponse, error) {
-	resp, err := apiClient.DoRequest("POST", "/api/KnowledgeArticle/builds/estimate", reqBody, nil)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	raw, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, err
-	}
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, fmt.Errorf("estimate failed: HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(raw)))
-	}
-	var out knowledgeBuildEstimateResponse
-	if err := json.Unmarshal(raw, &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
-}
-
-func postKnowledgeBuildRequest(apiClient *client.APIClient, reqBody knowledgeBuildRequestBody) (*knowledgeBuildStatusResponse, error) {
-	resp, err := apiClient.DoRequest("POST", "/api/KnowledgeArticle/builds", reqBody, nil)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	raw, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, err
-	}
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, fmt.Errorf("build request failed: HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(raw)))
-	}
-	var out knowledgeBuildStatusResponse
-	if err := json.Unmarshal(raw, &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
-}
-
-func getKnowledgeBuildProposal(apiClient *client.APIClient, buildGUID string) (*knowledgeBuildStatusResponse, error) {
-	resp, err := apiClient.DoRequest("GET", "/api/KnowledgeArticle/builds/"+url.PathEscape(buildGUID)+"/proposal", nil, nil)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	raw, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, err
-	}
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, fmt.Errorf("proposal fetch failed: HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(raw)))
-	}
-	var out knowledgeBuildStatusResponse
-	if err := json.Unmarshal(raw, &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
-}
-
-func postKnowledgeProposalApprove(apiClient *client.APIClient, buildGUID string, body knowledgeProposalApproveBody) (int, []byte, error) {
-	resp, err := apiClient.DoRequest("POST", "/api/KnowledgeArticle/builds/"+url.PathEscape(buildGUID)+"/approve", body, nil)
-	if err != nil {
-		return 0, nil, err
-	}
-	defer resp.Body.Close()
-	raw, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return resp.StatusCode, nil, err
-	}
-	if resp.StatusCode == http.StatusConflict {
-		return resp.StatusCode, raw, nil
-	}
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return resp.StatusCode, raw, fmt.Errorf("proposal approve failed (fail-closed): HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(raw)))
-	}
-	return resp.StatusCode, raw, nil
-}
-
-func renderKnowledgeProposal(out io.Writer, prop *knowledgeBuildStatusResponse) {
-	fmt.Fprintf(out, "Build: %s (status: %s)\n", prop.BuildGUID, prop.Status)
-	for i, s := range prop.Sections {
-		conflictTag := ""
-		if s.Conflict {
-			conflictTag = " [CONFLICT]"
-		}
-		fmt.Fprintf(out, "\n[%d] %s (%s)%s\n", i+1, s.Heading, s.SectionGUID, conflictTag)
-		fmt.Fprintf(out, "  Before: %s\n", s.Before)
-		fmt.Fprintf(out, "  After:  %s\n", s.After)
-		for _, c := range s.Citations {
-			fmt.Fprintf(out, "  Citation: %s %s (version %s)\n", c.Kind, c.SourceGUID, c.Version)
-		}
-	}
-}
-
-func promptHumanCapAcceptance(in io.Reader, out io.Writer, est *knowledgeBuildEstimateResponse) (bool, error) {
-	fmt.Fprintf(out, "Quote %s: maximumCredits=%.2f (expires %s)\n", est.QuoteGUID, est.MaximumCredits, est.ExpiresAtUTC)
-	fmt.Fprint(out, "Accept credit cap and start build? [y/N]: ")
-	reader := bufio.NewReader(in)
-	line, err := reader.ReadString('\n')
-	if err != nil && err != io.EOF {
-		return false, err
-	}
-	ans := strings.ToLower(strings.TrimSpace(line))
-	return ans == "y" || ans == "yes", nil
-}
-
-func promptHumanProposalSelection(in io.Reader, out io.Writer, sections []knowledgeProposalSection) ([]string, bool, error) {
-	// Empty selection by default: no replacements preselected.
-	fmt.Fprint(out, "\nEnter comma-separated section GUIDs to approve (none preselected): ")
-	reader := bufio.NewReader(in)
-	line, err := reader.ReadString('\n')
-	if err != nil && err != io.EOF {
-		return nil, false, err
-	}
-	raw := strings.TrimSpace(line)
-	if raw == "" {
-		return nil, false, nil
-	}
-	valid := make(map[string]bool, len(sections))
-	for _, s := range sections {
-		valid[s.SectionGUID] = true
-	}
-	var selected []string
-	for _, part := range strings.Split(raw, ",") {
-		g := strings.TrimSpace(part)
-		if g == "" {
 			continue
 		}
-		if !valid[g] {
-			return nil, false, fmt.Errorf("unknown section GUID %q", g)
+		if err != nil {
+			if !knowledgeUncertain(err) {
+				return knowledgeError(err)
+			}
+			return fmt.Errorf("the approval was not confirmed. Check ut knowledge build-status %s, then retry the same selection with --operation-guid %s: %w", buildGUID, operationGUID, err)
 		}
-		selected = append(selected, g)
+		result, err := parseKnowledgeBuild(data, buildGUID)
+		if err != nil || result.Status != "applied" {
+			return fmt.Errorf("the approval was not confirmed. Check ut knowledge build-status %s, then retry the same selection with --operation-guid %s", buildGUID, operationGUID)
+		}
+		_, err = fmt.Fprintf(out, "\nApproved %d section(s). Article: %s\n", len(selected), plainTableText(result.ArticleGUID))
+		return err
+	}
+}
+
+func selectKnowledgeSections(in *bufio.Reader, out io.Writer, sections []knowledgeSection) ([]string, error) {
+	if _, err := fmt.Fprint(out, "\nSections to accept, as numbers separated by commas (none selected, Enter cancels): "); err != nil {
+		return nil, err
+	}
+	line, err := readKnowledgeLine(in)
+	if err != nil {
+		return nil, err
+	}
+	var selected []string
+	conflicts := 0
+	seen := map[int]bool{}
+	for _, item := range strings.Split(line, ",") {
+		if item = strings.TrimSpace(item); item == "" {
+			continue
+		}
+		n, err := strconv.Atoi(item)
+		if err != nil || n < 1 || n > len(sections) || seen[n] {
+			return nil, fmt.Errorf("choose each section once, by number from 1 to %d. Nothing was approved", len(sections))
+		}
+		seen[n] = true
+		selected = append(selected, sections[n-1].SectionGUID)
+		if sections[n-1].Conflict {
+			conflicts++
+		}
 	}
 	if len(selected) == 0 {
-		return nil, false, nil
+		return nil, errors.New("approval cancelled. Nothing was approved")
 	}
-	fmt.Fprintf(out, "Confirm approval of %d section(s)? [y/N]: ", len(selected))
-	confirmLine, err := reader.ReadString('\n')
-	if err != nil && err != io.EOF {
-		return nil, false, err
+	question := fmt.Sprintf("Approve %d section(s)? [y/N]: ", len(selected))
+	if conflicts > 0 {
+		question = fmt.Sprintf("%d of your %d section(s) have conflicting sources. Approve anyway? [y/N]: ", conflicts, len(selected))
 	}
-	ans := strings.ToLower(strings.TrimSpace(confirmLine))
-	return selected, ans == "y" || ans == "yes", nil
-}
-
-func printKnowledgeJSON(out io.Writer, v any) error {
-	enc := json.NewEncoder(out)
-	enc.SetIndent("", "  ")
-	return enc.Encode(v)
-}
-
-func isLikelyUUID(s string) bool {
-	s = strings.TrimSpace(s)
-	return len(s) == 36 && s[8] == '-' && s[13] == '-' && s[18] == '-' && s[23] == '-'
-}
-
-func newKnowledgeUUID() string {
-	b := make([]byte, 16)
-	if _, err := rand.Read(b); err != nil {
-		return "00000000-0000-4000-8000-000000000000"
+	ok, err := askKnowledge(in, out, question)
+	if err != nil {
+		return nil, err
 	}
-	b[6] = (b[6] & 0x0f) | 0x40
-	b[8] = (b[8] & 0x3f) | 0x80
-	return fmt.Sprintf("%08x-%04x-%04x-%04x-%012x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
+	if !ok {
+		return nil, errors.New("approval cancelled. Nothing was approved")
+	}
+	return selected, nil
 }
 
-func init() {
-	_ = os.Stdin
+// requireKnowledgeReviewer keeps scripts, assistants and API keys away from decisions that
+// belong to a person. The server enforces its own authorization as well.
+func requireKnowledgeReviewer(cmd *cobra.Command) error {
+	in, ok := cmd.InOrStdin().(*os.File)
+	if !ok || !term.IsTerminal(int(in.Fd())) || !term.IsTerminal(int(os.Stderr.Fd())) {
+		return errors.New("a person must confirm this in a terminal")
+	}
+	token, err := auth.LoadToken()
+	if err != nil {
+		return err
+	}
+	if token == nil || auth.IsAPIKeyPrincipal(token) {
+		return errors.New("sign in as yourself. An API key cannot confirm this")
+	}
+	return nil
+}
+
+func pickKnowledgeSubject(subjects map[string]*string) (string, string, error) {
+	var kind, ref string
+	for name, value := range subjects {
+		if v := strings.TrimSpace(*value); v != "" {
+			if kind != "" {
+				return "", "", errors.New("use only one of --asset, --part, --tool or --chemical")
+			}
+			kind, ref = name, v
+		}
+	}
+	if kind == "" {
+		return "", "", errors.New("choose what the article is about with --asset, --part, --tool or --chemical")
+	}
+	return kind, ref, nil
+}
+
+// resolveKnowledgeRef accepts a GUID or an exact name or code. A paid build must not
+// start from a guess, so partial matches are only listed.
+func resolveKnowledgeRef(cmd *cobra.Command, api *client.APIClient, kind, ref string) (string, error) {
+	if validPublicGUID(ref) {
+		return ref, nil
+	}
+	data, err := api.CallREST(cmd.Context(), http.MethodGet, "/api/"+kind+"/mention-search",
+		map[string]any{"query": ref, "limit": knowledgeLookupLimit}, nil, "knowledge.lookup")
+	if err != nil {
+		return "", err
+	}
+	var found []knowledgeCandidate
+	if json.Unmarshal(data, &found) != nil {
+		return "", fmt.Errorf("could not read the %s lookup. Use its GUID", kind)
+	}
+	return chooseKnowledgeCandidate(kind, ref, found, len(found) >= knowledgeLookupLimit)
+}
+
+func resolveKnowledgeSpace(cmd *cobra.Command, api *client.APIClient, ref string) (string, error) {
+	ref = strings.TrimSpace(ref)
+	if validPublicGUID(ref) {
+		return ref, nil
+	}
+	data, err := api.CallREST(cmd.Context(), http.MethodGet, "/api/knowledgespace", nil, nil, "knowledge.spaces")
+	if err != nil {
+		return "", err
+	}
+	var spaces []struct {
+		knowledgeCandidate
+		CanEdit bool `json:"canEdit"`
+	}
+	if json.Unmarshal(data, &spaces) != nil {
+		return "", errors.New("could not read the knowledge spaces. Use --space with a GUID")
+	}
+	var editable []knowledgeCandidate
+	for _, s := range spaces {
+		if s.CanEdit {
+			editable = append(editable, s.knowledgeCandidate)
+		}
+	}
+	if ref == "" {
+		if len(editable) == 1 && validPublicGUID(editable[0].GUID) {
+			return editable[0].GUID, nil
+		}
+		return "", fmt.Errorf("choose a knowledge space you can edit with --space%s", listKnowledgeCandidates(editable))
+	}
+	return chooseKnowledgeCandidate("knowledge space", ref, editable, false)
+}
+
+func chooseKnowledgeCandidate(kind, ref string, found []knowledgeCandidate, truncated bool) (string, error) {
+	var exact []knowledgeCandidate
+	for _, c := range found {
+		if strings.EqualFold(strings.TrimSpace(c.title()), ref) || c.Code != "" && strings.EqualFold(strings.TrimSpace(c.Code), ref) {
+			exact = append(exact, c)
+		}
+	}
+	switch {
+	case len(exact) == 1 && !truncated && validPublicGUID(exact[0].GUID):
+		return exact[0].GUID, nil
+	case len(exact) > 0:
+		return "", fmt.Errorf("%s %q is ambiguous. Use a GUID%s", kind, ref, listKnowledgeCandidates(found))
+	case len(found) > 0:
+		return "", fmt.Errorf("no exact match for %s %q. Use a GUID or the full name%s", kind, ref, listKnowledgeCandidates(found))
+	}
+	return "", fmt.Errorf("no %s named %q that you can use in this company", kind, ref)
+}
+
+func listKnowledgeCandidates(found []knowledgeCandidate) string {
+	var b strings.Builder
+	for _, c := range found {
+		fmt.Fprintf(&b, "\n  %s  %s", plainTableText(c.GUID), plainTableText(c.title()))
+		if c.Code != "" {
+			fmt.Fprintf(&b, " (%s)", plainTableText(c.Code))
+		}
+	}
+	return b.String()
+}
+
+func resolveKnowledgeSources(cmd *cobra.Command, api *client.APIClient, raw []string) ([]knowledgeBuildSource, error) {
+	sources := make([]knowledgeBuildSource, 0, len(raw))
+	for _, item := range raw {
+		kind, ref, ok := strings.Cut(strings.TrimSpace(item), ":")
+		ref = strings.TrimSpace(ref)
+		if !ok || ref == "" || !containsString([]string{"document", "workorder", "failure", "rootCauseAnalysis"}, kind) {
+			return nil, fmt.Errorf("invalid --source %q. Use kind:guid with %s", item, knowledgeSourceKinds)
+		}
+		if !validPublicGUID(ref) {
+			if kind != "workorder" {
+				return nil, fmt.Errorf("--source %q needs a GUID", item)
+			}
+			guid, err := resolveKnowledgeRef(cmd, api, kind, ref)
+			if err != nil {
+				return nil, err
+			}
+			ref = guid
+		}
+		source := knowledgeBuildSource{Kind: kind, SourceGUID: strings.ToLower(ref)}
+		for _, s := range sources {
+			if s == source {
+				return nil, fmt.Errorf("--source %q is listed more than once", item)
+			}
+		}
+		sources = append(sources, source)
+	}
+	return sources, nil
+}
+
+// missingKnowledgeSources never picks sources for the user. It lists attached documents instead.
+func missingKnowledgeSources(cmd *cobra.Command, api *client.APIClient, kind, guid string) error {
+	const message = "select at least one --source"
+	data, err := api.CallREST(cmd.Context(), http.MethodGet, "/api/"+kind+"/by-guid/"+guid+"/documents", nil, nil, "knowledge.documents")
+	if err != nil {
+		return fmt.Errorf("%s. The attached documents could not be listed: %w", message, err)
+	}
+	var documents []struct {
+		GUID     string `json:"guid"`
+		FileName string `json:"fileName"`
+	}
+	if json.Unmarshal(data, &documents) != nil || len(documents) == 0 {
+		return errors.New(message + " as kind:guid with " + knowledgeSourceKinds)
+	}
+	var b strings.Builder
+	for _, d := range documents {
+		fmt.Fprintf(&b, "\n  --source document:%s  %s", plainTableText(d.GUID), plainTableText(d.FileName))
+	}
+	return fmt.Errorf("%s. Attached documents:%s", message, b.String())
+}
+
+func estimateKnowledgeBuild(cmd *cobra.Command, api *client.APIClient, body map[string]any, requestGUID string) (*knowledgeQuote, error) {
+	data, err := api.CallREST(cmd.Context(), http.MethodPost, knowledgeBuildsPath+"/estimate", body, nil, "knowledge.estimate")
+	if err != nil {
+		return nil, knowledgeError(err)
+	}
+	var quote knowledgeQuote
+	if json.Unmarshal(data, &quote) != nil || !validPublicGUID(quote.QuoteGUID) || quote.MaximumCredits == nil ||
+		*quote.MaximumCredits < 0 || *quote.MaximumCredits > math.MaxInt32 || quote.ExpiresAtUTC.IsZero() {
+		return nil, errors.New("the server did not return a usable price. Nothing was started")
+	}
+	quote.RequestGUID = requestGUID
+	return &quote, nil
+}
+
+func getKnowledgeProposal(cmd *cobra.Command, api *client.APIClient, buildGUID string) (*knowledgeBuildState, error) {
+	data, err := api.CallREST(cmd.Context(), http.MethodGet, knowledgeBuildsPath+"/"+buildGUID+"/proposal", nil, nil, "knowledge.proposal")
+	if err != nil {
+		return nil, knowledgeError(err)
+	}
+	return parseKnowledgeBuild(data, buildGUID)
+}
+
+func parseKnowledgeBuild(data json.RawMessage, buildGUID string) (*knowledgeBuildState, error) {
+	invalid := errors.New("the server returned an unexpected knowledge build")
+	var state knowledgeBuildState
+	if json.Unmarshal(data, &state) != nil || !validPublicGUID(state.BuildGUID) ||
+		buildGUID != "" && !strings.EqualFold(buildGUID, state.BuildGUID) ||
+		!containsString([]string{"queued", "running", "proposed", "applied", "failed", "obsolete"}, state.Status) {
+		return nil, invalid
+	}
+	seen := map[string]bool{}
+	for _, s := range state.Sections {
+		id := strings.ToLower(s.SectionGUID)
+		if !validPublicGUID(id) || seen[id] {
+			return nil, invalid
+		}
+		seen[id] = true
+	}
+	return &state, nil
+}
+
+func printKnowledgeQuote(out io.Writer, style string, quote *knowledgeQuote) error {
+	if style != "table" {
+		return writeKnowledgeData(out, style, quote)
+	}
+	var b strings.Builder
+	for _, l := range quote.Lines {
+		fmt.Fprintf(&b, "%s: %d units, %d credits\n", plainTableText(l.Key), l.Units, l.Credits)
+	}
+	fmt.Fprintf(&b, "Maximum credits: %d\nPrice valid until: %s\nRequest GUID: %s\nQuote GUID: %s\n",
+		*quote.MaximumCredits, quote.ExpiresAtUTC.UTC().Format(time.RFC3339), quote.RequestGUID, quote.QuoteGUID)
+	_, err := io.WriteString(out, b.String())
+	return err
+}
+
+func printKnowledgeBuild(out io.Writer, style string, state *knowledgeBuildState) error {
+	if style != "table" {
+		return writeKnowledgeData(out, style, state)
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "Build: %s\nStatus: %s\n", state.BuildGUID, state.Status)
+	if state.ArticleGUID != "" {
+		fmt.Fprintf(&b, "Article: %s\n", plainTableText(state.ArticleGUID))
+	}
+	if state.ErrorCode != "" {
+		fmt.Fprintf(&b, "Error: %s\n", plainTableText(state.ErrorCode))
+	}
+	for i, s := range state.Sections {
+		fmt.Fprintf(&b, "\n[%d] %s\n", i+1, plainTableText(s.Heading))
+		if s.Conflict {
+			b.WriteString("  CONFLICT: the sources disagree. Compare the versions below.\n")
+		}
+		writeKnowledgeText(&b, "Before", s.Before)
+		writeKnowledgeText(&b, "After", s.After)
+		for _, c := range s.Citations {
+			fmt.Fprintf(&b, "  Source: %s %s, version %s\n", plainTableText(c.Kind), plainTableText(c.SourceGUID), plainTableText(c.Version))
+		}
+	}
+	_, err := io.WriteString(out, b.String())
+	return err
+}
+
+// writeKnowledgeText keeps line breaks but never lets source text control the terminal.
+func writeKnowledgeText(b *strings.Builder, label, text string) {
+	fmt.Fprintf(b, "  %s:\n", label)
+	if strings.TrimSpace(text) == "" {
+		b.WriteString("    (empty)\n")
+		return
+	}
+	for _, line := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
+		fmt.Fprintf(b, "    %s\n", plainTableText(line))
+	}
+}
+
+func writeKnowledgeData(out io.Writer, style string, value any) error {
+	data, err := json.Marshal(value)
+	if err != nil {
+		return err
+	}
+	if out == io.Writer(os.Stdout) {
+		return output.Print(output.ParseFormat(style), data)
+	}
+	_, err = fmt.Fprintln(out, string(data))
+	return err
+}
+
+func knowledgeFormat(format string) (string, error) {
+	switch s := strings.ToLower(format); s {
+	case "table", "json", "yaml", "yml":
+		return s, nil
+	}
+	return "", errors.New("choose table, json or yaml")
+}
+
+func askKnowledge(in *bufio.Reader, out io.Writer, question string) (bool, error) {
+	if _, err := fmt.Fprint(out, question); err != nil {
+		return false, err
+	}
+	line, err := readKnowledgeLine(in)
+	if err != nil {
+		return false, err
+	}
+	line = strings.ToLower(line)
+	return line == "y" || line == "yes", nil
+}
+
+func readKnowledgeLine(in *bufio.Reader) (string, error) {
+	line, err := in.ReadString('\n')
+	if err != nil && !errors.Is(err, io.EOF) {
+		return "", err
+	}
+	return strings.TrimSpace(line), nil
+}
+
+func knowledgeStatus(err error) int {
+	var apiErr *clierrors.APIError
+	if errors.As(err, &apiErr) {
+		return apiErr.StatusCode
+	}
+	return 0
+}
+
+// knowledgeUncertain reports whether the server may have acted despite the error.
+func knowledgeUncertain(err error) bool {
+	status := knowledgeStatus(err)
+	return status == 0 || status == http.StatusRequestTimeout || status >= 500 && status != http.StatusNotImplemented
+}
+
+func knowledgeStartError(err error, requestGUID, quoteGUID string, maximum int) error {
+	if knowledgeUncertain(err) {
+		return fmt.Errorf("the build start was not confirmed. Retry the same inputs with --request-guid %s --quote-guid %s --accept-cap %d: %w", requestGUID, quoteGUID, maximum, err)
+	}
+	if knowledgeStatus(err) == http.StatusConflict {
+		return fmt.Errorf("the quote or sources changed. Run a new --estimate and review the price again: %w", err)
+	}
+	return knowledgeError(err)
+}
+
+func knowledgeError(err error) error {
+	switch knowledgeStatus(err) {
+	case http.StatusUnauthorized, http.StatusForbidden:
+		return fmt.Errorf("you do not have access to knowledge builds here: %w", err)
+	case http.StatusNotFound, http.StatusMethodNotAllowed, http.StatusNotImplemented:
+		return fmt.Errorf("not found, or knowledge builds are not available on this server yet: %w", err)
+	}
+	return err
+}
+
+func newKnowledgeGUID() (string, error) {
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", fmt.Errorf("could not create a request GUID: %w", err)
+	}
+	b[6] = b[6]&0x0f | 0x40
+	b[8] = b[8]&0x3f | 0x80
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:]), nil
+}
+
+func containsString(values []string, value string) bool {
+	for _, v := range values {
+		if v == value {
+			return true
+		}
+	}
+	return false
 }

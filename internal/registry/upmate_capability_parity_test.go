@@ -86,6 +86,7 @@ func TestEnabledUpmateCapabilitiesHaveCLIRegistrations(t *testing.T) {
 		"UteamupAutomationWorkflowGet",
 		"UteamupAutomationWorkflowSave",
 		"UteamupAutomationApprovalsList",
+		"UteamupAutomationApprovalGet",
 		"UteamupAutomationApprovalDecide",
 		"UteamupUpmateAgentsList",
 		"UteamupUpmateAgentGet",

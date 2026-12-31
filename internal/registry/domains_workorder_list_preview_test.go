@@ -1,6 +1,9 @@
 package registry
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestWorkorderListPreviewPostsGuidOnlyResources(t *testing.T) {
 	d := findDomain("workorder")
@@ -49,6 +52,15 @@ func TestWorkorderListPreviewPostsGuidOnlyResources(t *testing.T) {
 	}
 	for missing := range want {
 		t.Errorf("missing flag %s", missing)
+	}
+}
+
+func TestWorkorderTimePreviewSwitchDescribedOnBothReadPaths(t *testing.T) {
+	for _, name := range []string{"time", "list-preview"} {
+		_, action := domainAction(t, "workorder", name)
+		if !strings.Contains(action.Description, "Preview") || !strings.Contains(action.Description, "WorkorderTimeComparison") {
+			t.Errorf("missing opt-in for %s", name)
+		}
 	}
 }
 

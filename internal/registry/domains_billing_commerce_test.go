@@ -12,6 +12,7 @@ func TestBillingCommerceDomainMirrorsProviderNeutralReadTools(t *testing.T) {
 		tool string
 		path string
 	}{
+		"missing":    {"UteamupServiceBillingMissing", "{runGuid}/missing"},
 		"context":    {"UteamupBillingContextGet", "context"},
 		"profile":    {"UteamupBillingProfileGet", "profile"},
 		"catalog":    {"UteamupBillingCatalogList", "catalog"},
@@ -47,9 +48,24 @@ func TestBillingCommerceDomainUsesOnlyPublicGuidArguments(t *testing.T) {
 				t.Fatalf("%s argument %s type = %q, want uuid",
 					action.Name, argument.Name, argument.Type)
 			}
-			if argument.Name != "orderGuid" && argument.Name != "invoiceGuid" {
+			if argument.Name != "orderGuid" && argument.Name != "invoiceGuid" && !(action.Name == "missing" && argument.Name == "runGuid") {
 				t.Fatalf("%s exposes unsupported identity argument %q", action.Name, argument.Name)
 			}
+		}
+	}
+}
+
+func TestBillingMissingOnlyReadsOneOperationalDraft(t *testing.T) {
+	const run = "3a7cb41a-9a0f-4bcb-88ec-3a63f8c6f74f"
+	req, err := runRegisteredDomainCommand(t, "billing", "missing", run)
+	if err != nil || len(req) != 1 || req[0].method != "GET" || req[0].path != "/api/service-billing-runs/"+run+"/missing" ||
+		len(req[0].body) != 0 || len(req[0].query) != 0 {
+		t.Fatal("expected one service draft review and no change", err)
+	}
+	for _, args := range [][]string{{}, {"12"}, {emptyUUIDValue}, {run, run}, {run, "--approve"}} {
+		req, err := runRegisteredDomainCommand(t, "billing", append([]string{"missing"}, args...)...)
+		if err == nil || len(req) != 0 {
+			t.Error("invalid draft selection or mutation reached the server")
 		}
 	}
 }

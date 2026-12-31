@@ -29,6 +29,13 @@ func init() {
 		// survive reseeds. list/create carry no identifier so they stay on the
 		// base path.
 		Actions: append([]Action{
+			{Name: "it", Description: "Preview published articles and match reasons for an IT resource, alert, work order or cloud billing account you can view. Check sourceLimitReached separately from hasMore",
+				ToolName: "UteamupKnowledgeArticleIt", HTTPMethod: "GET", RESTBasePath: "/api/itmanagement/knowledge",
+				RESTPath: "{kind}/{targetGuid}", RejectExtraArgs: true, DisableResponseExport: true,
+				Args: []ArgDef{
+					{Name: "kind", Type: "string", AllowedValues: []string{"resource", "alert", "account", "workorder"}, Required: true, Description: "resource, alert, account or workorder"},
+					{Name: "target-guid", BodyName: "targetGuid", Type: "non-empty-uuid", Required: true, Description: "UteamUP resource, alert, work order or billing account GUID"},
+				}},
 			// The backend lists and searches articles only through POST search (GET answers 405).
 			{Name: "list", Description: "List records", ToolName: "UteamupKnowledgeArticleList", HTTPMethod: "POST", RESTPath: "search",
 				Flags: knowledgeSearchPageFlags()},
@@ -56,6 +63,8 @@ func init() {
 			{Name: "submit-review", Description: "Submit a draft article for review; it stays hidden from space viewers until published",
 				ToolName: "UteamupKnowledgeArticleSubmitReview", HTTPMethod: "POST", RejectExtraArgs: true, RESTPath: "by-guid/{articleGuid}/submit-review",
 				Args: []ArgDef{{Name: "articleGuid", Description: "Article public GUID", Required: true, Type: "non-empty-uuid"}}},
+			{Name: "search-misses", Description: "Preview: show up to 50 topics with no Knowledge results over 30 UTC days (requires Analytics.View and KnowledgeArticle.View)",
+				ToolName: "UteamupKnowledgeArticleSearchMisses", HTTPMethod: "GET", RESTPath: "search-misses", RejectExtraArgs: true},
 			{Name: "search", Description: "Search articles", ToolName: "UteamupKnowledgeArticleSearch", HTTPMethod: "POST", RESTPath: "search",
 				Args: queryArg(), Flags: knowledgeSearchPageFlags()},
 			{Name: "linked", Description: "List articles linked to an entity (valid entityTypes: " + knowledgeEntityTypes + ")",
@@ -83,14 +92,15 @@ func init() {
 				Flags: []FlagDef{jsonFlag()}},
 			{Name: "build-request", Description: "Request a capped knowledge article build after explicit cap acceptance",
 				ToolName: "uteamup_knowledge_build_request", HTTPMethod: "POST", RESTPath: "builds",
-				Flags: []FlagDef{jsonFlag()}},
+				Flags: []FlagDef{jsonFlag(),
+					{Name: "accept-cap", Description: "Confirm that a person accepted the exact maximumCredits in the file", Required: true, Type: "bool", MustBeTrue: true, LocalOnly: true}}},
 			{Name: "build-status", Description: "Get status of a knowledge article build by GUID",
 				ToolName: "uteamup_knowledge_build_status", HTTPMethod: "GET", RESTPath: "builds/{buildGuid}",
 				Args: []ArgDef{{Name: "buildGuid", Description: "Knowledge build GUID", Required: true, Type: "non-empty-uuid"}}},
 			{Name: "build-proposal", Description: "Get proposal sections and citations for a knowledge article build by GUID",
 				ToolName: "uteamup_knowledge_build_proposal", HTTPMethod: "GET", RESTPath: "builds/{buildGuid}/proposal",
 				Args: []ArgDef{{Name: "buildGuid", Description: "Knowledge build GUID", Required: true, Type: "non-empty-uuid"}}},
-		}, locationKnowledgeActions()...),
+		}, append(locationKnowledgeActions(), knowledgeITLinkActions()...)...),
 	})
 
 	Register(&Domain{
@@ -101,6 +111,13 @@ func init() {
 		// GUID. Integer keys remain private to EF joins in the backend.
 		Actions: append([]Action{
 			{Name: "list", Description: "List records", ToolName: "UteamupDocumentList", Flags: paginationFlags()},
+			{Name: "place", Description: "Preview exact asset matches for current document uploads or pending assignments without attaching or spending credits",
+				ToolName: "UteamupDocumentPlacePreview", HTTPMethod: "POST", RESTBasePath: "/api/documentplacement", RESTPath: "asset-preview",
+				JSONBody: true, RejectExtraArgs: true, DisableResponseExport: true,
+				Flags: []FlagDef{
+					{Name: "sources-file", BodyName: "sources", Type: "string", JSONFile: true, Required: true, Description: "Local JSON array of one to forty documentGuid and version pairs. No file content"},
+					{Name: "dry-run", Type: "bool", Required: true, MustBeTrue: true, LocalOnly: true, Description: "Review suggestions only. Nothing is placed"},
+				}},
 			{Name: "get", Description: "Get a document by GUID", ToolName: "UteamupDocumentGet", RESTPath: "by-guid/{documentGuid}", Args: documentGUIDArg()},
 			// Content dedup: resolve a stored document by the SHA-256 of its bytes so
 			// identical content is attached rather than uploaded a second time.
@@ -108,9 +125,9 @@ func init() {
 			{Name: "create", Description: "Create a record", ToolName: "UteamupDocumentCreate", Flags: []FlagDef{jsonFlag()}},
 			{Name: "update", Description: "Update a record by GUID", ToolName: "UteamupDocumentUpdate", RESTPath: "{documentGuid}", Args: documentGUIDArg(), Flags: []FlagDef{jsonFlag()}},
 			{Name: "delete", Description: "Archive a record by GUID", ToolName: "UteamupDocumentDelete", RESTPath: "{documentGuid}", Args: documentGUIDArg()},
-			{Name: "list-versions", Description: "List version history for a document by GUID", ToolName: "UteamupDocumentListVersionsByGuid", HTTPMethod: "GET", RESTPath: "{documentGuid}/versions", Args: documentGUIDArg()},
-			{Name: "upload-version", Description: "Upload a new version of a document by GUID", ToolName: "UteamupDocumentUploadVersionByGuid", HTTPMethod: "POST", RESTPath: "{documentGuid}/versions", Args: documentGUIDArg(), Flags: []FlagDef{{Name: "file", Short: "f", BodyName: "file", Description: "Path to the version file", Required: true, Type: "string", UploadFile: true}}},
-			{Name: "restore-version", Description: "Restore a previous version as current by GUID", ToolName: "UteamupDocumentRestoreVersionByGuid", HTTPMethod: "POST", RESTPath: "{documentGuid}/versions/{versionNumber}/restore", Args: []ArgDef{{Name: "documentGuid", Description: "Document GUID", Required: true, Type: "string"}, {Name: "versionNumber", Description: "Version number to restore", Required: true, Type: "int"}}},
+			{Name: "list-versions", Description: "List versions by document GUID, newest first. Requires Document.View", ToolName: "UteamupDocumentListVersionsByGuid", HTTPMethod: "GET", RESTPath: "{documentGuid}/versions", Args: documentGUIDArg()},
+			{Name: "upload-version", Description: "Upload --file as the next version of a document by GUID. Requires Document.Version", ToolName: "UteamupDocumentUploadVersionByGuid", HTTPMethod: "POST", RESTPath: "{documentGuid}/versions", Args: documentGUIDArg(), Flags: []FlagDef{{Name: "file", Short: "f", BodyName: "file", Description: "Path to the version file", Required: true, Type: "string", UploadFile: true}}},
+			{Name: "restore-version", Description: "Copy a numbered version to a new current version by document GUID. Requires Document.Version", ToolName: "UteamupDocumentRestoreVersionByGuid", HTTPMethod: "POST", RESTPath: "{documentGuid}/versions/{versionNumber}/restore", Args: []ArgDef{{Name: "documentGuid", Description: "Document GUID", Required: true, Type: "string"}, {Name: "versionNumber", Description: "Version number to restore", Required: true, Type: "int"}}},
 		},
 			Action{Name: "archive", Description: "Archive (soft-delete) a document by GUID", ToolName: "UteamupDocumentArchive", HTTPMethod: "DELETE", RESTPath: "{documentGuid}", Args: documentGUIDArg()},
 			Action{Name: "unarchive", Description: "Restore a document from archive by GUID", ToolName: "UteamupDocumentUnarchive", HTTPMethod: "POST", RESTPath: "{documentGuid}/unarchive", Args: documentGUIDArg()},

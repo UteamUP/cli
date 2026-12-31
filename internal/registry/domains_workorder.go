@@ -6,6 +6,10 @@ func init() {
 		Aliases:     []string{"wo", "workorders"},
 		Description: "Manage work orders",
 		Actions: []Action{
+			workorderRepeatCheck(),
+			workorderMovePreview(),
+			workorderMoveConfirmation("apply", "UteamupWorkorderBulkApplyHuman", "Apply only the unchanged work orders from your preview"),
+			workorderMoveConfirmation("undo", "UteamupWorkorderBulkUndoHuman", "Restore only unchanged work orders from your applied batch"),
 			{
 				Name: "asset-safety", Description: "Read equipment safety snapshots as the signed-in person; API keys cannot impersonate a reviewer",
 				ToolName: "UteamupWorkorderAssetSafetyGet", HTTPMethod: "GET", RESTPath: "by-guid/{workorderGuid}/asset-safety",
@@ -32,7 +36,7 @@ func init() {
 				Flags: []FlagDef{{Name: "items-json", BodyName: "items", Description: "JSON array of 1-100 distinct assetGuid/snapshotGuid pairs you reviewed; any stale pair rejects the batch", Required: true, Type: "string", JSONFile: true}},
 			},
 			{
-				Name: "time", Description: "Compare actual work durations and visible prior jobs without AI credits",
+				Name: "time", Description: "Preview. Compare list estimates with visible prior jobs using WorkorderTimeComparison. Uses no AI credits",
 				ToolName: "UteamupWorkorderTimeGet", HTTPMethod: "GET", RESTPath: "by-guid/{workorderGuid}/time",
 				Args: []ArgDef{{Name: "workorderGuid", Description: "Workorder public GUID", Required: true, Type: "non-empty-uuid"}},
 			},
@@ -85,7 +89,7 @@ func init() {
 			},
 			{
 				Name:        "get",
-				Description: "Get work order details by GUID",
+				Description: "Get work order details by GUID, including startSafety when enabled (Preview). Missing information is unknown.",
 				ToolName:    "UteamupWorkorderGet",
 				RESTPath:    "{workorderGuid}",
 				Args:        []ArgDef{{Name: "workorderGuid", Description: "Work order GUID", Required: true, Type: "uuid"}},
@@ -128,7 +132,7 @@ func init() {
 			},
 			{
 				Name:        "list-preview",
-				Description: "Dry run showing selected and automatic lists, estimated minutes and available time comparisons. Writes nothing.",
+				Description: "Dry run showing selected and automatic lists. WorkorderTimeComparison Preview adds list minutes and available time comparisons. Writes nothing.",
 				ToolName:    "UteamupWorkorderListPreview",
 				HTTPMethod:  "POST",
 				RESTPath:    "list-preview",
