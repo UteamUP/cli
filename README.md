@@ -77,6 +77,26 @@ ut user list --page 1 --page-size 10
 
 ---
 
+## Personal approval inbox (Preview)
+
+Sign in as a person in the active company. The preview is off by default.
+The list includes the first page of each group you can access.
+
+```sh
+ut inbox
+ut inbox --kind stock --page 2 --page-size 12
+ut inbox get stock <request-guid>
+ut inbox reject stock <request-guid> --review-version <version> --reason-stdin --confirm
+```
+
+Review the exact request before deciding. Use `approve` or `reject` only when
+offered, with your own reason and the version you just read. Use stdin to keep
+the reason out of shell history. Approving an alert creates a work order.
+Rejecting an alert dismisses only your suggestion. Permit, purchase order and
+UPMate decisions stay on their original pages. After a timeout or a conflict,
+open the original record and refresh the queue before taking any further action.
+Never automate decisions or send a review version to an assistant.
+
 ## Purchase questions (Preview)
 
 With the private preview enabled, ask a defined question using the active company.

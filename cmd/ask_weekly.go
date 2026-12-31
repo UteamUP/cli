@@ -21,12 +21,8 @@ type askWeeklyRow struct {
 	IsActive, Unsubscribed                                                         bool
 }
 
-func askWeeklyID(guid string) bool {
-	return askOrderID.MatchString(guid) && guid != "00000000-0000-0000-0000-000000000000"
-}
-
 func (r askWeeklyRow) valid() bool {
-	if !askWeeklyID(r.ScheduleGuid) || r.Maturity != "Preview" || r.Format != "csv" ||
+	if !validPublicGUID(r.ScheduleGuid) || r.Maturity != "Preview" || r.Format != "csv" ||
 		r.DayOfWeek != "Monday" || r.TimeOfDay != "08:00" || r.TimeZone == "" ||
 		(r.IsActive && r.Unsubscribed) {
 		return false
@@ -71,7 +67,7 @@ func newAskWeeklyCommand(factory func() (*client.APIClient, error), format *stri
 					method = "POST"
 					body = map[string]any{"question": params["question"], "confirm": true}
 				case "stop":
-					if !askWeeklyID(args[0]) {
+					if !validPublicGUID(args[0]) {
 						return errors.New("use the schedule GUID from ut ask weekly list")
 					}
 					if !confirm {
@@ -158,7 +154,7 @@ func printWeeklyReply(cmd *cobra.Command, style, op string, data json.RawMessage
 		} else if !row.IsActive {
 			next = "Paused"
 		}
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", row.Metric, row.Period, askPlain(row.TimeZone), next, row.ScheduleGuid)
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", row.Metric, row.Period, plainTableText(row.TimeZone), next, row.ScheduleGuid)
 	}
 	return w.Flush()
 }

@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"regexp"
 	"strconv"
 	"strings"
 	"text/tabwriter"
@@ -17,7 +16,6 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/uteamup/cli/internal/client"
 	"github.com/uteamup/cli/internal/output"
-	"github.com/uteamup/cli/internal/security"
 )
 
 func newAskCommand(factory func() (*client.APIClient, error), format *string) *cobra.Command {
@@ -123,8 +121,6 @@ type purchaseAnswer struct {
 	}
 }
 
-var askOrderID = regexp.MustCompile("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
-
 func (a purchaseAnswer) matches(page int) bool {
 	if a.Maturity != "Preview" || a.Page != page || a.Through == "" || a.TimeZone == "" || a.AsOfUtc == "" ||
 		a.OrderCount < 0 || a.OrderCount > 10000 || page < 1 || page > 1000 || a.HasMore != (page*50 < a.OrderCount) {
@@ -148,7 +144,7 @@ func (a purchaseAnswer) matches(page int) bool {
 	}
 	seen := map[string]bool{}
 	for _, source := range a.Sources {
-		if !askOrderID.MatchString(source.OrderGuid) || source.OrderGuid == "00000000-0000-0000-0000-000000000000" ||
+		if !validPublicGUID(source.OrderGuid) ||
 			source.Path != "/stock/purchase-orders/"+source.OrderGuid || seen[source.OrderGuid] {
 			return false
 		}
@@ -160,18 +156,9 @@ func (a purchaseAnswer) matches(page int) bool {
 	return true
 }
 
-func askPlain(value string) string {
-	return security.SafeText(strings.Map(func(c rune) rune {
-		if unicode.In(c, unicode.Cf) {
-			return -1
-		}
-		return c
-	}, value))
-}
-
 // Escape untrusted cells even when a spreadsheet trims leading whitespace before formula detection.
 func askCell(value string) string {
-	clean := askPlain(value)
+	clean := plainTableText(value)
 	trimmed := strings.TrimSpace(clean)
 	if trimmed != "" && strings.ContainsAny(string([]rune(trimmed)[0]), "=+-@＝＋－＠") {
 		return "'" + clean
@@ -229,7 +216,7 @@ func (a purchaseAnswer) table(w io.Writer, icelandic bool) error {
 	out := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	line := func(cols ...string) {
 		for i := range cols {
-			cols[i] = askPlain(cols[i])
+			cols[i] = plainTableText(cols[i])
 		}
 		fmt.Fprintln(out, strings.Join(cols, "\t"))
 	}
