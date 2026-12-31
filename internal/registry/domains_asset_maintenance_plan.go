@@ -61,10 +61,10 @@ func init() {
 
 	Register(&Domain{
 		Name:        "asset-maintenance-plan",
-		Aliases:     []string{"amp"},
+		Aliases:     []string{"amp", "maintenance-plan"},
 		Description: "Manage asset maintenance plans and their items by external GUID",
 		APIPath:     "/api/v1/maintenanceplans",
-		Actions: withReferenceArchive([]Action{
+		Actions: withReferenceArchive(append([]Action{
 			{
 				Name:        "list",
 				Description: "List maintenance plans, optionally filtered by asset external GUID",
@@ -264,7 +264,7 @@ func init() {
 				RESTPath:    "by-code/{codeGuid}/book",
 				Args:        []ArgDef{{Name: "codeGuid", Description: "Industry code GUID", Required: true, Type: "uuid"}},
 			},
-		}, "maintenance plan", "maintenance plans", "MaintenancePlan.Delete"),
+		}, maintenanceTuningActions()...), "maintenance plan", "maintenance plans", "MaintenancePlan.Delete"),
 	})
 }
 

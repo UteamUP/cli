@@ -907,6 +907,9 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 	if err := validateSisterQuery(action, toolArgs, queryParams); err != nil {
 		return err
 	}
+	if err := validateMaintenanceTuningQuery(action, queryParams); err != nil {
+		return err
+	}
 	if err := validateRepairReview(action, toolArgs); err != nil {
 		return err
 	}
@@ -1101,6 +1104,8 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 		return output.Print(output.ParseFormat(*outputFormat), summary)
 	}
 
+	result = showUnknownValues(action, result, output.FormatJSON)
+
 	// Export JSON to file if enabled
 	if export != nil && export.Enabled && result != nil && !action.DisableResponseExport {
 		if exportErr := exportJSON(export, domain.Name, action.Name, result, logger); exportErr != nil {
@@ -1109,7 +1114,7 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 	}
 
 	format := output.ParseFormat(*outputFormat)
-	return output.Print(format, result)
+	return output.Print(format, showUnknownValues(action, result, format))
 }
 
 // pollWaitInterval and pollWaitTimeout bound a --wait run. The interval is long enough
