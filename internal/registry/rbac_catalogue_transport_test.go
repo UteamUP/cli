@@ -50,15 +50,20 @@ func TestEveryRegisteredActionPreservesPermissionDenial(t *testing.T) {
 			for _, action := range domain.Actions {
 				t.Run(method+"/"+domain.Name+"/"+action.Name, func(t *testing.T) {
 					args := []string{}
+					reviewed := rbacReviewedInputs(action.ToolName, guid)
 					for _, argument := range action.Args {
 						value := rbacInputValue(argument.Type, guid)
 						if len(argument.AllowedValues) > 0 {
 							value = argument.AllowedValues[0]
 						}
+						if input, ok := reviewed[argument.Name]; ok {
+							value = input
+						}
 						args = append(args, value)
 					}
 					for _, flag := range action.Flags {
-						if !flag.Required && !flag.MustBeTrue {
+						input, hasInput := reviewed[flag.Name]
+						if !flag.Required && !flag.MustBeTrue && !hasInput {
 							continue
 						}
 						value := rbacInputValue(flag.Type, guid)
@@ -67,12 +72,18 @@ func TestEveryRegisteredActionPreservesPermissionDenial(t *testing.T) {
 						}
 						if flag.JSONFile || flag.RootJSONObjectFile || flag.UploadFile {
 							value = file
-							if original := reviewedOriginalFixture(action.ToolName, guid); original != "" {
+							original := reviewedOriginalFixture(action.ToolName, guid)
+							if hasInput {
+								original = input
+							}
+							if original != "" {
 								value = filepath.Join(t.TempDir(), "original.json")
 								if err := os.WriteFile(value, []byte(original), 0600); err != nil {
 									t.Fatal(err)
 								}
 							}
+						} else if hasInput {
+							value = input
 						}
 						if flag.Type == "string" && strings.HasPrefix(flag.Name, "expected-updated-at") {
 							value = rbacRevision
@@ -143,6 +154,48 @@ func reviewedOriginalFixture(toolName, guid string) string {
 		return `{` + operation + `,"expectedUpdatedAtUtc":"` + rbacRevision + `"}`
 	default:
 		return ""
+	}
+}
+
+// rbacReviewedInputs returns the arguments and flags, by name, that an action's own validator needs
+// before it sends anything. File flags hold the file content. Without them the validator refuses the
+// generic values first and the server's 403 is never observed.
+func rbacReviewedInputs(toolName, guid string) map[string]string {
+	const other = "22222222-2222-4222-8222-222222222222"
+	sources := `[{"documentGuid":"` + guid + `","version":1}]`
+	capture := `{"operationGuid":"` + guid + `","tenantGuid":"` + guid + `","actorGuid":"` + guid + `","workorderGuid":"` + guid +
+		`","assetGuid":"` + guid + `","capturedAtUtc":"` + rbacRevision + `","wasRunning":true,"sourceSha256":"` +
+		strings.Repeat("a1", 32) + `","confirmed":true}`
+	switch toolName {
+	case "UteamupAiCreditRequestAnswer":
+		return map[string]string{"other": "true"}
+	case "UteamupAssetRepairOptions":
+		return map[string]string{"rows-file": `[]`}
+	case "UteamupMaintenanceCoverageMoveHuman":
+		return map[string]string{"start-at": "2027-01-02T08:00:00Z", "revision": strings.Repeat("a1", 32)}
+	case "UteamupWorkorderClips":
+		return map[string]string{"asset-guid": guid}
+	case "UteamupWorkorderClipPrepareHuman", "UteamupWorkorderClipReceiptHuman", "UteamupWorkorderClipAttachHuman":
+		return map[string]string{"capture-file": capture}
+	case "UteamupFailureHistoryPropose":
+		return map[string]string{"since": "2025"}
+	case "UteamupStockTransferLotHuman":
+		return map[string]string{"expected-source-catalog-sha256": strings.Repeat("A1", 32), "expected-lot-updated-at": rbacRevision,
+			"expected-destination-stock-updated-at": rbacRevision}
+	case "UteamupPartMergePreview":
+		return map[string]string{"duplicate-guid": other}
+	case "UteamupDocumentPlacePreview", "UteamupManualEstimate", "UteamupManualRead":
+		return map[string]string{"sources-file": sources}
+	case "UteamupManualRevise":
+		return map[string]string{"action": "withdraw"}
+	case "UteamupManualApproveHuman":
+		return map[string]string{"lines-file": "[" + manualApprovedLine() + "]"}
+	case sbomAffectedTool:
+		return map[string]string{"target": "CVE-2024-1234"}
+	case "UteamupWorkorderBulkPreview":
+		return map[string]string{"target-date": "2027-01-02", "workorder-guid": guid}
+	default:
+		return nil
 	}
 }
 

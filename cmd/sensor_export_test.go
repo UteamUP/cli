@@ -8,12 +8,23 @@ import (
 	"testing"
 	"time"
 
+	"github.com/uteamup/cli/internal/auth"
 	"github.com/uteamup/cli/internal/client"
 	"github.com/uteamup/cli/internal/logging"
 )
 
+func signInToSensorExportServer(t *testing.T, origin string) {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	if err := auth.SaveToken(&auth.TokenData{APIOrigin: origin, AccessToken: "test-token", ExpiresAt: time.Now().Add(time.Hour),
+		TenantGUID: "44444444-4444-4444-8444-444444444444"}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestSensorExportCreateAndRedeem(t *testing.T) {
-	t.Setenv("UTEAMUP_API_KEY", "test-api-key")
 	var gotMethod, gotPath string
 	var gotBody map[string]any
 
@@ -27,6 +38,7 @@ func TestSensorExportCreateAndRedeem(t *testing.T) {
 		_, _ = w.Write([]byte(`{"ok":true}`))
 	}))
 	defer server.Close()
+	signInToSensorExportServer(t, server.URL)
 
 	factory := func() (*client.APIClient, error) {
 		return client.NewAPIClient(server.URL, 5*time.Second, true, client.RetryOptions{}, logging.New(logging.LevelError)), nil
@@ -124,13 +136,13 @@ func TestSensorExportCreateRejectsInvalidInputBeforeAnyRequest(t *testing.T) {
 }
 
 func TestSensorExportRedeemReadsTheLinkFromStdin(t *testing.T) {
-	t.Setenv("UTEAMUP_API_KEY", "test-api-key")
 	var gotPath string
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotPath = r.URL.Path
 		_, _ = w.Write([]byte(`[]`))
 	}))
 	defer server.Close()
+	signInToSensorExportServer(t, server.URL)
 
 	cmd := newSensorExportCmd(func() (*client.APIClient, error) {
 		return client.NewAPIClient(server.URL, 5*time.Second, true, client.RetryOptions{}, logging.New(logging.LevelError)), nil

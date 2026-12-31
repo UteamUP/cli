@@ -69,10 +69,11 @@ func TestCatalogImageUploadUsesMcpAndRedactsTheBytes(t *testing.T) {
 }
 
 func TestCatalogGuidAdditionsRetainLegacyActions(t *testing.T) {
-	for _, kind := range []string{"part", "vendor"} {
+	// Vendor get takes the public GUID too; only part still keeps an id lookup.
+	for kind, legacyArg := range map[string]string{"part": "id", "vendor": "vendorGuid"} {
 		_, legacy := catalogAction(t, kind, "get")
 		_, public := catalogAction(t, kind, "get-by-guid")
-		if legacy.Args[0].Name != "id" || public.Args[0].Name != kind+"Guid" || public.Args[0].Type != "non-empty-uuid" || public.HTTPMethod != "GET" {
+		if legacy.Args[0].Name != legacyArg || public.Args[0].Name != kind+"Guid" || public.Args[0].Type != "non-empty-uuid" || public.HTTPMethod != "GET" {
 			t.Fatalf("GUID migration must be additive: legacy %+v public %+v", legacy, public)
 		}
 	}
