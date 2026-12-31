@@ -862,6 +862,28 @@ ut wo search "pump"
 ut wo update 123 --status Completed
 ```
 
+**Closing the linked IoT alert:** `ut wo complete <workorderGuid> --resolve-linked-alert`
+also asks the server to resolve the IoT alert the work order came from. It is off by default
+and needs `IOT.Update`. The work order can complete while the alert stays open, for example
+when the sensor has not confirmed recovery. The CLI reads the alert again and prints its
+actual status on stderr.
+
+#### `uteamup iot` alerts
+
+| Action | Usage | Description |
+|--------|-------|-------------|
+| `alerts` | `ut iot alerts [--status open] [flags]` | List alerts with any linked work order |
+| `alert-get` | `ut iot alert-get <alertGuid>` | Read one alert |
+| `alert-convert` | `ut iot alert-convert <alertGuid>` | Create one work order from the alert; a retry returns the same one |
+| `alert-workorder` | `ut iot alert-workorder <alertGuid>` | Read the work order linked to an alert |
+| `alert-by-workorder` | `ut iot alert-by-workorder <workorderGuid>` | Read the alert linked to a work order |
+| `alert-acknowledge` | `ut iot alert-acknowledge <alertGuid> [flags]` | Acknowledge the alert; it stays open |
+| `alert-resolve` | `ut iot alert-resolve <alertGuid> [flags]` | Resolve the alert; refused with 409 until the sensor confirms recovery |
+
+`alert-acknowledge` and `alert-resolve` need `IOT.Update` and accept `--note` and
+`--reason-code` (`falsePositive`, `fixed`, `duplicate`, `plannedMaintenance`, `expected`
+or `other`). `alert-workorder` and `alert-by-workorder` print nothing when no link exists.
+
 #### `uteamup user` (aliases: `users`)
 
 Manage users.

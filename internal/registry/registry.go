@@ -1089,6 +1089,10 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 		return output.Print(output.ParseFormat(*outputFormat), summary)
 	}
 
+	if action.ToolName == "UteamupWorkorderComplete" && toolArgs["resolveLinkedAlert"] == true {
+		reportLinkedAlert(ctx, cmd.ErrOrStderr(), apiClient, args[0])
+	}
+
 	// Export JSON to file if enabled
 	if export != nil && export.Enabled && result != nil && !action.DisableResponseExport {
 		if exportErr := exportJSON(export, domain.Name, action.Name, result, logger); exportErr != nil {

@@ -1,6 +1,7 @@
 package registry
 
 import (
+	"bytes"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -413,6 +414,15 @@ type recordedDomainRequest struct {
 // TLS test API that answers every request with an empty JSON object.
 func runRegisteredDomainCommand(t *testing.T, domainName string, args ...string) ([]recordedDomainRequest, error) {
 	t.Helper()
+	requests, _, err := runRegisteredDomainCommandWith(t, domainName, func(response http.ResponseWriter, _ *http.Request) {
+		_, _ = response.Write([]byte(`{}`))
+	}, args...)
+	return requests, err
+}
+
+// runRegisteredDomainCommandWith answers each request with respond and also returns stderr.
+func runRegisteredDomainCommandWith(t *testing.T, domainName string, respond http.HandlerFunc, args ...string) ([]recordedDomainRequest, string, error) {
+	t.Helper()
 	domain := findDomain(domainName)
 	if domain == nil {
 		t.Fatalf("expected %s domain to be registered", domainName)
@@ -443,7 +453,7 @@ func runRegisteredDomainCommand(t *testing.T, domainName string, args ...string)
 		requests = append(requests, recorded)
 		requestsMu.Unlock()
 		response.Header().Set("Content-Type", "application/json")
-		_, _ = response.Write([]byte(`{}`))
+		respond(response, request)
 	}))
 	t.Cleanup(server.Close)
 	if err := auth.SaveToken(&auth.TokenData{
@@ -473,12 +483,14 @@ func runRegisteredDomainCommand(t *testing.T, domainName string, args ...string)
 	command.SilenceErrors = true
 	command.SilenceUsage = true
 	command.SetArgs(args)
+	var stderr bytes.Buffer
+	command.SetErr(&stderr)
 
 	var runErr error
 	captureRegistryStdout(t, func() { runErr = command.Execute() })
 	requestsMu.Lock()
 	defer requestsMu.Unlock()
-	return append([]recordedDomainRequest(nil), requests...), runErr
+	return append([]recordedDomainRequest(nil), requests...), stderr.String(), runErr
 }
 
 func TestReportPdfUsesGuidRouteAndOutFile(t *testing.T) {
