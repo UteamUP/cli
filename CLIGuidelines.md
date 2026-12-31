@@ -457,6 +457,16 @@ Set `SecretResponseField`, `SecretOutputFlag` and `DisableResponseExport` on the
 secret there with owner-only access and removes it from the output. Do not print such a secret:
 table output cuts values at 60 characters, and terminal logs keep the rest.
 
+### Stock desk
+
+`cmd/stock_desk.go` holds `stock desk` and `stock desk undo`. Keep these boundaries:
+
+- Never add a flag that confirms or undoes without a person in a terminal, and never output `confirmationToken`.
+- Create one `operationGuid` per batch and keep it for every question, new preview and resend.
+- Never resend `undo` without a GUID, because it could undo an earlier batch. Never resend `prepare/read`, because it costs credits.
+- Translate `questions[].code` in `deskQuestions`. The server's English text is only shown as a detail.
+- Show `PendingApproval` as waiting, never as recorded.
+
 ### Cancelling a Bugs & Features report
 
 `uteamup bugsandfeatures update-status <guid> Cancelled --expected-from-status <current status> [--note "..."]`

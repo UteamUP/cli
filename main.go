@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"runtime/debug"
@@ -33,6 +34,10 @@ func main() {
 		// Printed on its own because diagnostics drop the query that names the request.
 		if link := clierrors.PersonLink(err); link != "" {
 			fmt.Fprintln(os.Stderr, "Finish as a signed-in person:", link)
+		}
+		var coded interface{ ExitCode() int }
+		if errors.As(err, &coded) {
+			os.Exit(coded.ExitCode())
 		}
 		os.Exit(1)
 	}
