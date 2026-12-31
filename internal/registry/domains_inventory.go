@@ -1521,6 +1521,15 @@ func init() {
 		Aliases:     []string{"chemicals"},
 		Description: "Manage chemicals",
 		Actions: append([]Action{
+			{
+				Name: "can-store", Description: "Preview: read the recorded storage review for a chemical and a specific bin. Never infers compatibility or moves stock",
+				HTTPMethod: "GET", ToolName: "UteamupChemicalCanStore", RESTPath: "by-guid/{chemicalGuid}/storage/{binGuid}",
+				RejectExtraArgs: true, DisableResponseExport: true,
+				Args: []ArgDef{
+					{Name: "chemical-guid", BodyName: "chemicalGuid", Type: "non-empty-uuid", Required: true, Description: "Chemical GUID"},
+					{Name: "bin-guid", BodyName: "binGuid", Type: "non-empty-uuid", Required: true, Description: "Destination bin GUID"},
+				},
+			},
 			{Name: "list", Description: "List chemicals", ToolName: "UteamupChemicalList", Flags: paginationFlags()},
 			{Name: "get", Description: "Get chemical by GUID", ToolName: "UteamupChemicalGet", Args: externalGUIDArg(), RESTPath: "by-guid/{externalGuid}"},
 			{Name: "create", Description: "Create a chemical", ToolName: "UteamupChemicalCreate", Flags: []FlagDef{jsonFlag()}},
