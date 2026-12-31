@@ -22,7 +22,7 @@ func init() {
 		Aliases:     []string{"quality-audit", "quality-audits"},
 		Description: "Manage governed Quality audit execution, assurance, checklist evaluation, and evidence",
 		APIPath:     "/api/quality/audits",
-		Actions: []Action{
+		Actions: append([]Action{
 			{
 				Name:              "search",
 				Description:       "Search the permission-filtered audit collection",
@@ -148,7 +148,7 @@ func init() {
 				},
 				Flags: qualityAuditExistingMutationFlags("audit", true),
 			},
-		},
+		}, auditMeasurementActions()...),
 	})
 }
 

@@ -35,6 +35,8 @@ func printTable(data json.RawMessage) error {
 		TotalCount int              `json:"totalCount"`
 		Page       int              `json:"page"`
 		PageSize   int              `json:"pageSize"`
+		// NearMissTotal counts the whole tenant, whatever the page or status filter.
+		NearMissTotal *int64 `json:"nearMissTotal"`
 	}
 	if err := json.Unmarshal(data, &paginated); err == nil && paginated.Items != nil {
 		if err := printArrayTable(paginated.Items); err != nil {
@@ -42,6 +44,9 @@ func printTable(data json.RawMessage) error {
 		}
 		if paginated.TotalCount > 0 {
 			fmt.Printf("\nShowing %d of %d total (page %d)\n", len(paginated.Items), paginated.TotalCount, paginated.Page)
+		}
+		if paginated.NearMissTotal != nil {
+			fmt.Printf("\nNear misses reported in total: %d\n", *paginated.NearMissTotal)
 		}
 		return nil
 	}
@@ -517,8 +522,8 @@ func formatValue(v any) string {
 	}
 	switch val := v.(type) {
 	case string:
-		if len(val) > 60 {
-			return val[:57] + "..."
+		if runes := []rune(val); len(runes) > 60 {
+			return string(runes[:57]) + "..."
 		}
 		return val
 	case float64:
