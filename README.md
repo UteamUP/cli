@@ -871,6 +871,34 @@ ut wo search "pump"
 ut wo update 123 --status Completed
 ```
 
+**What is stopped and why (`ut wo waiting`):**
+
+| Action | Usage | Permission |
+|--------|-------|------------|
+| `list` | `ut wo waiting list [--workorder-guid GUID] [--reason REASON] [-p 1] [-s 50]` | `WorkOrder.View` |
+| `set` | `ut wo waiting set <workorderGuid> --reason REASON [--source-guid GUID] [--question TEXT]` | `WorkOrder.View` and `WorkOrder.Update` |
+| `resolve` | `ut wo waiting resolve <workorderGuid> <waitGuid> [--answer TEXT]` | `WorkOrder.View` and `WorkOrder.Update` |
+
+Reasons: `sparePart`, `permit`, `contractor`, `production`, `weather`, `approval`, `information`.
+
+- A work order can wait for several things. `set` adds a reason and keeps the others. Resume the
+  work only when `readyToResume` is true.
+- `list` shows open reasons and work that is ready to resume. Add `--workorder-guid` to also see
+  the resolved reasons of the current hold.
+- `--source-guid` links a purchase order (`sparePart`, needs `StockPurchaseOrder.View`) or a work
+  permit (`permit`, needs `WorkPermit.Read`). A linked reason resolves itself when the full
+  delivery is accepted or the permit becomes active. You cannot resolve it by hand.
+- `--question` sends one short question to the primary assignee, only with `information`.
+  `resolve` then needs `--answer`. Both allow 240 characters of plain text.
+- Another signed-in person with `WorkOrder.Approve` must resolve an `approval`. API keys are refused.
+- Tables shorten long text. Use `-o json` to read a full question or answer.
+
+```bash
+ut wo waiting list --reason sparePart
+ut wo waiting set WORKORDER_GUID --reason information --question "What does meter 4 read?"
+ut wo waiting resolve WORKORDER_GUID WAIT_GUID --answer "42 bar"
+```
+
 #### `uteamup user` (aliases: `users`)
 
 Manage users.
