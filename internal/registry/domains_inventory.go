@@ -1320,6 +1320,16 @@ func init() {
 		Aliases:     []string{"parts"},
 		Description: "Manage parts",
 		Actions: append(append(partCrudActions(), catalogFileActions("Part", "part", false)...),
+			Action{
+				Name: "substitutes", Description: "Preview catalog alternatives and successors, optionally with fitment, reviewed drawing and installation evidence. Technical review is still required",
+				ToolName: "UteamupPartSubstitutes", HTTPMethod: "GET", RESTPath: "by-guid/{partGuid}/substitutes",
+				Args: []ArgDef{{Name: "part-guid", BodyName: "partGuid", Type: "non-empty-uuid", Required: true, Description: "Original part GUID"}},
+				Flags: []FlagDef{
+					{Name: "asset-guid", BodyName: "assetGuid", QueryName: "assetGuid", Type: "non-empty-uuid", Description: "Asset to check for additional evidence"},
+					{Name: "manual-review-guid", BodyName: "reviewGuid", QueryName: "reviewGuid", Type: "non-empty-uuid", Description: "Your completed manual review on the specified asset, for page references"},
+				},
+				RejectExtraArgs: true, DisableResponseExport: true,
+			},
 			Action{Name: "get-by-guid", Description: "Get a part by public GUID", ToolName: "UteamupPartGet", HTTPMethod: "GET", RESTPath: "by-guid/{partGuid}", Args: []ArgDef{{Name: "partGuid", Description: "Part public GUID", Required: true, Type: "non-empty-uuid"}}},
 			Action{Name: "patch-by-guid", Description: "Change only supplied part fields; omitted values are preserved", ToolName: "UteamupPartUpdate", MCPOnly: true, Args: []ArgDef{{Name: "partGuid", Description: "Part public GUID", Required: true, Type: "non-empty-uuid"}}, Flags: []FlagDef{jsonFlag(), {Name: "currency-guid", BodyName: "currencyGuid", Description: "Catalog value currency public GUID; omit to preserve, empty GUID clears explicit metadata", Type: "uuid"}}},
 			Action{Name: "search", Description: "Search parts", ToolName: "UteamupPartSearch", Args: queryArg(), Flags: paginationFlags()},

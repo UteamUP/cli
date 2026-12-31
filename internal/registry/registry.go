@@ -910,6 +910,9 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 	if err := validateCreditRequestAnswer(action, toolArgs); err != nil {
 		return err
 	}
+	if action.ToolName == "UteamupPartSubstitutes" && queryParams["reviewGuid"] != nil && queryParams["assetGuid"] == nil {
+		return fmt.Errorf("--manual-review-guid requires --asset-guid")
+	}
 	if err := validateWorkorderMoveAction(action, toolArgs); err != nil {
 		return err
 	}
