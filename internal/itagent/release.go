@@ -36,12 +36,23 @@ type Release struct {
 	Packages       []Package `json:"packages"`
 }
 
-// Package is one program file in a release.
+// Package is one program file in a release, with what the release signer confirmed about it.
 type Package struct {
 	Platform string `json:"platform"`
 	Arch     string `json:"arch"`
 	SHA256   string `json:"sha256"`
 	Size     int64  `json:"size"`
+	// Publisher is the legal name in the native signature. Signing names the kind of signature
+	// and SignedAt comes from a trusted time stamp, never from the release computer's clock.
+	Publisher string    `json:"publisher"`
+	Signing   string    `json:"signing"`
+	SignedAt  time.Time `json:"signedAtUtc"`
+	SBOM      string    `json:"sbomUrl"`
+	Changes   string    `json:"changesUrl"`
+	Scan      string    `json:"scanUrl"`
+	// ScanPassed is always true in a valid release. Revoked withdraws a package after signing.
+	ScanPassed bool `json:"scanPassed"`
+	Revoked    bool `json:"revoked"`
 }
 
 // Validate checks that the release makes sense on its own.
@@ -50,7 +61,7 @@ func (r *Release) Validate() error {
 		r.RolloutPercent < 0 || r.RolloutPercent > 100 || r.IssuedAt.IsZero() || !r.ExpiresAt.After(r.IssuedAt) || len(r.Packages) == 0 {
 		return errors.New("the release description is not valid")
 	}
-	return nil
+	return r.validateTrust()
 }
 
 // SignRelease returns the manifest bytes and their detached base64 signature.
@@ -63,6 +74,25 @@ func SignRelease(r Release, key ed25519.PrivateKey) (manifest, signature []byte,
 	}
 	sig := ed25519.Sign(key, append([]byte(releaseDomain), manifest...))
 	return manifest, []byte(base64.StdEncoding.EncodeToString(sig) + "\n"), nil
+}
+
+// WithdrawRelease returns the same release with every package revoked, issued again at now. The
+// old description must carry a valid signature from the same key.
+func WithdrawRelease(manifest, signature []byte, key ed25519.PrivateKey, now time.Time, days int) (*Release, error) {
+	// An expired description can still be withdrawn, so its own issue time is used here.
+	var claimed Release
+	if err := json.Unmarshal(manifest, &claimed); err != nil {
+		return nil, errors.New("the release description is not valid")
+	}
+	release, err := verifyRelease(manifest, signature, []ed25519.PublicKey{key.Public().(ed25519.PublicKey)}, claimed.IssuedAt)
+	if err != nil {
+		return nil, err
+	}
+	for i := range release.Packages {
+		release.Packages[i].Revoked = true
+	}
+	release.IssuedAt, release.ExpiresAt, release.RolloutPercent = now, now.AddDate(0, 0, days), 0
+	return release, nil
 }
 
 func trustedKeys() []ed25519.PublicKey {
@@ -103,7 +133,29 @@ func verifyRelease(manifest, signature []byte, keys []ed25519.PublicKey, now tim
 	return release, nil
 }
 
+// readRelease loads a release description and its signature and verifies both.
+func readRelease(manifestPath, signaturePath string, keys []ed25519.PublicKey, now time.Time) (*Release, error) {
+	manifest, err := readLimited(manifestPath, maxReleaseBytes)
+	if err != nil {
+		return nil, err
+	}
+	signature, err := readLimited(signaturePath, 1024)
+	if err != nil {
+		return nil, err
+	}
+	return verifyRelease(manifest, signature, keys, now)
+}
+
+// find returns the package to install. A withdrawn package is never returned.
 func (r *Release) find(platform, arch string) (Package, error) {
+	p, err := r.lookup(platform, arch)
+	if err == nil && p.Revoked {
+		return Package{}, ErrRevoked
+	}
+	return p, err
+}
+
+func (r *Release) lookup(platform, arch string) (Package, error) {
 	for _, p := range r.Packages {
 		if p.Platform == platform && p.Arch == arch && p.Size > 0 && p.Size <= maxPackageBytes {
 			return p, nil

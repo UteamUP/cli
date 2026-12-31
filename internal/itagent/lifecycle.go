@@ -104,7 +104,7 @@ func Enroll(ctx context.Context, o EnrollOptions) (*Enrollment, error) {
 	}
 	// The service runs its own copy. A Homebrew or user-owned program must not run as administrator.
 	if err = installProgram(self, h.program); err != nil {
-		return nil, fmt.Errorf("could not install the agent: %w", err)
+		return nil, fmt.Errorf("could not install the agent: %w", blockError(err))
 	}
 	result, err := enroll(ctx, store, o, nil)
 	if err != nil {
@@ -115,7 +115,7 @@ func Enroll(ctx context.Context, o EnrollOptions) (*Enrollment, error) {
 		err = h.services.start()
 	}
 	if err != nil {
-		return result, fmt.Errorf("the server is registered but the service did not start: %w", err)
+		return result, fmt.Errorf("the server is registered but the service did not start: %w", blockError(err))
 	}
 	return result, nil
 }
@@ -271,20 +271,16 @@ func (h *host) update(ctx context.Context, program, manifestPath, signaturePath 
 	if err != nil {
 		return nil, err
 	}
-	manifest, err := readLimited(manifestPath, maxReleaseBytes)
-	if err != nil {
-		return nil, err
-	}
-	signature, err := readLimited(signaturePath, 1024)
-	if err != nil {
-		return nil, err
-	}
-	release, err := verifyRelease(manifest, signature, h.keys, time.Now())
+	release, err := readRelease(manifestPath, signaturePath, h.keys, time.Now())
 	if err != nil {
 		return nil, err
 	}
 	if release.IssuedAt.Before(state.LastRelease) {
 		return nil, errors.New("a newer release description was already used on this server")
+	}
+	pkg, err := release.find(runtime.GOOS, runtime.GOARCH)
+	if err != nil {
+		return nil, err
 	}
 	result := &UpdateResult{From: state.Version, To: release.Version}
 	if release.Version == state.Version {
@@ -301,16 +297,15 @@ func (h *host) update(ctx context.Context, program, manifestPath, signaturePath 
 		result.Detail = fmt.Sprintf("version %s goes to %d%% of servers now. This server is included from %d%%", release.Version, release.RolloutPercent, group+1)
 		return result, nil
 	}
-	pkg, err := release.find(runtime.GOOS, runtime.GOARCH)
-	if err != nil {
-		return nil, err
-	}
 	staged := h.program + ".new"
 	if err = pkg.stage(program, staged); err != nil {
-		return nil, err
+		return nil, blockError(err)
 	}
 	defer os.Remove(staged)
 	if version, err := h.check(ctx, staged); err != nil || version != release.Version {
+		if blockedBy(err) != "" {
+			return nil, fmt.Errorf("nothing was changed: %w", blockError(err))
+		}
 		return nil, errors.New("the new version does not start on this server. Nothing was changed")
 	}
 

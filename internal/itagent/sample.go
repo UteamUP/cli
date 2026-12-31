@@ -43,6 +43,8 @@ type sample struct {
 	Reboot   *bool     `json:"rebootPending,omitempty"`
 	Disks    []disk    `json:"disks,omitempty"`
 	Services []service `json:"services,omitempty"`
+	// Proof is added while sending, so a waiting reading never carries an old fingerprint.
+	Proof *Proof `json:"proof,omitempty"`
 }
 
 // allowed drops every field outside the current permission. It runs again right before

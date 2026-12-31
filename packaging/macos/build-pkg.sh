@@ -45,8 +45,18 @@ pkgbuild \
 
 # Build product archive (adds welcome/license screens)
 mkdir -p dist
-productbuild \
-    --package "$STAGING/uteamup-component.pkg" \
-    "dist/uteamup-${VERSION}-macos-${ARCH}.pkg"
+PKG="dist/uteamup-${VERSION}-macos-${ARCH}.pkg"
+if [ -z "${UTEAMUP_AGENT_SIGNING:-}" ]; then
+    productbuild --package "$STAGING/uteamup-component.pkg" "$PKG"
+    echo "Created $PKG (not signed)"
+    exit 0
+fi
 
-echo "Created dist/uteamup-${VERSION}-macos-${ARCH}.pkg"
+# The program inside must already carry the Developer ID signature and notarization.
+codesign --verify --strict -R=notarized --check-notarization "$BINARY"
+productbuild --sign "${MACOS_INSTALLER_IDENTITY:?Developer ID Installer identity}" --timestamp \
+    --package "$STAGING/uteamup-component.pkg" "$PKG"
+xcrun notarytool submit "$PKG" --keychain-profile "${MACOS_NOTARY_PROFILE:?notarytool keychain profile}" --wait
+xcrun stapler staple "$PKG"
+xcrun stapler validate "$PKG"
+echo "Created $PKG (signed and notarized)"
