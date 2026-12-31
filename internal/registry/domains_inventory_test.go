@@ -1157,12 +1157,17 @@ func TestStockProtectionNeedsFreshPersonalConfirmation(t *testing.T) {
 		t.Fatal(err)
 	}
 	args := []string{"settings-protection", "--settings-guid", "22222222-2222-4222-8222-222222222222", "--reason-file", reason, "--expected-threshold=10", "--disable-threshold"}
-	for _, extra := range [][]string{{"--confirm"}, {"--step-up-file", file}, {"--step-up-file", file, "--confirm=false"}} {
+	for _, extra := range [][]string{{}, {"--step-up-file", file}, {"--step-up-file", file, "--confirm=false"}, {"--confirm", "--step-up=value"}} {
 		if req, err := runRegisteredDomainCommand(t, "stock", append(args, extra...)...); err == nil || len(req) != 0 {
 			t.Fatal("incomplete confirmation sent")
 		}
 	}
-	req, err := runRegisteredDomainCommand(t, "stock", append(args, "--step-up-file", file, "--confirm")...)
+	// Without a value the CLI sends no proof. The server refuses and the client asks the person.
+	req, err := runRegisteredDomainCommand(t, "stock", append(args, "--confirm")...)
+	if err != nil || len(req) != 1 || req[0].header.Get("X-Credential-Step-Up") != "" {
+		t.Fatalf("missing proof must be left to the server: %v", err)
+	}
+	req, err = runRegisteredDomainCommand(t, "stock", append(args, "--step-up-file", file, "--confirm")...)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -322,7 +322,7 @@ func init() {
 			},
 			Action{
 				Name:        "po-approve",
-				Description: "Approve a Submitted purchase order. Preview supplier holds require a signed-in person in the app",
+				Description: "Approve a Submitted purchase order. A refused key or requester gets a link for a signed-in person",
 				ToolName:    "UteamupStockApprovePurchaseOrder",
 				HTTPMethod:  "POST",
 				RESTPath:    "purchase-orders/{guid}/approve",
@@ -668,7 +668,7 @@ func init() {
 			},
 			Action{
 				Name:        "approve",
-				Description: "Approve a pending stock transaction so its quantity change is applied",
+				Description: "Approve a pending stock transaction so its quantity change is applied. A refused key or requester gets a link for a signed-in person",
 				ToolName:    "UteamupStockApproveTransaction",
 				HTTPMethod:  "POST",
 				RESTPath:    "approvals/{transactionGuid}/approve",
@@ -718,7 +718,7 @@ func init() {
 				Flags: []FlagDef{
 					{Name: "settings-guid", BodyName: "settingsGuid", Type: "non-empty-uuid", Required: true, Description: "Current settings GUID from stock settings"},
 					{Name: "reason", Type: "string", Required: true, Sensitive: true, Description: "Why this protection is changing. Use --reason-file or --reason-stdin."},
-					{Name: "step-up", HeaderName: "X-Credential-Step-Up", Type: "string", Required: true, Sensitive: true, Description: "Fresh tenant-admin confirmation. Use --step-up-stdin or --step-up-file."},
+					{Name: "step-up", HeaderName: "X-Credential-Step-Up", Type: "string", Sensitive: true, Description: "Confirmation issued to this same session. Leave it out to be asked in the terminal."},
 					{Name: "confirm", BodyName: "confirmed", Type: "bool", Required: true, MustBeTrue: true, Description: "Confirm the reviewed reduction in protection"},
 					{Name: "allow-ungranted-locations", BodyName: "allowUngrantedLocations", Type: "bool", Description: "Restore access without a location grant"},
 					{Name: "expected-threshold", BodyName: "expectedThreshold", Type: "decimal", Description: "Exact existing threshold required for a threshold change"},
