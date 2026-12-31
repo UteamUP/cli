@@ -1,7 +1,10 @@
 package registry
 
 import (
+	"crypto/sha256"
+	"encoding/binary"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -120,7 +123,12 @@ func TestEveryRegisteredActionPreservesPermissionDenial(t *testing.T) {
 						return
 					}
 					var apiErr *clierrors.APIError
-					if !errors.As(runErr, &apiErr) || apiErr.StatusCode != http.StatusForbidden || apiErr.Body != body {
+					want := body
+					if strings.HasPrefix(action.ToolName, "UteamupWorkorderClip") && strings.HasSuffix(action.ToolName, "Human") {
+						// Clip steps withhold the server's body and say how to recover instead.
+						want = "check camera clip-receipt using the original capture file before another attempt"
+					}
+					if !errors.As(runErr, &apiErr) || apiErr.StatusCode != http.StatusForbidden || apiErr.Body != want {
 						t.Fatalf("permission denial was not preserved: %v", runErr)
 					}
 					if requests.Load()-before != 1 || stdout != "" {
@@ -165,7 +173,7 @@ func rbacReviewedInputs(toolName, guid string) map[string]string {
 	sources := `[{"documentGuid":"` + guid + `","version":1}]`
 	capture := `{"operationGuid":"` + guid + `","tenantGuid":"` + guid + `","actorGuid":"` + guid + `","workorderGuid":"` + guid +
 		`","assetGuid":"` + guid + `","capturedAtUtc":"` + rbacRevision + `","wasRunning":true,"sourceSha256":"` +
-		strings.Repeat("a1", 32) + `","confirmed":true}`
+		fmt.Sprintf("%x", sha256.Sum256([]byte(rbacSilentClip()))) + `","confirmed":true}`
 	switch toolName {
 	case "UteamupAiCreditRequestAnswer":
 		return map[string]string{"other": "true"}
@@ -176,7 +184,7 @@ func rbacReviewedInputs(toolName, guid string) map[string]string {
 	case "UteamupWorkorderClips":
 		return map[string]string{"asset-guid": guid}
 	case "UteamupWorkorderClipPrepareHuman", "UteamupWorkorderClipReceiptHuman", "UteamupWorkorderClipAttachHuman":
-		return map[string]string{"capture-file": capture}
+		return map[string]string{"capture-file": capture, "video": rbacSilentClip()}
 	case "UteamupFailureHistoryPropose":
 		return map[string]string{"since": "2025"}
 	case "UteamupStockTransferLotHuman":
@@ -197,6 +205,18 @@ func rbacReviewedInputs(toolName, guid string) map[string]string {
 	default:
 		return nil
 	}
+}
+
+// rbacSilentClip is the smallest one-second, single-track MP4 that the client's own clip check admits.
+func rbacSilentClip() string {
+	box := func(kind, body string) string {
+		return string(binary.BigEndian.AppendUint32(nil, uint32(len(body)+8))) + kind + body
+	}
+	// Version and flags, two timestamps, then a time scale of 1000 and a duration of 1000.
+	clock := strings.Repeat("\x00", 12) + "\x00\x00\x03\xe8\x00\x00\x03\xe8"
+	description := "\x00\x00\x00\x00\x00\x00\x00\x01" + box("avc1", "")
+	media := box("mdhd", clock) + box("hdlr", strings.Repeat("\x00", 8)+"vide") + box("minf", box("stbl", box("stsd", description)))
+	return box("ftyp", "isomisom") + box("moov", box("mvhd", clock)+box("trak", box("mdia", media))) + box("mdat", "x")
 }
 
 func rbacInputValue(kind, guid string) string {
