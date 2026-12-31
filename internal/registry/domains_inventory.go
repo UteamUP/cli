@@ -9,7 +9,7 @@ func init() {
 			stockCreateItemAction(),
 			stockLastBuyAction(),
 			stockDemandAction(false),
-			lotPickAction(), lotTraceAction(), lotIssueAction(),
+			lotPickAction(), lotTraceAction(), lotIssueAction(), lotTransferAction(),
 			{Name: "po-answers", Description: "Preview: read current replies from suppliers, latest first. No acknowledgements or changes to orders",
 				HTTPMethod: "GET", RESTPath: "po-answers", ToolName: "UteamupStockGetDeliveryAnswers",
 				RejectExtraArgs: true, DisableResponseExport: true, Flags: []FlagDef{
@@ -385,23 +385,14 @@ func init() {
 				ToolName:    "UteamupInventoryTransfer",
 				HTTPMethod:  "POST",
 				RESTPath:    "transfers",
-				Flags: []FlagDef{
-					{Name: "stock-item-guid", Description: "Stock item GUID to transfer", Required: true, Type: "uuid"},
-					{Name: "destination-stock-guid", Description: "Destination stock location GUID", Required: true, Type: "uuid"},
-					{Name: "idempotency-key", Description: "One confirmed operation GUID; reuse with the identical reviewed body after a lost response", Required: true, Type: "uuid"},
-					{Name: "expected-updated-at", Description: "Exact sourceUpdatedAt UTC wire value from transfer-context; preserve all seven fractional digits", Required: true, Type: "string"},
-					{Name: "expected-source-catalog-sha256", Description: "Exact sourceCatalogSha256 from transfer-context; do not recompute or refresh for a retry", Required: true, Type: "string"},
-					{Name: "destination-expectation", Description: "Reviewed destination decision; absent requires a complete empty candidate list", Required: true, Type: "string", AllowedValues: []string{"absent", "existing"}},
-					{Name: "expected-destination-stock-updated-at", Description: "Exact destinationStockUpdatedAt UTC wire value from transfer-context", Required: true, Type: "string"},
-					{Name: "destination-item-guid", Description: "Explicit selected candidate public GUID; required by the server for existing destination", Type: "uuid"},
-					{Name: "expected-destination-item-updated-at", Description: "Exact selected candidate updatedAt; required by the server for existing destination", Type: "string"},
+				Flags: append(stockTransferReviewFlags(), []FlagDef{
 					{Name: "confirm", Description: "Confirm the reviewed destination decision and immutable transfer body", Required: true, Type: "bool", MustBeTrue: true, LocalOnly: true},
 					{Name: "quantity", Description: "Exact decimal quantity to transfer; preserve the same literal across uncertain retries", Required: true, Type: "decimal"},
 					{Name: "unit-guids-file", Description: "JSON array of exact reviewed serialized unit public GUIDs; required for serialized stock", Type: "string", JSONFile: true, BodyName: "unitGuids"},
 					{Name: "destination-bin-guid", Description: "Destination bin GUID (optional)", Type: "string"},
 					{Name: "reason", Description: "Reason for the transfer", Type: "string"},
 					{Name: "reference", Description: "External reference (e.g. ticket number)", Type: "string"},
-				},
+				}...),
 			},
 			Action{
 				Name:        "transfers",
@@ -1700,5 +1691,19 @@ func consumableActions(entityPrefix, label string) []Action {
 				{Name: "requirementGuid", Description: "Consumable requirement GUID", Required: true, Type: "string"},
 			},
 		},
+	}
+}
+
+func stockTransferReviewFlags() []FlagDef {
+	return []FlagDef{
+		{Name: "stock-item-guid", Description: "Stock item GUID to transfer", Required: true, Type: "uuid"},
+		{Name: "destination-stock-guid", Description: "Destination stock location GUID", Required: true, Type: "uuid"},
+		{Name: "idempotency-key", Description: "One confirmed operation GUID; reuse with the identical reviewed body after a lost response", Required: true, Type: "uuid"},
+		{Name: "expected-updated-at", Description: "Exact sourceUpdatedAt UTC wire value from transfer-context; preserve all seven fractional digits", Required: true, Type: "string"},
+		{Name: "expected-source-catalog-sha256", Description: "Exact sourceCatalogSha256 from transfer-context; do not recompute or refresh for a retry", Required: true, Type: "string"},
+		{Name: "destination-expectation", Description: "Reviewed destination decision; absent requires a complete empty candidate list", Required: true, Type: "string", AllowedValues: []string{"absent", "existing"}},
+		{Name: "expected-destination-stock-updated-at", Description: "Exact destinationStockUpdatedAt UTC wire value from transfer-context", Required: true, Type: "string"},
+		{Name: "destination-item-guid", Description: "Explicit selected candidate public GUID; required by the server for existing destination", Type: "uuid"},
+		{Name: "expected-destination-item-updated-at", Description: "Exact selected candidate updatedAt; required by the server for existing destination", Type: "string"},
 	}
 }
