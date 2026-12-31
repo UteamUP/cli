@@ -104,7 +104,7 @@ func init() {
 		},
 		Action{
 			Name:        "analysis-preview",
-			Description: "Preview how many completed workorders are linked to a template and the AI-credit cost to analyze them (5 credits each). Does NOT charge credits.",
+			Description: "Preview how many completed workorders are linked to a template and the current AI-credit cost to analyze them. Does NOT charge credits.",
 			ToolName:    "UteamupWorkorderTemplateAnalyzePreview",
 			HTTPMethod:  "GET",
 			RESTPath:    "{templateGuid}/analysis/preview",
@@ -114,7 +114,7 @@ func init() {
 		},
 		Action{
 			Name:        "analyze",
-			Description: "Analyze a template's completed workorders with AI and return suggested enhancements (description, checklist/task lists, tools/chemicals, estimated duration/cost). Charges 5 AI credits per analyzed workorder; preview first with analysis-preview.",
+			Description: "Analyze a template's completed workorders with AI and return suggested enhancements (description, checklist/task lists, tools/chemicals, estimated duration/cost). Uses AI credits for each analyzed workorder.",
 			ToolName:    "UteamupWorkorderTemplateAnalyze",
 			HTTPMethod:  "POST",
 			RESTPath:    "{templateGuid}/analysis/analyze",
@@ -207,7 +207,7 @@ func init() {
 	Register(&Domain{Name: "language", Aliases: []string{"lang"}, Description: "Language utilities (AI translation)", Actions: []Action{
 		{
 			Name:        "translate",
-			Description: "Translate authored content into other languages using AI. Charges 2 AI credits per target language (supported: en, is, pl, de, es).",
+			Description: "Translate authored content into other languages using AI. Uses AI credits for each target language (supported: en, is, pl, de, es).",
 			ToolName:    "UteamupLanguageTranslate",
 			HTTPMethod:  "POST",
 			RESTPath:    "translate",

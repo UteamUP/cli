@@ -13,6 +13,7 @@ import (
 
 	"github.com/schollz/progressbar/v3"
 
+	"github.com/uteamup/cli/internal/aiprice"
 	"github.com/uteamup/cli/internal/imageanalyzer/checkpoint"
 	iaconfig "github.com/uteamup/cli/internal/imageanalyzer/config"
 	"github.com/uteamup/cli/internal/imageanalyzer/exporter"
@@ -28,6 +29,13 @@ import (
 type Pipeline struct {
 	config   *iaconfig.AppConfig
 	analyzer *mediaanalyzer.Analyzer
+	approve  func(files int) error
+}
+
+// WithApproval sets a price check that runs once, after the scan and before any image is uploaded.
+func (p *Pipeline) WithApproval(approve func(files int) error) *Pipeline {
+	p.approve = approve
+	return p
 }
 
 // NewPipeline creates a new Pipeline with the given configuration.
@@ -127,6 +135,17 @@ func (p *Pipeline) Run(ctx context.Context) error {
 	}
 
 	totalImages := len(imagesToAnalyze)
+	remaining := 0
+	for _, image := range imagesToAnalyze {
+		if !restored[image.SHA256Hash] {
+			remaining++
+		}
+	}
+	if p.approve != nil && remaining > 0 {
+		if err := p.approve(remaining); err != nil {
+			return err
+		}
+	}
 
 	// Overall progress bar (0% to 100% across all images).
 	overallBar := progressbar.NewOptions(totalImages,
@@ -197,7 +216,7 @@ func (p *Pipeline) Run(ctx context.Context) error {
 		imgBar.Describe("    Analyzing")
 		analysis, err := p.analyzer.AnalyzePhoto(ctx, imageInfo.Path, imgBytes)
 		if err != nil {
-			return fmt.Errorf("analyzing image %q: %s", security.SafeText(imageInfo.Filename), security.SafeText(err.Error()))
+			return aiprice.Annotate(fmt.Sprintf("analyzing image %q", security.SafeText(imageInfo.Filename)), err)
 		}
 		imageResults := analysis.Items
 		totalCredits += analysis.Receipt.CreditsCharged
