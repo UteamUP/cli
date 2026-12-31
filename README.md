@@ -1189,6 +1189,38 @@ ut wo waiting resolve WORKORDER_GUID WAIT_GUID --answer "42 bar"
 - Both commands are read only. They cannot register or sign off anyone. Names are never written
   to the automatic JSON export.
 
+**Can the work start (`ut wo pack` and `ut wo readiness`):**
+
+| Action | Usage | Permission |
+|--------|-------|------------|
+| `pack` | `ut wo pack <workorderGuid>` | `WorkOrder.View` or `WorkOrder.View.Own` |
+| `readiness` | `ut wo readiness [--reason REASON] [--from-utc TIME] [--to-utc TIME] [-p 1] [-s 25]` | `WorkOrder.View` or `WorkOrder.View.Own` |
+
+Reasons: `part`, `tool`, `chemical`, `permit`, `predecessor`, `shutdown`, `qualification`, `drawing`,
+`schedule`, `hold`.
+
+- `pack` shows if the work is ready, ready from a date or not ready. It lists the reason, owner and
+  next step, then the pick list in shelf order. The box code is the work order GUID.
+- `readiness` lists open work that cannot start yet. The time range uses the planned start, from
+  `--from-utc` up to but not including `--to-utc`.
+- The server decides what is ready. While it updates the list, the command fails with "readiness is
+  unavailable". Try again in a few seconds.
+- Stock details are hidden without `Stock.View` and access to the location.
+- Use `-o json` for the full response.
+
+Take picked items and return what was not used. Both need `StockTransaction.Create`:
+
+```bash
+ut wo pack WORKORDER_GUID
+ut wo readiness --reason part --from-utc 2027-01-04T00:00:00Z --to-utc 2027-01-11T00:00:00Z
+ut stock workorder-take WORKORDER_GUID --stock-item-guid GUID --item-guid GUID --item-type Part --quantity 2 --reason "Pump seal"
+ut stock workorder-stock WORKORDER_GUID
+ut stock workorder-return WORKORDER_GUID --stock-take-item-guid GUID --stock-item-guid GUID --quantity 1 --reason "Unused"
+```
+
+Serialized stock needs `--unit-guid` and `--quantity 1`. If a take or return ends with an uncertain
+result, check `ut stock workorder-stock` before you try again.
+
 #### `uteamup user` (aliases: `users`)
 
 Manage users.
