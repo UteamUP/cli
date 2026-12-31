@@ -151,9 +151,12 @@ type Action struct {
 	Group string
 	// SensitiveBodyFields redacts root JSON fields in diagnostics without changing request bytes.
 	SensitiveBodyFields []string
-	Name                string
-	Description         string
-	ToolName            string // MCP tool name, e.g. "UteamupAssetList"
+	// FormatHuman renders the default output. JSON and YAML always keep the server response, and
+	// an error falls back to the generic table.
+	FormatHuman func(json.RawMessage) (string, error)
+	Name        string
+	Description string
+	ToolName    string // MCP tool name, e.g. "UteamupAssetList"
 	// MCPOnly routes the action through the authenticated JSON-RPC tools/call
 	// transport. Use it only when the backend intentionally exposes no REST
 	// adapter for the governed tool.
@@ -947,6 +950,9 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 	if err := validateWorkorderWaitingAction(action, toolArgs, queryParams); err != nil {
 		return err
 	}
+	if err := validateWorkorderPackAction(action, toolArgs, queryParams); err != nil {
+		return err
+	}
 	if err := validateStockLotAction(action, toolArgs, queryParams); err != nil {
 		return err
 	}
@@ -1073,7 +1079,7 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 			if isSafetyRoster(action) {
 				return rosterUnavailable(err)
 			}
-			return err
+			return explainReadinessError(action, err)
 		}
 	}
 
@@ -1155,6 +1161,12 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 	}
 
 	format := output.ParseFormat(*outputFormat)
+	if format == output.FormatTable && action.FormatHuman != nil {
+		if text, formatErr := action.FormatHuman(result); formatErr == nil {
+			fmt.Print(text)
+			return nil
+		}
+	}
 	if action.TableView != nil && format == output.FormatTable {
 		return action.TableView(cmd.OutOrStdout(), result, viewArgs)
 	}
