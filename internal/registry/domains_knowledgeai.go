@@ -8,7 +8,7 @@ func init() {
 	Register(&Domain{
 		Name:        "knowledgeai",
 		Aliases:     []string{"upmate", "kbai", "knowledge-ai"},
-		Description: "AI-assisted knowledge page generation and translation (UPMate)",
+		Description: "UPMate: my workday (today, preview, apply, undo) and AI-assisted knowledge pages",
 		Actions: []Action{
 			{Name: "translate", Description: "Translate a knowledge page (by GUID) into the given languages", ToolName: "UteamupKnowledgeAiTranslate",
 				HTTPMethod: "POST", RESTBasePath: "/api/knowledgearticle", RESTPath: "by-guid/{articleGuid}/upmate-translate",
