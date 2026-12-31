@@ -904,6 +904,9 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 	if err := prepareCalendarMove(action, toolArgs); err != nil {
 		return err
 	}
+	if err := prepareFailureHistory(action, toolArgs, queryParams, cmd.Flags().Changed("dry-run"), time.Now()); err != nil {
+		return err
+	}
 	if err := validateSisterQuery(action, toolArgs, queryParams); err != nil {
 		return err
 	}
