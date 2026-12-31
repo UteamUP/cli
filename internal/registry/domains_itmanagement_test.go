@@ -457,3 +457,37 @@ func TestITManagementRuleActionsRejectInvalidInputBeforeSending(t *testing.T) {
 		}
 	}
 }
+
+// The server group reads only. A name is resolved, and an ambiguous one refused, by the
+// backend inside the key's tenant, so the CLI must pass it on unchanged.
+func TestITManagementServerGroupIsReadOnly(t *testing.T) {
+	want := map[string]string{
+		"list":     "UteamupITManagementServersList",
+		"show":     "UteamupITManagementServerHealth",
+		"disks":    "UteamupITManagementServerDisks",
+		"services": "UteamupITManagementServerServices",
+	}
+	domain := findDomain("itmanagement")
+	for _, action := range domain.Actions {
+		if action.Group != "server" {
+			continue
+		}
+		if action.ToolName != want[action.Name] {
+			t.Errorf("server %s maps to %q, want %q", action.Name, action.ToolName, want[action.Name])
+		}
+		delete(want, action.Name)
+		if action.Name == "list" {
+			if path, _ := buildRESTPath(domain, action, map[string]any{}); path != "/api/itmanagement/servers" || action.HTTPMethod != "GET" {
+				t.Errorf("server list = %s %s", action.HTTPMethod, path)
+			}
+			continue
+		}
+		if !action.MCPOnly || len(action.Args) != 1 || action.Args[0].Name != "name" || action.Args[0].Required ||
+			len(action.Flags) != 1 || action.Flags[0].BodyName != "resourceGuid" || action.Flags[0].Type != "non-empty-uuid" {
+			t.Errorf("server %s must take an optional name or --resource-guid through MCP", action.Name)
+		}
+	}
+	if len(want) != 0 {
+		t.Errorf("missing server commands: %v", want)
+	}
+}
