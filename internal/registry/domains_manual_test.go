@@ -302,6 +302,24 @@ func emptyManualProductRow() string {
 		`"checkedIdentity":true,"emptyStock":{"stockGuid":"`+manualAsset+`","initialQuantity":0,"confirmed":true}`, 1)
 }
 
+func TestManualHelpSeparatesOptionalPreviewSteps(t *testing.T) {
+	domain := findDomain("manual")
+	selection := findAction(domain, "selection")
+	approve := findAction(domain, "approve")
+	receipt := findAction(domain, "receipt")
+	if selection == nil || approve == nil || receipt == nil {
+		t.Fatal("missing manual selection, approval or receipt")
+	}
+	flags := flagsToMap(approve.Flags)
+	if !strings.Contains(selection.Description, "ManualEmptyStock Preview") ||
+		!strings.Contains(flags["lines-file"].Description, "emptyStockMaturity=Preview") ||
+		!strings.Contains(flags["history-file"].Description, "Preview") ||
+		!strings.Contains(receipt.Description, "knowledgeHistoryMaturity") ||
+		!strings.Contains(receipt.Description, "emptyStock.maturity") {
+		t.Fatal("manual help must distinguish optional Preview steps from direct import")
+	}
+}
+
 func TestManualOptionalStockAndPrivateLinks(t *testing.T) {
 	draft := strings.Replace(manualApprovedLine(), manualDocument, manualKey, 1)
 	draft = strings.Replace(draft, `"create"`, `"draft"`, 1)

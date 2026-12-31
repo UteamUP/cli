@@ -116,6 +116,15 @@ apply only to those reviews. Confirm each selected document and version
 before requesting a read. Price estimates and same-model reuse are separate
 Preview options.
 
+In `ut manual selection "$REVIEW_GUID"`, look for
+`emptyStockMaturity: "Preview"` and a permitted location in `stockLocations`.
+Only a signed-in reviewer can choose that extra step. Use the chosen
+`stockGuid`, `initialQuantity: 0` and `confirmed: true` in the product line's
+`emptyStock` object. Omit the object for a direct import. The manual quantity
+always belongs to the asset. On `ut manual receipt "$REVIEW_GUID"`, read
+`emptyStock.maturity` and `knowledgeHistoryMaturity` separately from the
+direct import. A stock receipt requires the human reviewer's access.
+
 ## Repair, overhaul or replace (Preview)
 
 With WarrantyRecovery enabled, use `ut asset repair-replace ASSET_GUID --years 5`

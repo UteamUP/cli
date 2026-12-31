@@ -114,12 +114,12 @@ func init() {
 				},
 			},
 			{
-				Name: "selection", Description: "Restore all submitted proposals, permitted manufacturers, meters and knowledge spaces as the signed-in reviewer",
+				Name: "selection", Description: "Restore submitted proposals, permitted manufacturers, meters and knowledge spaces. The optional zero balance requires the ManualEmptyStock Preview",
 				HTTPMethod: "GET", RESTPath: "{reviewGuid}/selection", ToolName: "UteamupManualSelectionHuman",
 				Args: []ArgDef{review}, RejectExtraArgs: true, DisableResponseExport: true,
 			},
 			{
-				Name: "receipt", Description: "Read the current human decision, record identifiers and any undo timestamp",
+				Name: "receipt", Description: "Read the human decision and undo timestamp. Check emptyStock.maturity and knowledgeHistoryMaturity for separate Preview steps",
 				HTTPMethod: "GET", RESTPath: "{reviewGuid}/receipt", ToolName: "UteamupManualReceipt",
 				Args: []ArgDef{review}, RejectExtraArgs: true, DisableResponseExport: true,
 			},
@@ -133,7 +133,7 @@ func init() {
 				Flags: []FlagDef{
 					revision, key, confirm,
 					{Name: "asset-model", BodyName: "assetModel", Type: "string", Required: true, Description: "Exact model checked on the asset and manual"},
-					{Name: "lines-file", BodyName: "lines", Type: "string", Required: true, JSONFile: true, Description: "Local JSON array of proposalGuid, source, choice and explicit checks. Use create, link or draft. For a new task with lockout points, include walkedLockoutLines only after checking each point on site and confirming safety and shutdown. A product can include emptyStock with stockGuid, initialQuantity 0 and confirmed true"},
+					{Name: "lines-file", BodyName: "lines", Type: "string", Required: true, JSONFile: true, Description: "Local JSON array of proposalGuid, source, choice and explicit checks. Use create, link or draft. For a new task with lockout points, include walkedLockoutLines only after checking each point on site and confirming safety and shutdown. Only if the selection offers emptyStockMaturity=Preview, a product may include emptyStock with an offered stockGuid, initialQuantity 0 and confirmed true"},
 					{Name: "history-file", BodyName: "knowledgeHistory", Type: "string", JSONFile: true, Description: "Preview: choose private Knowledge sources by kind, referenceGuid, version and confirmed=true"},
 					{Name: "link-selected-products", BodyName: "linkSelectedProducts", Type: "bool", Description: "Link all products in this approval to its private article draft"},
 					{Name: "manufacturers-file", BodyName: "manufacturers", Type: "string", JSONFile: true, Description: "Local JSON array. One name and either create:true or an existingGuid for each maker of a new product"},
