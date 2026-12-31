@@ -196,6 +196,11 @@ sudo uteamup it agent remove --confirm
 - `update` accepts only packages signed by UteamUP, installs them on a few servers first and goes
   back by itself if the new version does not work.
 - Enroll again if you copy a server. A copy is stopped and its enrollment is put on hold.
+- `sudo uteamup it agent allow add` lists a command on the server. It needs no login and no network, and
+  the list is kept in the agent's administrator-only folder. The agent does not run listed commands or
+  send the list yet. `remove` deletes it.
+- `uteamup it command list|approve|block --agent <agent GUID>` reviews the listed commands UteamUP has
+  received. Only a signed-in person can approve or block, never an API key.
 - Linux needs systemd or OpenRC. Private keys are kept in a root-only file on Linux and macOS and are
   protected by Windows (DPAPI) on Windows. The certificate lasts one year.
 - Not read: pending restart on macOS and on Linux distributions without a restart marker. macOS
