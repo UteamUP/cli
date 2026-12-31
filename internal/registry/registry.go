@@ -122,6 +122,10 @@ type FlagDef struct {
 	// MaxItems, when positive, caps how many values a stringSlice flag may carry,
 	// so an oversized list fails before any request is sent.
 	MaxItems int
+	// MinValue and MaxValue, when positive, bound an int flag before any request is
+	// sent. Use them only for limits fixed by the API contract.
+	MinValue int
+	MaxValue int
 }
 
 var uuidValuePattern = regexp.MustCompile(
@@ -505,6 +509,15 @@ func validateActionInput(cmd *cobra.Command, args []string, action Action) error
 			values, _ := cmd.Flags().GetStringSlice(flag.Name)
 			if len(values) > flag.MaxItems {
 				return fmt.Errorf("--%s accepts at most %d values", flag.Name, flag.MaxItems)
+			}
+		}
+		if flag.Type == "int" && (flag.MinValue > 0 || flag.MaxValue > 0) {
+			value, _ := cmd.Flags().GetInt(flag.Name)
+			if flag.MinValue > 0 && value < flag.MinValue {
+				return fmt.Errorf("--%s must be at least %d", flag.Name, flag.MinValue)
+			}
+			if flag.MaxValue > 0 && value > flag.MaxValue {
+				return fmt.Errorf("--%s must be at most %d", flag.Name, flag.MaxValue)
 			}
 		}
 		if flag.MustBeTrue {

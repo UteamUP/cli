@@ -570,6 +570,29 @@ ut it events sources-off "$AGENT_GUID"
 `sources-set` replaces the whole selection. If the price has changed since your
 estimate, it is refused and nothing changes.
 
+## IT monitoring packs
+
+Eight ready-made packs cover servers, services, disks, websites, backups,
+databases, cloud and network equipment. You need the IT Management feature.
+`list` needs `ITManagement.View`. The other commands need
+`ITManagement.Rule.Manage`.
+
+```sh
+ut it pack list -o json
+ut it pack test "$PACK_GUID"
+ut it pack enable "$PACK_GUID"
+ut it pack enable "$PACK_GUID" --enabled=false
+ut it pack set "$PACK_GUID" --check-guid "$CHECK_GUID" --threshold 10 --free-gib 20
+```
+
+Take `packGuid` and `checkGuid` from `list -o json`. It also shows the unit,
+the `minimum` and `maximum` for each threshold, and whether data arrives.
+`--free-gib` applies only to the disk check and accepts 1 to 1024 GiB.
+
+`test` estimates how often the pack would have notified you in the last seven
+days. It reads stored alerts, sends nothing and changes nothing. The estimate
+is incomplete when `limited` or `missingData` is true.
+
 ## Purchase questions (Preview)
 
 With the private preview enabled, ask a defined question using the active company.
