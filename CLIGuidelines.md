@@ -457,6 +457,18 @@ Set `SecretResponseField`, `SecretOutputFlag` and `DisableResponseExport` on the
 secret there with owner-only access and removes it from the output. Do not print such a secret:
 table output cuts values at 60 characters, and terminal logs keep the rest.
 
+### Radio calls as work order drafts
+
+- `uteamup radio call-to-workorder <recordingGuid>`, or exactly one of `--transmission <guid>`,
+  `--channel-guid <guid>` or `--channel "channel 2"` (the channel's latest call).
+- `uteamup radio workorder-drafts [--status Pending|Approved|Rejected|All]` lists drafts.
+- `uteamup radio workorder-draft-asset <draftGuid> --revision <n> (--asset-guid <guid> | --none)`
+  answers which machine it is. Never guess; ask a person.
+
+No command approves or rejects a draft: a person does that in the web or mobile app. The open
+question and this rule are printed on stderr, so stdout stays parseable. The company switch is
+`workorderDraftsEnabled` in the `radio policy --file` JSON and needs `transcriptionEnabled`.
+
 ### Cancelling a Bugs & Features report
 
 `uteamup bugsandfeatures update-status <guid> Cancelled --expected-from-status <current status> [--note "..."]`
