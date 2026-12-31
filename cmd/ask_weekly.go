@@ -81,7 +81,7 @@ func newAskWeeklyCommand(factory func() (*client.APIClient, error), format *stri
 				}
 				data, err := api.CallREST(cmd.Context(), method, path, body, nil, "ask.weekly."+op)
 				if err != nil {
-					return err
+					return explainAskError(op, err)
 				}
 				return printWeeklyReply(cmd, style, op, data, args)
 			},
