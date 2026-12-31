@@ -1097,7 +1097,7 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 	}
 
 	format := output.ParseFormat(*outputFormat)
-	return output.Print(format, result)
+	return printActionResult(action, format, result)
 }
 
 // pollWaitInterval and pollWaitTimeout bound a --wait run. The interval is long enough
