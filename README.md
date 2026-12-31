@@ -318,6 +318,34 @@ Approve or reject a proposal in the app. The CLI cannot do it.
 
 Without `EnergyReading.Read`, `points`, `before` and `after` are empty.
 
+## Business Central links
+
+Read the saved link between a UteamUP record and Business Central. The kind is
+`purchaseOrder`, `supplierInvoice` or `stockItem`. You need the Enterprise plan,
+the Business Central integration and `Stock.View`. Orders and invoices also need
+`StockPurchaseOrder.View`.
+
+```sh
+ut accounting-link show purchaseOrder "$RECORD_GUID"
+ut accounting-link find supplierInvoice "PI-1042"
+ut accounting-link status stockItem "$RECORD_GUID" -o json
+ut accounting-link retry purchaseOrder "$RECORD_GUID" --revision "$REVISION" --confirm
+```
+
+`show` and `status` read the same saved record and do not contact Business
+Central. They print `(no data)`, or `null` with `-o json`, when no link exists.
+`find` matches the exact number and returns up to 50 records.
+
+Retry only when the status is `failed`, with the `revision` you just read. It also
+needs `StockPurchaseOrder.Update`, or `Stock.Update` for a stock item. The server
+refuses every other state and any failure that may have reached Business Central.
+Never resend an `uncertain` link. If the record has changed since approval, the
+command fails and the link becomes a `conflict`. After a timeout, read the status
+before trying again.
+
+The CLI cannot request or approve a link. A signed-in person does that in the web
+app.
+
 ## Purchase questions (Preview)
 
 With the private preview enabled, ask a defined question using the active company.
