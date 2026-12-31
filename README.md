@@ -278,6 +278,27 @@ not know. Tables show missing values as `unknown`; JSON and YAML keep `null`.
 There is no command for the price of a stopped hour. A signed-in person
 records it in UteamUP.
 
+## Maintenance interval proposals and rule tests (Preview)
+
+```sh
+ut maintenance-plan tuning list --status Trial --asset-guid "$ASSET_GUID"
+ut maintenance-plan tuning preview "$PROPOSAL_GUID"
+ut maintenance-plan check "$ASSET_GUID"
+ut iot rule replay "$RULE_GUID" --days 90
+```
+
+All four commands only read. `tuning list` returns open proposals and running
+trials unless you choose a `--status`. `tuning preview` shows the old and new
+schedule and any reason approval would be refused. A signed-in person approves
+a change or takes it back in UteamUP; there is no command for either.
+
+`check` shows which known failures the asset's maintenance plans cover. Use
+`-o json` for the full lists. `rule replay` tests a saved rule on 1 to 90 days
+of recorded readings. It saves nothing and sends no alarm.
+
+`minutesSavedPerYear` and `alarmCount` can be missing. The table shows
+`unknown` and JSON shows `null`. Neither means zero.
+
 ## Last reported mobile work order counts (Preview)
 
 Run `ut sync workorder-queues` without arguments. The separate

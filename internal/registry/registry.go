@@ -969,6 +969,9 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 	if err := prepareAssetStop(action, toolArgs, queryParams); err != nil {
 		return err
 	}
+	if err := validateMaintenanceTuningQuery(action, queryParams); err != nil {
+		return err
+	}
 	if err := validateRepairReview(action, toolArgs); err != nil {
 		return err
 	}
@@ -1222,6 +1225,7 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 	if action.ToolName == "UteamupWorkorderComplete" && toolArgs["resolveLinkedAlert"] == true {
 		reportLinkedAlert(ctx, cmd.ErrOrStderr(), apiClient, args[0])
 	}
+	result = showUnknownValues(action, result, output.FormatJSON)
 
 	// Export JSON to file if enabled
 	if export != nil && export.Enabled && result != nil && !action.DisableResponseExport {
@@ -1249,6 +1253,7 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 	if action.renderTable != nil && format == output.FormatTable {
 		return action.renderTable(os.Stdout, result)
 	}
+	result = showUnknownValues(action, result, format)
 	return printActionResult(action, format, presentWaitingRows(action, format, result))
 }
 
