@@ -107,6 +107,9 @@ type FlagDef struct {
 	// StrongETag accepts the opaque token returned by an API response and sends
 	// it as one validated, quoted strong ETag header value.
 	StrongETag bool
+	// Timestamp requires an RFC 3339 value with a timezone, so the API cannot read a
+	// local time as UTC.
+	Timestamp bool
 	// GenerateGUIDIfEmpty sends a fresh GUID in HeaderName when the flag is not given,
 	// and prints it so the caller can pass the same value again to retry safely.
 	GenerateGUIDIfEmpty bool
@@ -489,6 +492,12 @@ func validateActionInput(cmd *cobra.Command, args []string, action Action) error
 			value, _ := cmd.Flags().GetString(flag.Name)
 			if _, err := formatStrongETag(value); err != nil {
 				return fmt.Errorf("invalid --%s: %w", flag.Name, err)
+			}
+		}
+		if flag.Timestamp {
+			value, _ := cmd.Flags().GetString(flag.Name)
+			if _, err := time.Parse(time.RFC3339, value); err != nil {
+				return fmt.Errorf("invalid --%s: use a date, time and timezone, for example 2027-01-10T08:00:00Z", flag.Name)
 			}
 		}
 		if len(flag.AllowedValues) > 0 {

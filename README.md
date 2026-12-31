@@ -228,6 +228,36 @@ override. Missing rows, unavailable references and mixed currencies prevent
 ranking. A tie returns every lowest estimate. The input row numbers start at 1.
 The result creates no budget, claim or purchase order.
 
+## IT problems
+
+An IT problem groups related alerts, so one failed switch gives you one case
+instead of ten alerts. You need the IT Management feature and
+`ITManagement.View`. Every command except `list` and `show` also needs
+`ITManagement.Alert.Update`.
+
+```sh
+ut it problem list
+ut it problem show "$PROBLEM_GUID" -o json
+ut it problem take "$PROBLEM_GUID"
+ut it problem merge "$KEEP_GUID" --source-problem-guid "$CLOSE_GUID"
+ut it problem split "$PROBLEM_GUID" --alert-guid "$ALERT_1" --alert-guid "$ALERT_2"
+ut it problem snooze "$PROBLEM_GUID" --until 2027-01-10T08:00:00Z
+ut it problem confirm "$PROBLEM_GUID" --cause-alert-guid "$ALERT_GUID"
+```
+
+`cause` is a guess until `causeConfirmed` is true. `list` hides resolved
+problems unless you add `--include-resolved`. Use `-o json` to see every alert
+GUID and the history.
+
+`merge` keeps the first problem and closes the source. `split` returns the new
+problem, and each problem must keep an active alert. Later matching alerts
+follow both choices. `snooze` mutes ordinary notifications, but new critical
+alerts still notify.
+
+`confirm` can also link a root cause analysis with `--root-cause-analysis-guid`.
+That needs the Root Cause Analysis feature and `RootCauseAnalysis.Read`. Pass
+the GUID again when you confirm later, or the link can be removed.
+
 ## Purchase questions (Preview)
 
 With the private preview enabled, ask a defined question using the active company.
