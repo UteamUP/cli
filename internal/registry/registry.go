@@ -62,6 +62,9 @@ type FlagDef struct {
 	// Sensitive keeps the value available to the outgoing request while
 	// replacing it with [REDACTED] in diagnostic argument/header logs.
 	Sensitive bool
+	// Hidden leaves the flag itself out of the help text. Use it with Sensitive,
+	// where only the generated -file and -stdin inputs are ever accepted.
+	Hidden bool
 	// BodyName overrides the JSON body field name when the flag value is sent
 	// in a POST/PUT/PATCH body. Default is camelCase(Name). Use this when the
 	// CLI flag name and the backend DTO field name diverge — e.g. CLI flag
@@ -220,6 +223,13 @@ type Action struct {
 	// DisableResponseExport prevents the profile-level JSON export feature
 	// from persisting secret-bearing responses such as transfer challenges.
 	DisableResponseExport bool
+	// MaskedURLFields names root response fields holding an address that works
+	// as a credential. Everything after the host is hidden in every output
+	// format and in the profile JSON export.
+	MaskedURLFields []string
+	// PrintTable replaces the generic table when the response has parts that
+	// the generic one would drop. JSON and YAML output are not affected.
+	PrintTable func(json.RawMessage) error
 	// PollWaitFlag names a LocalOnly boolean flag that turns an action which queues
 	// background work into a blocking one. After the action's own call returns, the CLI
 	// re-reads the queued record until PollStatusField holds one of
@@ -396,6 +406,9 @@ func buildActionCommand(domain *Domain, action Action, apiClientFactory APIClien
 		if flag.Sensitive {
 			cmd.Flags().String(flag.Name+"-file", "", "Owner-only input file for "+flag.Name)
 			cmd.Flags().Bool(flag.Name+"-stdin", false, "Read "+flag.Name+" from stdin")
+		}
+		if flag.Hidden {
+			_ = cmd.Flags().MarkHidden(flag.Name)
 		}
 		if flag.Required && !flag.Sensitive {
 			_ = cmd.MarkFlagRequired(flag.Name)
@@ -904,6 +917,9 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 	if err := prepareCalendarMove(action, toolArgs); err != nil {
 		return err
 	}
+	if err := prepareWebhookCreate(domain, action, toolArgs); err != nil {
+		return err
+	}
 	if err := validateSisterQuery(action, toolArgs, queryParams); err != nil {
 		return err
 	}
@@ -1101,6 +1117,13 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 		return output.Print(output.ParseFormat(*outputFormat), summary)
 	}
 
+	if len(action.MaskedURLFields) > 0 {
+		result, err = maskURLFields(result, action.MaskedURLFields)
+		if err != nil {
+			return err
+		}
+	}
+
 	// Export JSON to file if enabled
 	if export != nil && export.Enabled && result != nil && !action.DisableResponseExport {
 		if exportErr := exportJSON(export, domain.Name, action.Name, result, logger); exportErr != nil {
@@ -1109,6 +1132,9 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 	}
 
 	format := output.ParseFormat(*outputFormat)
+	if format == output.FormatTable && action.PrintTable != nil {
+		return action.PrintTable(result)
+	}
 	return output.Print(format, result)
 }
 
