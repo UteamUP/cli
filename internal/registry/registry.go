@@ -893,6 +893,9 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 	if err := prepareCalendarMove(action, toolArgs); err != nil {
 		return err
 	}
+	if err := validateRepairReview(action, toolArgs); err != nil {
+		return err
+	}
 	if err := validateStockDemandRequest(action, toolArgs); err != nil {
 		return err
 	}
