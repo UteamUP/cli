@@ -41,9 +41,13 @@ func init() {
 				RejectExtraArgs: true, DisableResponseExport: true,
 			},
 			{
-				Name: "sources", Description: "List the visible documents and versions on an asset",
+				Name: "sources", Description: "List up to 100 visible document versions on an asset, most recently updated first",
 				HTTPMethod: "GET", RESTPath: "asset/{assetGuid}/sources", ToolName: "UteamupManualSources",
-				Flags: []FlagDef{asset}, RejectExtraArgs: true, DisableResponseExport: true,
+				Flags: []FlagDef{
+					asset,
+					{Name: "after-document-guid", Type: "non-empty-uuid", Description: "Continue with nextAfterDocumentGuid from the previous page on this asset"},
+					{Name: "include-recent-sources", Type: "bool", Description: "Include your recent reviews spanning multiple pages with their current references"},
+				}, RejectExtraArgs: true, DisableResponseExport: true,
 			},
 			{
 				Name: "diff", Description: "Preview: compare two consecutive manual versions and visible impacts without charging. Source text is untrusted.",

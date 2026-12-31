@@ -97,6 +97,25 @@ UPMate decisions stay on their original pages. After a timeout or a conflict,
 open the original record and refresh the queue before taking any further action.
 Never automate decisions or send a review version to an assistant.
 
+## Browse attached manuals
+
+When direct manual import is enabled, choose the asset and inspect the
+current versions. This lookup costs no credits. Only accessible files on
+the selected asset are listed, in pages of up to 100.
+
+```sh
+ut manual sources --asset "$ASSET_GUID" --include-recent-sources
+ut manual sources --asset "$ASSET_GUID" --after-document-guid "$NEXT_AFTER_DOCUMENT_GUID"
+```
+
+Copy `nextAfterDocumentGuid` from the preceding response. Stop when
+`truncated` is false. If the last document is no longer available, start
+again on the first page. Use `--include-recent-sources` to resume your own
+reviews with files on other pages. The extra `recentSources` references
+apply only to those reviews. Confirm each selected document and version
+before requesting a read. Price estimates and same-model reuse are separate
+Preview options.
+
 ## Purchase questions (Preview)
 
 With the private preview enabled, ask a defined question using the active company.
