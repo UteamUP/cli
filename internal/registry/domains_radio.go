@@ -29,7 +29,7 @@ func init() {
 	recording := ArgDef{Name: "recordingGuid", Description: "Public recording GUID", Type: "non-empty-uuid", Required: true}
 	Register(&Domain{
 		Name: "radio", Description: "Manage tenant radio policy and read authorized recording history", APIPath: "/api/radio",
-		Actions: []Action{
+		Actions: append([]Action{
 			{Name: "team-eligibility", Description: "Team.View and Radio.Manage: read a saved Unit team's Radio eligibility without assigning seats", ToolName: "UteamupRadioTeamEligibilityGet", HTTPMethod: "GET", RESTPath: "teams/{teamGuid}/eligibility",
 				Args: []ArgDef{{Name: "teamGuid", Description: "Public Unit team GUID", Type: "non-empty-uuid", Required: true}}},
 			{Name: "backup-sharepoint", Description: "Radio.Manage: read the selected tenant's SharePoint backup availability", ToolName: "UteamupRadioBackupSharePointAvailability", HTTPMethod: "GET", RESTPath: "backup-destinations/sharepoint"},
@@ -43,7 +43,7 @@ func init() {
 				Flags: []FlagDef{{Name: "skip", Description: "Skip count", Type: "int", Default: 0}, {Name: "take", Description: "Page size (1–100)", Type: "int", Default: 50}}},
 			{Name: "status", Description: "Read subscription, policy and provisioning health", ToolName: "UteamupRadioEnvironmentGet", HTTPMethod: "GET", RESTPath: "environment"},
 			{Name: "policy", Description: "Apply a complete reviewed policy from a JSON file; never starts microphone capture", ToolName: "UteamupRadioPolicyUpdate", HTTPMethod: "PUT", RESTPath: "policy",
-				Flags: []FlagDef{{Name: "file", Description: "JSON file containing the complete RadioPolicyModel", Type: "string", Required: true, RootJSONObjectFile: true}}},
+				Flags: []FlagDef{{Name: "file", Description: "JSON file containing the complete RadioPolicyModel; workorderDraftsEnabled turns fault calls into work order drafts (needs transcriptionEnabled, omit to leave unchanged)", Type: "string", Required: true, RootJSONObjectFile: true}}},
 			{Name: "channels", Description: "List currently authorized shared history channels, including after cancellation", ToolName: "UteamupRadioHistoryChannelsList", HTTPMethod: "GET", RESTPath: "history-channels"},
 			{Name: "recordings", Description: "List own private recordings (--scope Mine, the default), own plus every authorized shared channel's history with --scope All, or one shared channel with --channel-guid", ToolName: "UteamupRadioRecordingsList", HTTPMethod: "GET", RESTPath: "recordings",
 				Flags: []FlagDef{
@@ -62,6 +62,6 @@ func init() {
 			{Name: "transcribe", Description: "AI.Use: request or retry transcription of a recording that still has audio; retrying deletes the previous partial transcript", ToolName: "UteamupRadioTranscriptionRequest", HTTPMethod: "POST", RESTPath: "recordings/{recordingGuid}/transcription", Args: []ArgDef{recording}},
 			{Name: "get", Description: "Read authorized recording metadata and transcript", ToolName: "UteamupRadioRecordingGet", HTTPMethod: "GET", RESTPath: "recordings/{recordingGuid}", Args: []ArgDef{recording}},
 			{Name: "playback", Description: "Create a short-lived private playback URL", ToolName: "UteamupRadioPlaybackGet", HTTPMethod: "GET", RESTPath: "recordings/{recordingGuid}/playback", Args: []ArgDef{recording}, DisableResponseExport: true},
-		},
+		}, radioWorkorderDraftActions()...),
 	})
 }

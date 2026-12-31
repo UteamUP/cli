@@ -70,7 +70,7 @@ func TestRadioRoutesUseActiveTenantAndPublicGuids(t *testing.T) {
 	if domain.APIPath != "/api/radio" {
 		t.Fatal("radio must use its explicit REST boundary")
 	}
-	expected := map[string]string{"team-eligibility": "teams/{teamGuid}/eligibility", "backup-sharepoint": "backup-destinations/sharepoint", "validate": "validate", "stop-pilot": "complimentary/revoke", "transcript": "channels/{channelGuid}/transmissions/{transmissionGuid}/transcript", "transmissions": "channels/{channelGuid}/transmissions", "status": "environment", "policy": "policy", "channels": "history-channels", "recordings": "recordings", "always-transcribe": "me/always-transcribe", "transcribe": "recordings/{recordingGuid}/transcription", "get": "recordings/{recordingGuid}", "playback": "recordings/{recordingGuid}/playback"}
+	expected := map[string]string{"team-eligibility": "teams/{teamGuid}/eligibility", "backup-sharepoint": "backup-destinations/sharepoint", "validate": "validate", "stop-pilot": "complimentary/revoke", "transcript": "channels/{channelGuid}/transmissions/{transmissionGuid}/transcript", "transmissions": "channels/{channelGuid}/transmissions", "status": "environment", "policy": "policy", "channels": "history-channels", "recordings": "recordings", "always-transcribe": "me/always-transcribe", "transcribe": "recordings/{recordingGuid}/transcription", "get": "recordings/{recordingGuid}", "playback": "recordings/{recordingGuid}/playback", "call-to-workorder": "workorder-drafts", "workorder-drafts": "workorder-drafts", "workorder-draft-asset": "workorder-drafts/{draftGuid}/asset"}
 	for _, action := range domain.Actions {
 		if action.RESTPath != expected[action.Name] {
 			t.Errorf("wrong route for %s: %s", action.Name, action.RESTPath)
@@ -79,7 +79,7 @@ func TestRadioRoutesUseActiveTenantAndPublicGuids(t *testing.T) {
 			t.Errorf("missing MCP equivalent for %s", action.Name)
 		}
 		for _, arg := range action.Args {
-			if (arg.Name != "recordingGuid" && arg.Name != "channelGuid" && arg.Name != "transmissionGuid" && arg.Name != "teamGuid") || arg.Type != "non-empty-uuid" {
+			if (arg.Name != "recordingGuid" && arg.Name != "channelGuid" && arg.Name != "transmissionGuid" && arg.Name != "teamGuid" && arg.Name != "draftGuid") || arg.Type != "non-empty-uuid" {
 				t.Errorf("unexpected public argument %s", arg.Name)
 			}
 		}

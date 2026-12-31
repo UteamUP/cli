@@ -450,6 +450,9 @@ func validateActionInput(cmd *cobra.Command, args []string, action Action) error
 	if err := validateBugsAndFeaturesStatusChange(cmd, args, action); err != nil {
 		return err
 	}
+	if err := validateRadioWorkorderDraftInput(cmd, args, action); err != nil {
+		return err
+	}
 	if _, err := exactDecimalFlags(cmd, action); err != nil {
 		return err
 	}
@@ -901,6 +904,7 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 		queryParams["take"] = take
 	}
 
+	prepareRadioWorkorderDraftAnswer(action, toolArgs)
 	if err := prepareCalendarMove(action, toolArgs); err != nil {
 		return err
 	}
@@ -1109,7 +1113,11 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 	}
 
 	format := output.ParseFormat(*outputFormat)
-	return output.Print(format, result)
+	if err := output.Print(format, result); err != nil {
+		return err
+	}
+	printRadioWorkorderDraftNotice(cmd.ErrOrStderr(), action, result)
+	return nil
 }
 
 // pollWaitInterval and pollWaitTimeout bound a --wait run. The interval is long enough
