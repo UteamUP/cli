@@ -1250,6 +1250,12 @@ func (c *APIClient) WithTrustedBlobOrigins(origins []string) *APIClient {
 	return c
 }
 
+// WithTimeout replaces the request timeout, for the few calls that outlast the profile default.
+func (c *APIClient) WithTimeout(timeout time.Duration) *APIClient {
+	c.timeout = timeout
+	return c
+}
+
 // WithTenant pins the tenant a request names, overriding the one saved with the login: the profile's
 // tenantGuid or UTEAMUP_TENANT_GUID. The backend still refuses a tenant the caller is not a member of.
 func (c *APIClient) WithTenant(tenantGUID string) *APIClient {

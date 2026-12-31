@@ -31,6 +31,10 @@ func init() {
 			automationGuid,
 			{Name: "note", Description: "Version note", Type: "string"},
 		}, Flags: []FlagDef{{Name: "expected-updated-at", Description: "Latest reviewed draft revision", Type: "string"}}},
+		{Name: "workflow-price", HTTPMethod: "GET", Description: "Current AI credit price of one workflow draft (free). Requires Automation.Create and AI.Use", ToolName: "UteamupAutomationWorkflowPrice", RESTPath: "generate/price"},
+		{Name: "workflow-apply", HTTPMethod: "POST", Description: "Save a reviewed AI draft as a new workflow, turned off and unpublished. Requires Automation.Create", ToolName: "UteamupAutomationWorkflowApply", RESTPath: "from-generation/{generationGuid}", RejectExtraArgs: true, Args: []ArgDef{
+			{Name: "generationGuid", Description: "Generation GUID you reviewed", Required: true, Type: "non-empty-uuid"},
+		}},
 		{Name: "state", HTTPMethod: "GET", Description: "Published version, failures and secrets state", ToolName: "UteamupAutomationState", RESTPath: "by-guid/{externalGuid}/state", Args: []ArgDef{automationGuid}},
 		{Name: "versions", HTTPMethod: "GET", Description: "Published version history", ToolName: "UteamupAutomationVersions", RESTPath: "by-guid/{externalGuid}/versions", Args: []ArgDef{automationGuid}},
 		{Name: "trigger", HTTPMethod: "POST", Description: "Start one automation by hand", ToolName: "UteamupAutomationTrigger", RESTPath: "by-guid/{externalGuid}/trigger", Args: []ArgDef{
@@ -46,6 +50,10 @@ func init() {
 		}},
 		{Name: "run-get", HTTPMethod: "GET", Description: "One run with its step timeline", ToolName: "UteamupAutomationRunGet", RESTPath: "runs/{runGuid}", Args: []ArgDef{runGuid}},
 		{Name: "run-cancel", HTTPMethod: "POST", Description: "Stop a run that is still running or waiting", ToolName: "UteamupAutomationRunCancel", RESTPath: "runs/{runGuid}/cancel", Args: []ArgDef{runGuid}},
+		{Name: "run-rerun", HTTPMethod: "POST", Description: "Continue a failed live run from its failed action without repeating completed steps. Requires Automation.Update", ToolName: "UteamupAutomationRunRerun", RESTPath: "runs/{runGuid}/steps/{stepGuid}/rerun", RejectExtraArgs: true, Args: []ArgDef{
+			runGuid,
+			{Name: "stepGuid", Description: "GUID of the failed step from run-get", Required: true, Type: "non-empty-uuid"},
+		}},
 		{Name: "run-stats", HTTPMethod: "GET", Description: "Per-day outcome counts and live counters", ToolName: "UteamupAutomationRunStats", RESTPath: "runs/stats", Args: []ArgDef{
 			{Name: "days", Description: "Window in days (default 14, max 90)", Type: "int", QueryName: "days"},
 		}},
