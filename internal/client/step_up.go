@@ -208,10 +208,13 @@ func (c *APIClient) withPersonLink(err error) error {
 	return &clierrors.PersonRequiredError{Cause: err, URL: link}
 }
 
-func (c *APIClient) needsPerson(message string) error {
+func (c *APIClient) needsPerson(message string) error { return c.NeedsPersonAt(message, "") }
+
+// NeedsPersonAt refuses with a link to the page in the web app where a signed-in person can finish.
+func (c *APIClient) NeedsPersonAt(message, page string) error {
 	err := clierrors.NewAuthError(message, nil)
 	if origin := c.webOrigin(); origin != "" {
-		return &clierrors.PersonRequiredError{Cause: err, URL: origin}
+		return &clierrors.PersonRequiredError{Cause: err, URL: origin + page}
 	}
 	return err
 }

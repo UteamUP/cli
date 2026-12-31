@@ -36,15 +36,22 @@ type repairRig struct {
 
 func newRepairRig(t *testing.T, method string) *repairRig {
 	t.Helper()
+	rig := &repairRig{t: t, enabled: true, available: true, state: "awaitingApproval",
+		consequence: "Users lose\x1b[2J the \u202eprinter for a minute", postStatus: http.StatusOK}
+	signInToTestServer(t, method, rig.serve)
+	return rig
+}
+
+// signInToTestServer points the CLI at a local server with a synthetic sign-in.
+func signInToTestServer(t *testing.T, method string, serve http.HandlerFunc) {
+	t.Helper()
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
 	for _, name := range []string{"UTEAMUP_API_BASE_URL", "UTEAMUP_TENANT_GUID"} {
 		t.Setenv(name, "")
 	}
-	rig := &repairRig{t: t, enabled: true, available: true, state: "awaitingApproval",
-		consequence: "Users lose\x1b[2J the \u202eprinter for a minute", postStatus: http.StatusOK}
-	server := httptest.NewTLSServer(http.HandlerFunc(rig.serve))
+	server := httptest.NewTLSServer(serve)
 	t.Cleanup(server.Close)
 
 	cfg := config.DefaultConfig()
@@ -61,7 +68,6 @@ func newRepairRig(t *testing.T, method string) *repairRig {
 	oldProfile, oldFormat, oldInsecure := profileName, outputFormat, insecure
 	t.Cleanup(func() { profileName, outputFormat, insecure = oldProfile, oldFormat, oldInsecure })
 	profileName, insecure = "repair", true
-	return rig
 }
 
 func (rig *repairRig) serve(w http.ResponseWriter, r *http.Request) {

@@ -93,18 +93,7 @@ func newITRepairCommand(newClient func() (*client.APIClient, error)) *cobra.Comm
 	}
 	root.PersistentFlags().BoolVar(&asJSON, "json", false, "Print JSON, the same as --output json")
 	write := func(cmd *cobra.Command, raw json.RawMessage, table func(io.Writer)) error {
-		if asJSON {
-			outputFormat = "json"
-		}
-		style, err := knowledgeFormat(outputFormat)
-		if err != nil {
-			return err
-		}
-		if style != "table" {
-			return writeKnowledgeData(cmd.OutOrStdout(), style, raw)
-		}
-		table(cmd.OutOrStdout())
-		return nil
+		return writeITAnswer(cmd.OutOrStdout(), asJSON, raw, table)
 	}
 
 	list := &cobra.Command{
@@ -335,19 +324,26 @@ func itRepairRefused(err error) bool {
 	return errors.As(err, &refused) && refused.StatusCode >= 400 && refused.StatusCode < 500
 }
 
-// confirmITRepair shows the consequence before the question. It writes to stderr, so stdout stays
-// valid JSON. Only a clear yes from a terminal continues.
+// confirmITRepair shows the consequence before the question.
 func confirmITRepair(cmd *cobra.Command, name, target, consequence, question string) error {
-	in := cmd.InOrStdin()
-	if file, ok := in.(*os.File); ok && !term.IsTerminal(int(file.Fd())) {
-		return errors.New("run this in a terminal: a person has to read the consequence and answer yes or no")
-	}
 	if strings.TrimSpace(consequence) == "" {
 		return errors.New("nothing was sent. The server did not say what this repair does")
 	}
+	return askYesNo(cmd, question, func(w io.Writer) {
+		fmt.Fprintf(w, "Repair: %s\nTarget: %s\nConsequence: %s\n", plainTableText(name), plainTableText(target), plainTableText(consequence))
+	})
+}
+
+// askYesNo shows what is about to happen and then asks. It writes to stderr, so stdout stays valid
+// JSON. Only a clear yes from a terminal continues.
+func askYesNo(cmd *cobra.Command, question string, show func(io.Writer)) error {
+	in := cmd.InOrStdin()
+	if file, ok := in.(*os.File); ok && !term.IsTerminal(int(file.Fd())) {
+		return errors.New("run this in a terminal: a person has to read what happens and answer yes or no")
+	}
 	w := cmd.ErrOrStderr()
-	fmt.Fprintf(w, "Repair: %s\nTarget: %s\nConsequence: %s\n\n%s [y/N] ",
-		plainTableText(name), plainTableText(target), plainTableText(consequence), question)
+	show(w)
+	fmt.Fprintf(w, "\n%s [y/N] ", question)
 	answer, err := bufio.NewReader(in).ReadString('\n')
 	if err != nil && !errors.Is(err, io.EOF) {
 		return fmt.Errorf("nothing was sent. The answer could not be read: %w", err)
@@ -357,6 +353,22 @@ func confirmITRepair(cmd *cobra.Command, name, target, consequence, question str
 		return nil
 	}
 	return errors.New("nothing was sent")
+}
+
+// writeITAnswer prints the table, or the server's whole answer as JSON or YAML.
+func writeITAnswer(w io.Writer, asJSON bool, raw json.RawMessage, table func(io.Writer)) error {
+	if asJSON {
+		outputFormat = "json"
+	}
+	style, err := knowledgeFormat(outputFormat)
+	if err != nil {
+		return err
+	}
+	if style != "table" {
+		return writeKnowledgeData(w, style, raw)
+	}
+	table(w)
+	return nil
 }
 
 func printITRepairs(w io.Writer, o itRepairOverview) {

@@ -139,7 +139,8 @@ func registerDomainCommands() {
 			cmd.AddCommand(newJournalAddImagesCmd(clientFactory))
 		}
 		if cmd.Name() == "itmanagement" { // also reachable as "it"
-			cmd.AddCommand(newITFlowCommand(clientFactory, &outputFormat), newITRepairCommand(clientFactory))
+			cmd.AddCommand(newITFlowCommand(clientFactory, &outputFormat), newITRepairCommand(clientFactory),
+				newITPlaybookCommand(clientFactory))
 		}
 		if cmd.Name() == "knowledgeai" {
 			// Its released alias is "upmate", so the workday lives beside those actions.
