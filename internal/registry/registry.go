@@ -217,6 +217,9 @@ type Action struct {
 	// `{argOrFlag}` placeholders expand like RESTPath, e.g. "reports.{format}".
 	DownloadResponseBody bool
 	DownloadDefaultName  string
+	// EmptyResultAsNull prints an empty response (204 No Content) as null, for
+	// reads where a missing record is a normal answer.
+	EmptyResultAsNull bool
 	// DisableResponseExport prevents the profile-level JSON export feature
 	// from persisting secret-bearing responses such as transfer challenges.
 	DisableResponseExport bool
@@ -1099,6 +1102,10 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 		}
 		// The body is a file, not JSON, so the profile JSON export is skipped.
 		return output.Print(output.ParseFormat(*outputFormat), summary)
+	}
+
+	if action.EmptyResultAsNull && len(bytes.TrimSpace(result)) == 0 {
+		result = json.RawMessage("null")
 	}
 
 	// Export JSON to file if enabled
