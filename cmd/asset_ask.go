@@ -33,16 +33,16 @@ const (
 var assetAskCode = regexp.MustCompile(`^[\p{L}\p{Nd}]+(?:-[\p{L}\p{Nd}]+)*$`)
 
 type assetAskCitation struct {
-	SourceID             string    `json:"sourceId"`
-	SourceType           string    `json:"sourceType"`
-	SourceGUID           string    `json:"sourceGuid"`
-	Title                string    `json:"title"`
-	Route                string    `json:"route"`
-	Excerpt              string    `json:"excerpt"`
-	PageNumber           *int      `json:"pageNumber"`
-	RevisionNumber       *int      `json:"revisionNumber"`
+	SourceID             string `json:"sourceId"`
+	SourceType           string `json:"sourceType"`
+	SourceGUID           string `json:"sourceGuid"`
+	Title                string `json:"title"`
+	Route                string `json:"route"`
+	Excerpt              string `json:"excerpt"`
+	PageNumber           *int   `json:"pageNumber"`
+	RevisionNumber       *int   `json:"revisionNumber"`
 	SourceUpdatedAtUTC   string `json:"sourceUpdatedAtUtc"`
-	RequiresVisualReview bool      `json:"requiresVisualReview"`
+	RequiresVisualReview bool   `json:"requiresVisualReview"`
 }
 
 type assetAskUnread struct {
