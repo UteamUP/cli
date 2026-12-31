@@ -1250,6 +1250,34 @@ func init() {
 
 ---
 
+### Security Incident Clocks, SBOM Affected & Sensor Exports
+
+```bash
+# Read-only security incident clocks (no clock writes)
+uteamup itmanagement clocks
+uteamup itmanagement incident-clock <incident-guid>
+
+# Candidate assets and linked work orders for a CVE or part GUID (no assurance)
+# Pass exactly one CVE ID or part GUID; the flags are equivalent
+uteamup sbom affected CVE-2024-1234
+uteamup sbom affected <part-guid> --page 2 --page-size 25
+uteamup sbom affected --cve-id CVE-2024-1234
+
+# Sensor export links (same-tenant authenticated recipient, no switching fees)
+uteamup sensor-export create --asset-guid <guid> --attribute-guid <guid> --recipient-guid <guid> --from 2026-12-01T00:00:00Z --to 2026-12-02T00:00:00Z
+# "-" reads the link from stdin, which keeps it out of shell history and process lists
+pbpaste | uteamup sensor-export redeem -
+```
+
+Clocks and matches are drafts for human and legal review, not a compliance statement.
+Clocks and `sbom affected` need the IT Management feature and `ITManagement.View`; `sbom affected`
+also needs `Asset.View`, `Part.View` and `WorkOrder.View`. Sensor exports need `Asset.View` and
+`MeterReading.Read`. The backend enforces all of these. `create` prints the link once for you to
+pass on; the CLI never sends it, and it removes the token from logs, errors and bug reports.
+
+Direct releases need `syft` and publish one CycloneDX SBOM (`*.cdx.json`) per archive. Releases
+built by GitHub Actions attach `sbom-cli.cdx.json` instead.
+
 ## License
 
 MIT
