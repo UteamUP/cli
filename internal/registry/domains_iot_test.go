@@ -28,6 +28,9 @@ func TestIoTDomainMirrorsMCPTools(t *testing.T) {
 	expected := map[string]string{
 		"alerts":                         "UteamupIoTAlertsList",
 		"alert-get":                      "UteamupIoTAlertGet",
+		"alert-acknowledge":              "UteamupIoTAlertAcknowledge",
+		"alert-resolve":                  "UteamupIoTAlertResolve",
+		"alert-bulk-resolve":             "UteamupIoTAlertBulkResolve",
 		"device-alert-type-ignore":       "UteamupIoTDeviceAlertTypeIgnore",
 		"device-alert-type-resume":       "UteamupIoTDeviceAlertTypeResume",
 		"offline-timeouts":               "UteamupIoTOfflineTimeoutsGet",
@@ -322,6 +325,9 @@ func TestIoTActionsRouteToTheirBackendControllers(t *testing.T) {
 	expected := map[string]string{
 		"alerts":                         "/api/iot/alerts/summaries",
 		"alert-get":                      "/api/iot/alerts/summaries/alert-guid",
+		"alert-acknowledge":              "/api/iot/alerts/alert-guid/acknowledge",
+		"alert-resolve":                  "/api/iot/alerts/alert-guid/resolve",
+		"alert-bulk-resolve":             "/api/iot/alerts/bulk-resolve",
 		"device-alert-type-ignore":       "/api/iot/devices/device-guid/alerts/ignore",
 		"device-alert-type-resume":       "/api/iot/devices/device-guid/alerts/resume",
 		"offline-timeouts":               "/api/iot/offline-timeouts",

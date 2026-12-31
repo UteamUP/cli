@@ -71,6 +71,39 @@ func init() {
 				Args: []ArgDef{{Name: "alertGuid", Description: "Alert public GUID", Required: true, Type: "uuid"}},
 			},
 			{
+				Name: "alert-acknowledge", Description: "Acknowledge one IoT alert. Needs IOT.Update; an API key also needs its IoT alert setting, and safety, rule and custom alerts need a person",
+				ToolName: "UteamupIoTAlertAcknowledge", RESTBasePath: iotDeviceAPIPath,
+				HTTPMethod: "POST", RESTPath: "alerts/{alertGuid}/acknowledge", RejectExtraArgs: true,
+				Args: []ArgDef{{Name: "alertGuid", Description: "Alert public GUID", Required: true, Type: "non-empty-uuid"}},
+				Flags: []FlagDef{
+					{Name: "reason-code", BodyName: "reasonCode", Description: "Optional reason: falsePositive, fixed, duplicate, plannedMaintenance, expected or other", Type: "string"},
+					{Name: "note", Description: "Optional note, at most 500 characters", Type: "string"},
+				},
+			},
+			{
+				Name: "alert-resolve", Description: "Resolve one IoT alert. Needs IOT.Update; an API key resolves alerts it raised itself, and with its IoT alert setting also system alerts that do not concern safety",
+				ToolName: "UteamupIoTAlertResolve", RESTBasePath: iotDeviceAPIPath,
+				HTTPMethod: "POST", RESTPath: "alerts/{alertGuid}/resolve", RejectExtraArgs: true,
+				Args: []ArgDef{{Name: "alertGuid", Description: "Alert public GUID", Required: true, Type: "non-empty-uuid"}},
+				Flags: []FlagDef{
+					{Name: "reason-code", BodyName: "reasonCode", Description: "Optional reason: falsePositive, fixed, duplicate, plannedMaintenance, expected or other", Type: "string"},
+					{Name: "note", Description: "Optional note, at most 500 characters", Type: "string"},
+				},
+			},
+			{
+				Name: "alert-bulk-resolve", Description: "Resolve open IoT alerts by GUID or filter. Faults that have not recovered stay open. An API key needs its IoT alert setting; personRequiredCount counts the alerts left for a person",
+				ToolName: "UteamupIoTAlertBulkResolve", RESTBasePath: iotDeviceAPIPath,
+				HTTPMethod: "POST", RESTPath: "alerts/bulk-resolve", RejectExtraArgs: true,
+				Flags: []FlagDef{
+					{Name: "alert-guids", BodyName: "alertGuids", Description: "Alert GUIDs, repeatable or comma-separated", Type: "stringSlice"},
+					{Name: "device-guid", BodyName: "deviceGuid", Description: "Only alerts on this device", Type: "uuid"},
+					{Name: "alert-type", BodyName: "alertType", Description: "Alert type number (1 threshold, 2 offline, 3 sensor failure, 4 connection lost, 5 low battery, 6 maintenance, 99 custom)", Type: "int"},
+					{Name: "unacknowledged-only", BodyName: "unacknowledgedOnly", Description: "Only alerts nobody has acknowledged", Type: "bool"},
+					{Name: "reason-code", BodyName: "reasonCode", Description: "Optional reason: falsePositive, fixed, duplicate, plannedMaintenance, expected or other", Type: "string"},
+					{Name: "note", Description: "Optional note, at most 500 characters", Type: "string"},
+				},
+			},
+			{
 				Name: "device-alert-type-ignore", Description: "Ignore one alert type for an IoT device. Needs IOT.Update",
 				ToolName: "UteamupIoTDeviceAlertTypeIgnore", RESTBasePath: iotDeviceAPIPath,
 				HTTPMethod: "POST", RESTPath: "devices/{deviceGuid}/alerts/ignore", RejectExtraArgs: true,
