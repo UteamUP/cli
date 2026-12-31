@@ -98,7 +98,7 @@ func TestITFlowIsReachableUnderIT(t *testing.T) {
 		t.Fatalf("got %v, %v", cmd.CommandPath(), err)
 	}
 	flow := cmd.Parent()
-	for _, name := range []string{"price", "create", "apply", "show", "edit", "test", "publish", "run", "runs", "detail", "rerun"} {
+	for _, name := range []string{"price", "create", "apply", "show", "edit", "test", "publish", "run", "runs", "detail", "rerun", "diagnose", "versions", "approve", "rollback"} {
 		if found, _, err := flow.Find([]string{name}); err != nil || found.Name() != name || found.Short == "" {
 			t.Errorf("%s is missing or has no help", name)
 		}
@@ -377,7 +377,8 @@ func TestITFlowRunsDetailAndRerun(t *testing.T) {
 
 func TestITFlowAcceptsOnlyGUIDs(t *testing.T) {
 	for _, args := range [][]string{{"show", "12"}, {"apply", "12"}, {"edit", "12", "--generation", flowGenID}, {"test", "../x"}, {"publish", "12"},
-		{"run", "00000000-0000-0000-0000-000000000000"}, {"runs", "12"}, {"detail", "12"}, {"rerun", flowRunID, "--step", "12"}, {"rerun", flowRunID}} {
+		{"run", "00000000-0000-0000-0000-000000000000"}, {"runs", "12"}, {"detail", "12"}, {"rerun", flowRunID, "--step", "12"}, {"rerun", flowRunID},
+		{"diagnose", "12"}, {"versions", "12"}, {"approve", "12"}, {"rollback", "12"}} {
 		if _, calls, err := runFlow(t, "table", nil, args...); err == nil || len(calls) != 0 {
 			t.Errorf("%v was sent", args)
 		}
