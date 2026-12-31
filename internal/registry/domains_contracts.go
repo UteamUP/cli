@@ -34,6 +34,20 @@ func init() {
 				},
 			},
 			{
+				Name: "cancel-by",
+				Description: "List the last day to cancel each active contract, soonest first, with agreed and recorded visits. " +
+					"Cancels nothing. Needs Contract.View",
+				ToolName:        "UteamupContractListCancelBy",
+				HTTPMethod:      "GET",
+				RESTPath:        "cancel-by",
+				RejectExtraArgs: true,
+				Flags: []FlagDef{
+					{Name: "within-days", QueryName: "withinDays", Description: "Only contracts whose last day is within this many days", Type: "int"},
+					{Name: "page", Short: "p", QueryName: "page", Description: "One-based page number", Default: 1, Type: "int"},
+					{Name: "page-size", Short: "s", QueryName: "pageSize", Description: "Results per page, maximum 200", Default: 50, Type: "int"},
+				},
+			},
+			{
 				Name:        "get",
 				Description: "Get a contract by public GUID, with its people, price and billing period",
 				ToolName:    "UteamupContractGetByGuid",

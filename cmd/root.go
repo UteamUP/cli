@@ -150,6 +150,9 @@ func registerDomainCommands() {
 		if cmd.Name() == "stock" {
 			cmd.AddCommand(newStockDeskCmd(clientFactory, &outputFormat, personAtTerminal))
 		}
+		if cmd.Name() == "invoice" {
+			cmd.AddCommand(newInvoiceCheckCmd(clientFactory, &outputFormat))
+		}
 		if cmd.Name() == "tenant" {
 			for _, action := range cmd.Commands() {
 				// Keep the existing membership list and interactive setup test.
