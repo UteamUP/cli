@@ -125,6 +125,17 @@ always belongs to the asset. On `ut manual receipt "$REVIEW_GUID"`, read
 `emptyStock.maturity` and `knowledgeHistoryMaturity` separately from the
 direct import. A stock receipt requires the human reviewer's access.
 
+## Last reported mobile work order counts (Preview)
+
+Run `ut sync workorder-queues` without arguments. The separate
+`OfflineSyncCounts` switch starts off. The result is limited to your own
+last reports from the past 24 hours. Check `observedAtUtc` and
+`receivedAtUtc` for each login. Two logins can describe the same phone
+or work order. Keep them separate. An empty list means unknown.
+`changes` already includes `conflicts` and `failed`. A reported zero
+applies to that observation only. The command cannot start a sync,
+change a queue or establish whether a device is online.
+
 ## Recordings on work orders (Preview)
 
 The optional `WorkorderClips` switch starts off. The camera commands handle
