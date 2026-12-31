@@ -97,6 +97,30 @@ UPMate decisions stay on their original pages. After a timeout or a conflict,
 open the original record and refresh the queue before taking any further action.
 Never automate decisions or send a review version to an assistant.
 
+## My workday with UPMate
+
+See your day, say what you did and save it after a person has approved it. No GUIDs or JSON files.
+Needs the UPMate workday in the UteamUP backend, AI Assistant, and UpMate Actions for changes.
+
+```sh
+ut upmate today
+ut upmate preview "Finished WO-42 in 30 min" --dry-run
+ut upmate preview "Checked the seal" --workorder WO-42 --file seal.jpg
+ut upmate apply WO-42
+ut upmate undo WD-ABCDE123-4567
+```
+
+- **Company:** the company is shown before anything is saved. If you belong to more than one, you choose it. A saved default is never used for a change.
+- **Work order:** several matches are listed for you to choose from. Scripts name it with `--workorder` and `--company`.
+- **Approval:** `preview` and `undo` only prepare a change, for ten minutes. `apply` fails until a signed-in person has approved it. The CLI cannot approve.
+- **`--dry-run`:** stores no proposal, uploads no files and approves nothing.
+- **Files:** `--file` uploads up to five files to Documents as evidence. `--audio` takes the GUID of a stored recording with a finished transcript. The CLI does not transcribe, because that costs AI credits.
+- **Lost connection:** run the same command again. It continues the same request and never saves twice.
+- **Undo:** works for your own note on an unchanged, open work order. A close-out is final.
+
+Commands fail with a non-zero exit code when nothing was prepared or saved. With `-o json` the server's
+answer, including its `code`, is still printed.
+
 ## Browse attached manuals
 
 When direct manual import is enabled, choose the asset and inspect the
