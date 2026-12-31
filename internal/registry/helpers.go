@@ -81,3 +81,6 @@ func listGetActions(entityPrefix string) []Action {
 		{Name: "get", Description: "Get by ID", ToolName: "Uteamup" + entityPrefix + "Get", Args: idArg()},
 	}
 }
+
+// NewRequestGUID is a random idempotency key for commands built outside the registry.
+func NewRequestGUID() (string, error) { return newRequestGUID() }
