@@ -228,6 +228,25 @@ override. Missing rows, unavailable references and mixed currencies prevent
 ranking. A tie returns every lowest estimate. The input row numbers start at 1.
 The result creates no budget, claim or purchase order.
 
+## UPMate in IT operations (Preview)
+
+See how much UPMate may do on its own in IT, what it did, and stop it. You need
+the IT Management feature and `ITManagement.View`. `stop` needs
+`ITManagement.Alert.Update`.
+
+```sh
+ut it autopilot status
+ut it autopilot log --page 1 --page-size 25 -o json
+ut it autopilot stop
+```
+
+`level` is the mandate an IT manager gave: `people`, `suggest` or `run`.
+`effectiveLevel` is what applies now. When it is lower, `code` says why:
+`stopped`, `automationPaused`, `expired` or `personLeft`.
+
+`stop` works at once without asking, also in runs that have started. Only an IT
+manager signed in on the web can give, change or resume a mandate.
+
 ## Purchase questions (Preview)
 
 With the private preview enabled, ask a defined question using the active company.
