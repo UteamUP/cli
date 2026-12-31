@@ -39,11 +39,11 @@ func init() {
 			{Name: "executions", Description: "List route executions", ToolName: "UteamupInspectionExecutionList", HTTPMethod: "GET", RESTBasePath: "/api/operationalrouteexecutions", Flags: append(paginationFlags(), FlagDef{Name: "route-guid", BodyName: "routeGuid", Description: "Filter by public route GUID", Type: "string"})},
 			{Name: "execution", Description: "Get a route execution by GUID", ToolName: "UteamupInspectionExecutionGet", HTTPMethod: "GET", RESTBasePath: "/api/operationalrouteexecutions", RESTPath: "{executionGuid}", Args: executionGUIDArg},
 			{Name: "start", Description: "Start a route execution using GUID data", ToolName: "UteamupInspectionExecutionStart", HTTPMethod: "POST", RESTBasePath: "/api/operationalrouteexecutions", RESTPath: "by-guid/start", Flags: []FlagDef{jsonFlag()}},
-			{Name: "complete-stop", Description: "Complete a route stop by GUID", ToolName: "UteamupInspectionStopComplete", HTTPMethod: "PUT", RESTBasePath: "/api/operationalrouteexecutions", RESTPath: "by-guid/stops/{stopGuid}/complete", Args: []ArgDef{
-				{Name: "stopGuid", Description: "Public route-template stop GUID", Required: true, Type: "string"},
+			{Name: "complete-stop", Description: "Record passed, passedWithNotes or failed for one visit. In the JSON body, stopGuid is the operationalRouteStopGuid", ToolName: "UteamupInspectionStopComplete", HTTPMethod: "PUT", RESTBasePath: "/api/operationalrouteexecutions", RESTPath: "by-guid/stops/{stopGuid}/complete", Args: []ArgDef{
+				{Name: "stopGuid", Description: "Visit GUID from stopExecutions[].guid in the current execution", Required: true, Type: "string"},
 			}, Flags: []FlagDef{jsonFlag()}},
 			{Name: "flag-issue", Description: "Flag an issue at a route stop GUID", ToolName: "UteamupInspectionIssueflag", HTTPMethod: "POST", RESTBasePath: "/api/operationalrouteexecutions", RESTPath: "by-guid/stops/{stopGuid}/flag-issue", Args: []ArgDef{
-				{Name: "stopGuid", Description: "Public route-template stop GUID", Required: true, Type: "string"},
+				{Name: "stopGuid", Description: "Visit GUID from stopExecutions[].guid in the current execution", Required: true, Type: "string"},
 			}, Flags: []FlagDef{jsonFlag()}},
 			{Name: "complete", Description: "Complete a route execution by GUID", ToolName: "UteamupInspectionExecutionComplete", HTTPMethod: "PUT", RESTBasePath: "/api/operationalrouteexecutions", RESTPath: "by-guid/{executionGuid}/complete", Args: executionGUIDArg},
 			{Name: "abandon", Description: "Abandon a route execution by GUID", ToolName: "UteamupInspectionExecutionAbandon", HTTPMethod: "PUT", RESTBasePath: "/api/operationalrouteexecutions", RESTPath: "by-guid/{executionGuid}/abandon", Args: append(executionGUIDArg, ArgDef{

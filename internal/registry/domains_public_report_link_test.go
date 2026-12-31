@@ -84,6 +84,22 @@ func TestReportLinkExposesNoSubmitAction(t *testing.T) {
 	}
 }
 
+func TestReportLinkUpdateDoesNotSendDefaultsWhenRenaming(t *testing.T) {
+	domain := findDomain("report-link")
+	if domain == nil {
+		t.Fatal("missing report-link domain")
+	}
+	update := findAction(domain, "update")
+	if update == nil {
+		t.Fatal("missing report-link update")
+	}
+	for _, flag := range update.Flags {
+		if flag.Default != nil {
+			t.Errorf("renaming a poster would also change %s to %v", flag.Name, flag.Default)
+		}
+	}
+}
+
 func TestReportLinkContactDefaultsToAnonymous(t *testing.T) {
 	domain := findDomain("report-link")
 	if domain == nil {
