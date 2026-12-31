@@ -334,6 +334,36 @@ ut asset-group members-add <group-guid> --asset-guid <asset-guid>
 
 Use `-o json` for the complete response.
 
+## Stock demand and supplier replies (Preview)
+
+Both previews are off by default. The server checks your company, stock
+locations and permissions on every request. A denied request returns error 403
+and no data.
+
+```sh
+ut stock demand --months 6
+ut stock po-answers
+ut stock po-answers --before "$CURSOR"
+ut stock po-answers --order-guid "$ORDER_GUID"
+```
+
+`stock demand` covers 1 to 6 months and needs access to all stock locations.
+Resolve missing evidence before relying on the totals. When you may create
+drafts, the result includes a review value. A signed-in buyer can then run
+
+```sh
+ut stock demand-drafts --months 6 --review "$REVIEW" --confirm
+```
+
+This creates drafts only. Approve and send each order separately. An API key
+cannot create these drafts. If the server returns error 409, read the demand
+again before confirming. Never pass a review value to an assistant.
+
+`stock po-answers` lists up to 25 of the latest replies per page. Keep following
+the cursor while one is shown, even if a page is empty. If your stock access is
+limited to certain locations, use `--order-guid`. Suggestions from supplier email
+appear only for a single order. Neither replies nor suggestions change the order.
+
 ## Image Analysis
 
 AI-powered image analysis for bulk CMMS inventory onboarding. The CLI sends
