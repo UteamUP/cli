@@ -252,7 +252,7 @@ func newDomainAPIClient(logger *logging.Logger, exportCfg *registry.ExportConfig
 			insecure,
 			client.DefaultRetryOptions(),
 			logger,
-		).WithTenant(os.Getenv("UTEAMUP_TENANT_GUID")), nil
+		).WithTenant(os.Getenv("UTEAMUP_TENANT_GUID")).WithStepUpPrompt(terminalStepUpPrompt()), nil
 	}
 
 	profile, selectedName, err := selectedProfileConfig(cfg, profileName)
@@ -280,7 +280,8 @@ func newDomainAPIClient(logger *logging.Logger, exportCfg *registry.ExportConfig
 	return client.NewAPIClient(profile.BaseURL, timeout, insecure, retryOpts, logger).
 		WithProfile(selectedName).
 		WithTrustedBlobOrigins(profile.TrustedBlobOrigins).
-		WithTenant(profile.TenantGUID), nil
+		WithTenant(profile.TenantGUID).
+		WithStepUpPrompt(terminalStepUpPrompt()), nil
 }
 
 func configureAutoBug() {

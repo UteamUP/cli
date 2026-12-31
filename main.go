@@ -7,6 +7,7 @@ import (
 
 	"github.com/uteamup/cli/cmd"
 	"github.com/uteamup/cli/internal/autobug"
+	clierrors "github.com/uteamup/cli/internal/errors"
 	"github.com/uteamup/cli/internal/logging"
 )
 
@@ -29,6 +30,10 @@ func main() {
 	cmd.SetBuildInfo(version, commit, date)
 	if err := cmd.Execute(); err != nil {
 		fmt.Fprintln(os.Stderr, "Error:", logging.SafeDiagnostic(err.Error()))
+		// Printed on its own because diagnostics drop the query that names the request.
+		if link := clierrors.PersonLink(err); link != "" {
+			fmt.Fprintln(os.Stderr, "Finish as a signed-in person:", link)
+		}
 		os.Exit(1)
 	}
 }
