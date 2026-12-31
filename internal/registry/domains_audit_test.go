@@ -7,7 +7,7 @@ import (
 
 func TestAuditDomainRegistersAllRoutes(t *testing.T) {
 	t.Parallel()
-	domain := qmsAuditDomain(t, "audit", "/api/quality/audits", 12)
+	domain := qmsAuditDomain(t, "audit", "/api/quality/audits", 14)
 	base := "/api/quality/audits/" + qmsAuditValidGUID
 	qmsAuditAssertRoutes(t, domain, map[string]qmsAuditRouteExpectation{
 		"search": {
@@ -70,12 +70,22 @@ func TestAuditDomainRegistersAllRoutes(t *testing.T) {
 			path:   base + "/evidence/" + qmsAuditValidGUID + "/revoke",
 			tool:   "UteamupQualityAuditEvidenceRevoke",
 		},
+		"measurement-add": {
+			method: "POST",
+			path:   base + "/measurements",
+			tool:   "UteamupQualityAuditRecordMeasurement",
+		},
+		"measurements": {
+			method: "GET",
+			path:   base + "/measurements",
+			tool:   "UteamupQualityAuditMeasurements",
+		},
 	})
 }
 
 func TestAuditSearchMirrorsControllerQueryNames(t *testing.T) {
 	t.Parallel()
-	search := qmsAuditAction(t, qmsAuditDomain(t, "audit", "/api/quality/audits", 12), "search")
+	search := qmsAuditAction(t, qmsAuditDomain(t, "audit", "/api/quality/audits", 14), "search")
 	qmsAuditAssertSearchFlags(t, search, map[string]FlagDef{
 		"site-location-guid":         {QueryName: "siteLocationGuid", Type: "non-empty-uuid"},
 		"quality-audit-program-guid": {QueryName: "qualityAuditProgramGuid", Type: "non-empty-uuid"},
@@ -93,7 +103,7 @@ func TestAuditSearchMirrorsControllerQueryNames(t *testing.T) {
 
 func TestAuditMutationsRequireExactSafetyFlags(t *testing.T) {
 	t.Parallel()
-	domain := qmsAuditDomain(t, "audit", "/api/quality/audits", 12)
+	domain := qmsAuditDomain(t, "audit", "/api/quality/audits", 14)
 	qmsAuditAssertMutationFlags(t, domain, map[string]qmsAuditMutationExpectation{
 		"create":                         {},
 		"update":                         {concurrency: true},
@@ -127,7 +137,7 @@ func TestAuditTransitionActionKeysAreClosed(t *testing.T) {
 	}
 	transition := qmsAuditAction(
 		t,
-		qmsAuditDomain(t, "audit", "/api/quality/audits", 12),
+		qmsAuditDomain(t, "audit", "/api/quality/audits", 14),
 		"transition",
 	)
 	if len(transition.Args) != 2 || !reflect.DeepEqual(transition.Args[1].AllowedValues, want) {

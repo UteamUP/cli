@@ -22,7 +22,7 @@ func init() {
 		Aliases:     []string{"corrective-preventive-action", "corrective-preventive-actions"},
 		Description: "Manage governed corrective and preventive actions, exact evidence, and source NCR provenance",
 		APIPath:     "/api/quality/corrective-preventive-actions",
-		Actions: []Action{
+		Actions: append([]Action{
 			{Name: "implementation-get", Description: "Read the CAPA-linked implementation project and actions", ToolName: "UteamupCapaImplementationGet", HTTPMethod: "GET", RESTPath: "{correctivePreventiveActionGuid}/implementation", Args: []ArgDef{correctivePreventiveActionGUIDArgument()}},
 			{Name: "implementation-execute", Description: "Execute one reviewed implementation operation with CAPA concurrency and audit", ToolName: "UteamupCapaImplementationExecute", HTTPMethod: "POST", RESTPath: "{correctivePreventiveActionGuid}/implementation", Args: []ArgDef{correctivePreventiveActionGUIDArgument()}, Flags: correctivePreventiveActionExistingMutationFlags(true)},
 			{Name: "project-references", Description: "Search named implementation project references through Quality", ToolName: "UteamupCapaProjectReferences", HTTPMethod: "GET", RESTPath: "improvement-projects", Flags: []FlagDef{
@@ -139,7 +139,7 @@ func init() {
 				},
 				Flags: correctivePreventiveActionExistingMutationFlags(true),
 			},
-		},
+		}, capaFailureComparisonActions()...),
 	})
 }
 

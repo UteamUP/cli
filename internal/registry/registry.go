@@ -907,6 +907,9 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 	if err := validateSisterQuery(action, toolArgs, queryParams); err != nil {
 		return err
 	}
+	if err := prepareSafetyRequest(cmd, action, toolArgs, queryParams); err != nil {
+		return err
+	}
 	if err := validateRepairReview(action, toolArgs); err != nil {
 		return err
 	}
@@ -1041,7 +1044,7 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 			result, err = apiClient.CallREST(ctx, httpMethod, restPath, toolArgs, headers, action.Name)
 		}
 		if err != nil {
-			return err
+			return explainSafetyError(action, toolArgs, err)
 		}
 	}
 
@@ -1109,6 +1112,9 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 	}
 
 	format := output.ParseFormat(*outputFormat)
+	if result, err = presentSafetyResult(cmd, action, format, result); err != nil {
+		return err
+	}
 	return output.Print(format, result)
 }
 
