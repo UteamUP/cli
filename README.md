@@ -377,6 +377,25 @@ Approval needs a terminal and a personal sign-in, not an API key. Nothing is
 preselected. If the proposal changes, your choices are cleared and the new
 version is shown.
 
+## Repairs during warranty (Preview)
+
+With WarrantyRecovery enabled, `ut warranty find-money --months 12` lists
+repairs dated within warranty coverage. Add `--asset-guid` for one asset.
+Repairs whose recorded filing deadline has passed are left out. The last day
+counts in full (UTC). A match with an unknown deadline (`claimDeadline` null)
+stays in the list, so check the warranty terms. The end of coverage says
+nothing about the filing deadline.
+
+```sh
+ut warranty evidence "$WARRANTY_GUID" "$FAILURE_GUID" --bundle review.zip \
+  --invoice-file invoice.pdf --part-photo part.jpg
+```
+
+The ZIP is assembled on your computer and states the recorded or unknown
+deadline. The files you select are not uploaded, and no claim is sent.
+Payment and the right to a refund remain unverified. Costs are recorded
+amounts. Missing costs stay missing, and currencies are never combined.
+
 ## Repair, overhaul or replace (Preview)
 
 With WarrantyRecovery enabled, use `ut asset repair-replace ASSET_GUID --years 5`

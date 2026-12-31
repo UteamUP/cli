@@ -1225,7 +1225,12 @@ func runAction(cmd *cobra.Command, args []string, domain *Domain, action Action,
 		if bundleErr != nil {
 			return bundleErr
 		}
-		summary, _ := json.Marshal(map[string]any{"path": bundle.output, "bytes": written, "reviewRequired": true, "submitted": false, "maturity": "Preview"})
+		var deadline any
+		if bundle.deadline != "" {
+			deadline = bundle.deadline
+		}
+		summary, _ := json.Marshal(map[string]any{"path": bundle.output, "bytes": written, "reviewRequired": true, "submitted": false, "maturity": "Preview",
+			"claimDeadlineKnown": bundle.deadline != "", "claimDeadline": deadline})
 		return output.Print(output.ParseFormat(*outputFormat), summary)
 	}
 
@@ -1327,7 +1332,10 @@ func runAction(cmd *cobra.Command, args []string, domain *Domain, action Action,
 		return action.renderTable(os.Stdout, result)
 	}
 	result = showUnknownValues(action, result, format)
-	return printActionResult(action, format, presentWaitingRows(action, format, result))
+	if err := printActionResult(action, format, presentWaitingRows(action, format, result)); err != nil || format != output.FormatTable {
+		return err
+	}
+	return printFilingDeadlines(os.Stdout, action, result)
 }
 
 // pollWaitInterval and pollWaitTimeout bound a --wait run. The interval is long enough

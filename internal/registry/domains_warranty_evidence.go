@@ -18,7 +18,7 @@ const warrantyEvidenceTool = "UteamupWarrantyEvidence"
 
 func warrantyEvidence() Action {
 	return Action{
-		Name: "evidence", Description: "Preview: review a single warranty and failure match. Save an optional local ZIP for review. No claim or documents are sent",
+		Name: "evidence", Description: "Preview: review a single warranty and failure match, with its recorded or unknown filing deadline. Save an optional local ZIP for review. No claim or documents are sent",
 		HTTPMethod: "GET", RESTPath: "{warrantyGuid}/evidence/{failureGuid}", ToolName: warrantyEvidenceTool,
 		Args: []ArgDef{
 			{Name: "warranty-guid", BodyName: "warrantyGuid", Type: "non-empty-uuid", Required: true, Description: "Warranty GUID from find-money"},
@@ -50,6 +50,7 @@ func isEvidencePath(action Action, flag FlagDef) bool {
 type warrantyBundle struct {
 	output, tenant, warranty, failure string
 	files                             map[string]string
+	deadline                          string // Set by validate. Empty when no filing deadline is recorded.
 }
 
 func prepareWarrantyBundle(cmd *cobra.Command, action Action, args []string, api *client.APIClient) (*warrantyBundle, error) {
@@ -96,16 +97,27 @@ func (b *warrantyBundle) validate(raw json.RawMessage) error {
 		ReviewRequired, KeepOriginalPartForReview                   bool
 		ClaimDeadlineKnown, SubmittedByThisRequest, PaymentVerified bool
 		Source                                                      struct{ FailureGuid, AssetGuid string }
-		Warranty                                                    struct{ WarrantyGuid string }
+		Warranty                                                    struct {
+			WarrantyGuid  string
+			ClaimDeadline *string
+		}
 	}
 	if len(raw) > 1024*1024 || json.Unmarshal(raw, &evidence) != nil || evidence.Maturity != "Preview" ||
-		!evidence.ReviewRequired || !evidence.KeepOriginalPartForReview || evidence.ClaimDeadlineKnown ||
+		!evidence.ReviewRequired || !evidence.KeepOriginalPartForReview ||
 		evidence.SubmittedByThisRequest || evidence.PaymentVerified ||
 		!strings.EqualFold(evidence.TenantGuid, b.tenant) || !strings.EqualFold(evidence.Warranty.WarrantyGuid, b.warranty) ||
 		!strings.EqualFold(evidence.Source.FailureGuid, b.failure) || !uuidValuePattern.MatchString(evidence.Source.AssetGuid) ||
 		evidence.Source.AssetGuid == emptyUUIDValue {
 		return fmt.Errorf("the reply does not identify the selected tenant and warranty match for review")
 	}
+	deadline, err := recordedDeadline(evidence.Warranty.ClaimDeadline)
+	if err != nil {
+		return err
+	}
+	if evidence.ClaimDeadlineKnown != (deadline != "") {
+		return fmt.Errorf("the reply is inconsistent about the filing deadline")
+	}
+	b.deadline = deadline
 	return nil
 }
 
@@ -134,7 +146,12 @@ func (b *warrantyBundle) write(raw json.RawMessage) (int64, error) {
 	var review strings.Builder
 	fmt.Fprintf(&review, "Preview — warranty review only\n\nTenant %s\nWarranty %s\nFailure %s\n\n", b.tenant, b.warranty, b.failure)
 	review.WriteString("Check records.json against the originals. Keep the old part for inspection.\n")
-	review.WriteString("Confirm coverage, exclusions, payment, earlier claims and the filing deadline separately.\n")
+	if b.deadline == "" {
+		review.WriteString("Filing deadline unknown. Check the warranty terms.\n")
+	} else {
+		fmt.Fprintf(&review, "Recorded filing deadline %s (the last day counts in full, UTC). Confirm it in the terms.\n", b.deadline)
+	}
+	review.WriteString("Confirm coverage, exclusions, payment and earlier claims separately.\n")
 	review.WriteString("The warranty end is not a filing deadline. No claim has been sent by this command.\n\n")
 	review.WriteString("Local originals selected for review (unverified, may include private metadata)\n")
 	for _, kind := range []string{"invoice-file", "work-file", "part-photo", "serial-photo"} {
