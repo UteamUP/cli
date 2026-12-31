@@ -157,6 +157,10 @@ type Action struct {
 	// transport. Use it only when the backend intentionally exposes no REST
 	// adapter for the governed tool.
 	MCPOnly bool
+	// PersonDecision sends the REST decision only for a signed-in person. An API-key session
+	// calls ToolName over MCP instead and may only receive a link for a person to follow.
+	// Any other session is refused before a request.
+	PersonDecision bool
 	// RESTBasePath overrides the domain API path for a single action. Use it
 	// when one domain action is intentionally served by a cross-domain adapter.
 	RESTBasePath string
@@ -923,6 +927,9 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 	if err := validateWorkorderMoveAction(action, toolArgs); err != nil {
 		return err
 	}
+	if err := validateWorkorderVisitAction(action, toolArgs); err != nil {
+		return err
+	}
 	if err := validateStockLotAction(action, toolArgs, queryParams); err != nil {
 		return err
 	}
@@ -963,7 +970,14 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 			return err
 		}
 	}
-	if action.MCPOnly {
+	continueByPerson := false
+	if action.PersonDecision {
+		continueByPerson, err = needsPersonContinuation(apiClient)
+		if err != nil {
+			return err
+		}
+	}
+	if action.MCPOnly || continueByPerson {
 		if len(headers) > 0 || len(queryParams) > 0 || uploadPath != "" {
 			return fmt.Errorf("MCP-only action %s cannot use REST headers, query flags, or uploads", action.Name)
 		}
@@ -972,6 +986,13 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 		result, err = apiClient.CallTool(ctx, toolName, toolArgs)
 		if err != nil {
 			return err
+		}
+		if continueByPerson {
+			result, err = personContinuation(result, toolArgs["visitGuid"])
+			if err != nil {
+				return err
+			}
+			fmt.Fprintln(cmd.ErrOrStderr(), "Not accepted. A signed-in person must open reviewUrl and decide.")
 		}
 	} else {
 		// Build REST endpoint path from domain and action. Path-template placeholders
@@ -1097,6 +1118,9 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 	}
 
 	format := output.ParseFormat(*outputFormat)
+	if action.ToolName == visitCreateTool {
+		result = presentVisitInvitation(cmd.ErrOrStderr(), format, result)
+	}
 	return output.Print(format, result)
 }
 
