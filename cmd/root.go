@@ -140,6 +140,10 @@ func registerDomainCommands() {
 		if cmd.Name() == "itmanagement" { // also reachable as "it"
 			cmd.AddCommand(newITFlowCommand(clientFactory, &outputFormat))
 		}
+		if cmd.Name() == "knowledge" {
+			cmd.AddCommand(newKnowledgeBuildCmd(clientFactory, &outputFormat, requireKnowledgeReviewer))
+			cmd.AddCommand(newKnowledgeProposalCmd(clientFactory, &outputFormat, requireKnowledgeReviewer))
+		}
 		if cmd.Name() == "tenant" {
 			for _, action := range cmd.Commands() {
 				// Keep the existing membership list and interactive setup test.
