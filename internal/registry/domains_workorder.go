@@ -127,6 +127,9 @@ func init() {
 					{Name: "report-json", BodyName: "report", JSONFile: true, Type: "string",
 						Description: "JSON file with the close-out report filed in the same step: description (required), closeOutNotes, reportDate, " +
 							"timeSpent, costIncurred, additionalWorkerGuids, externalWorkerEmails (at most 10), notifyExternalWorkers, meterReadingSkipReason"},
+					{Name: "resolve-linked-alert", BodyName: "resolveLinkedAlert", Type: "bool",
+						Description: "Also ask to resolve the IoT alert the workorder came from. Needs IOT.Update. The completion stands even if the alert stays open; " +
+							"the alert is read again and its actual status is printed"},
 					jsonFlag(),
 				},
 			},
