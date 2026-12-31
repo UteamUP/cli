@@ -8,7 +8,6 @@ import (
 	"io"
 	"net/http"
 	"regexp"
-	"strings"
 	"text/tabwriter"
 
 	"github.com/spf13/cobra"
