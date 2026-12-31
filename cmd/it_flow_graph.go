@@ -76,7 +76,7 @@ func flowValue(value any) string {
 	return strings.TrimSpace(out.String())
 }
 
-func flowKeys(maps ...map[string]any) []string {
+func flowKeys[V any](maps ...map[string]V) []string {
 	var keys []string
 	for _, m := range maps {
 		for key := range m {
