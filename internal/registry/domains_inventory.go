@@ -1316,7 +1316,7 @@ func init() {
 			partMergeConfirmation("apply", "UteamupPartMergeApplyHuman", "Archive an unused duplicate and make its number searchable on the retained part"),
 			partMergeConfirmation("undo", "UteamupPartMergeUndoHuman", "Restore the unchanged duplicate and remove only its original search link"),
 			Action{
-				Name: "substitutes", Description: "Preview catalog alternatives and successors, optionally with fitment, reviewed drawing and installation evidence. Technical review is still required",
+				Name: "substitutes", Description: "Preview alternatives with separate fitment, page, installation and current human review evidence for one asset. Read only. No authorization to install",
 				ToolName: "UteamupPartSubstitutes", HTTPMethod: "GET", RESTPath: "by-guid/{partGuid}/substitutes",
 				Args: []ArgDef{{Name: "part-guid", BodyName: "partGuid", Type: "non-empty-uuid", Required: true, Description: "Original part GUID"}},
 				Flags: []FlagDef{
