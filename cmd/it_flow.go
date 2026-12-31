@@ -41,7 +41,7 @@ func newITFlowCommand(factory func() (*client.APIClient, error), format *string)
 	}
 	root := &cobra.Command{
 		Use: "flow", Aliases: []string{"flows"}, Args: cobra.NoArgs,
-		Short: "Draft, review, test, publish and follow IT workflows",
+		Short: "Draft, review, test, publish, follow and repair IT workflows",
 		Long: `Draft, review, test, publish and follow IT workflows. These are the same workflows as in the web
 builder, with the same roles, plan and AI credits. Nothing is published automatically.
 
@@ -64,10 +64,14 @@ _lastHeartbeatAtUtc and _hasHeartbeat.`,
   ut it flow run <flow-guid>
   ut it flow runs <flow-guid> --status failed
   ut it flow detail <run-guid>
-  ut it flow rerun <run-guid> --step <step-guid>`,
+  ut it flow rerun <run-guid> --step <step-guid>
+  ut it flow diagnose <flow-guid>
+  ut it flow versions <flow-guid>
+  ut it flow approve <flow-guid>
+  ut it flow rollback <flow-guid>`,
 	}
 	root.AddCommand(f.price(), f.create(), f.apply(), f.show(), f.edit(), f.test(), f.publish(),
-		f.run(), f.runs(), f.detail(), f.rerun())
+		f.run(), f.runs(), f.detail(), f.rerun(), f.diagnose(), f.versions(), f.approve(), f.rollback())
 	return root
 }
 
