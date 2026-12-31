@@ -169,7 +169,7 @@ Run these commands as administrator on the server itself.`,
 		},
 	}
 
-	agent.AddCommand(enrollCmd, statusCmd, updateCmd, removeCmd, runCmd, checkCmd)
+	agent.AddCommand(enrollCmd, statusCmd, updateCmd, removeCmd, runCmd, checkCmd, newITAgentAllowCommand())
 	return agent
 }
 

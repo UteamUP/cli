@@ -136,7 +136,7 @@ func registerDomainCommands() {
 			cmd.AddCommand(newJournalAddImagesCmd(clientFactory))
 		}
 		if cmd.Name() == "itmanagement" { // also reachable as "it"
-			cmd.AddCommand(newITAgentCommand())
+			cmd.AddCommand(newITAgentCommand(), newITCommandCommand(clientFactory))
 		}
 		if cmd.Name() == "tenant" {
 			for _, action := range cmd.Commands() {

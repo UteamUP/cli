@@ -207,7 +207,7 @@ func (s *State) queueScope() string {
 
 // clear removes everything the agent wrote and then its directory if nothing else is in it.
 func (s *Store) clear() error {
-	names := []string{stateFile, queueFile, progressFile, statusFile, journalFile, lockName, adminLock}
+	names := []string{stateFile, queueFile, progressFile, statusFile, journalFile, allowlistFile, lockName, adminLock}
 	leftovers, _ := filepath.Glob(s.path(".new-*"))
 	for _, path := range leftovers {
 		names = append(names, filepath.Base(path))
