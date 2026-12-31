@@ -206,7 +206,7 @@ func writeAgentOutput(w io.Writer, value any, table func(io.Writer)) error {
 		if err != nil {
 			return err
 		}
-		var generic map[string]any
+		var generic any
 		if err = json.Unmarshal(data, &generic); err != nil {
 			return err
 		}

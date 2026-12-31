@@ -225,6 +225,32 @@ uteamup it repair stop-all
 - Add `--json` for JSON. The question goes to stderr.
 - While servers cannot receive repairs, `list` says so and `run` and `approve` refuse.
 
+### Server playbooks (Preview)
+
+A playbook says what happens when a service on a server fails.
+
+```bash
+uteamup it playbook list
+uteamup it playbook templates
+uteamup it playbook show <playbook GUID>
+uteamup it playbook create --server <server GUID> --service Spooler --rule <alert rule GUID> \
+  --workorder-template <template GUID> --template print-service
+uteamup it playbook test <playbook GUID>
+uteamup it playbook enable <playbook GUID>
+uteamup it playbook disable <playbook GUID>
+uteamup it playbook readiness <playbook GUID> --agent <agent GUID>
+```
+
+- A new playbook is off and asks before a repair. Use `--draft <GUID>` instead of `--template` for a finished
+  UPMate workflow draft. Choose the level and the linked repair in UteamUP.
+- `test` walks through the steps without sending, creating or changing anything.
+- `enable` shows the steps and asks yes or no in a terminal. An API key gets a link to the page where a
+  signed-in person can turn the playbook on.
+- `disable` works at once without asking. A repair already sent is not undone.
+- `readiness` prints the script and the command the server's administrator runs there. The CLI runs neither.
+  Replace `<policy-sha256>` in the command. The saved file must match the SHA-256 exactly.
+- Add `--json` for JSON. `test` and `enable` exit with an error when the steps do not pass.
+
 ## Image Analysis
 
 AI-powered image analysis for bulk CMMS inventory onboarding. The CLI sends
