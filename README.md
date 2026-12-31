@@ -77,6 +77,26 @@ ut user list --page 1 --page-size 10
 
 ---
 
+## Purchase questions (Preview)
+
+With the private preview enabled, ask a defined question using the active company.
+You need UPMate, stock and purchase-order access. These read-only questions do not
+start a paid AI analysis. A company can limit which stock locations you see.
+
+```sh
+ut ask "Hvaða birgðir kostuðu mest í ár?"
+ut ask "Hvaða pantanir eru of seinar?"
+ut ask stock.spend --from 2026-09-01 --through 2026-09-30 -o csv
+ut ask stock.late -o json
+```
+
+The table groups approved order lines by category and currency. It uses the order
+date and the recorded price. Tax inclusion is unknown. Source links are relative
+to the company app. Read the gaps before comparing totals. Missing prices are
+excluded. A missing delivery date cannot establish a delay. See the next 50 source
+orders with `--page 2`. The summary covers all pages. Choose a shorter period if
+the full result exceeds the limit of 10,000 lines.
+
 ## Image Analysis
 
 AI-powered image analysis for bulk CMMS inventory onboarding. The CLI sends
