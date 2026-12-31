@@ -140,6 +140,10 @@ func registerDomainCommands() {
 		if cmd.Name() == "itmanagement" { // also reachable as "it"
 			cmd.AddCommand(newITFlowCommand(clientFactory, &outputFormat))
 		}
+		if cmd.Name() == "knowledgeai" {
+			// Its released alias is "upmate", so the workday lives beside those actions.
+			cmd.AddCommand(newWorkdayCommands(clientFactory, &outputFormat)...)
+		}
 		if cmd.Name() == "tenant" {
 			for _, action := range cmd.Commands() {
 				// Keep the existing membership list and interactive setup test.
