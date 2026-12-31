@@ -18,6 +18,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/uteamup/cli/internal/aiprice"
 	"github.com/uteamup/cli/internal/client"
 	clierrors "github.com/uteamup/cli/internal/errors"
 	"github.com/uteamup/cli/internal/imageanalyzer/models"
@@ -340,7 +341,7 @@ func safeUploadError(err error) error {
 		case 403:
 			return fmt.Errorf("media analysis is not permitted for this tenant or role")
 		case 402, 429:
-			return fmt.Errorf("media analysis is unavailable because the tenant budget or request limit was reached")
+			return &aiprice.Error{Message: "media analysis is unavailable because the tenant budget or request limit was reached"}
 		default:
 			return fmt.Errorf("media analysis request failed with HTTP %d", apiError.StatusCode)
 		}
@@ -350,15 +351,15 @@ func safeUploadError(err error) error {
 
 func safeBusinessError(errorCode string, quotaBlockedReason string) error {
 	if quotaBlockedReason != "" {
-		return fmt.Errorf("media analysis is blocked by the tenant AI policy or budget")
+		return &aiprice.Error{Message: "media analysis is blocked by the tenant AI policy or budget"}
 	}
 	switch strings.ToLower(strings.TrimSpace(errorCode)) {
 	case "provider_unavailable", "route_unavailable", "byok_unavailable":
-		return fmt.Errorf("no healthy tenant-eligible media analysis route is available")
+		return &aiprice.Error{Message: "no healthy tenant-eligible media analysis route is available"}
 	case "permission_denied":
 		return fmt.Errorf("media analysis is not permitted for this tenant or role")
 	default:
-		return fmt.Errorf("media analysis could not be completed")
+		return &aiprice.Error{Message: "media analysis could not be completed"}
 	}
 }
 

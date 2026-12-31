@@ -18,6 +18,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/uteamup/cli/internal/aiprice"
 	"github.com/uteamup/cli/internal/autobug"
 	"github.com/uteamup/cli/internal/client"
 	"github.com/uteamup/cli/internal/logging"
@@ -363,6 +364,12 @@ func buildActionCommand(domain *Domain, action Action, apiClientFactory APIClien
 			}
 			return executeAction(cmd, args, domain, action, apiClient, logger, outputFormat, export)
 		},
+	}
+
+	if _, paid := aiPrices[domain.Name+"/"+action.Name]; paid {
+		cmd.Long = action.Description + "\n\nThe current AI credit price is shown first and nothing runs until you approve it. " +
+			"Use --yes in scripts. The exit code is 3 when the AI did not run or did not answer."
+		cmd.Flags().Bool(aiprice.YesFlag, false, aiprice.YesFlagHelp)
 	}
 
 	// Register flags
@@ -738,6 +745,12 @@ func containsExact(values []string, candidate string) bool {
 }
 
 func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Action, apiClient *client.APIClient, logger *logging.Logger, outputFormat *string, export *ExportConfig) error {
+	return runAction(cmd, args, domain, action, apiClient, logger, outputFormat, export, nil)
+}
+
+// runAction sends one action. acceptedCredits is set only when a paid AI action is sent again after
+// the person approved a changed price; nil makes a paid action ask first.
+func runAction(cmd *cobra.Command, args []string, domain *Domain, action Action, apiClient *client.APIClient, logger *logging.Logger, outputFormat *string, export *ExportConfig, acceptedCredits *int) error {
 	decimals, decimalErr := exactDecimalFlags(cmd, action)
 	if decimalErr != nil {
 		return decimalErr
@@ -1037,6 +1050,36 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 
 	rosterAsset := fmt.Sprint(toolArgs["assetGuid"])
 
+	price, paid := aiPrices[domain.Name+"/"+action.Name]
+	paid = paid && (price.free == nil || !price.free(toolArgs))
+	if paid {
+		if acceptedCredits == nil {
+			credits, err := approveAIPrice(cmd, price, apiClient, domain, action, toolArgs)
+			if err != nil {
+				return err
+			}
+			acceptedCredits = &credits
+		}
+		if price.accept != nil {
+			price.accept(toolArgs, *acceptedCredits)
+		}
+		// Endpoints that do not read the approved price ignore the query field. MCP tools reject
+		// unknown arguments, so it is never sent there.
+		if !action.MCPOnly {
+			queryParams["acceptedCredits"] = *acceptedCredits
+		}
+	}
+	// reviewPaid explains a missing AI answer, or sends the action again at a newly approved price.
+	reviewPaid := func(quote *aiprice.Quote, failure error) (resent bool, err error) {
+		if quote == nil {
+			return false, failure
+		}
+		if err := approveChangedPrice(cmd, *quote); err != nil {
+			return false, err
+		}
+		return true, runAction(cmd, args, domain, action, apiClient, logger, outputFormat, export, &quote.Credits)
+	}
+
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 
@@ -1072,6 +1115,10 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 		logger.Debug("calling MCP tool %s with args %v", toolName, loggedArgsForAction(action, toolArgs))
 		result, err = apiClient.CallTool(ctx, toolName, toolArgs)
 		if err != nil {
+			if paid {
+				_, err = reviewPaid(aiprice.ReviewError(err))
+				return err
+			}
 			return withFailureHint(action, err)
 		}
 	} else {
@@ -1134,6 +1181,10 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 			err = explainPermitRevokeError(action, permitGUID, err)
 		}
 		if err != nil {
+			if paid {
+				_, err = reviewPaid(aiprice.ReviewError(err))
+				return err
+			}
 			if isSafetyRoster(action) {
 				return rosterUnavailable(err)
 			}
@@ -1178,6 +1229,23 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 				return pollErr
 			}
 			result = polled
+		}
+	}
+
+	if paid {
+		resent, reviewErr := reviewPaid(aiprice.Review(result))
+		if resent {
+			return reviewErr
+		}
+		if reviewErr != nil {
+			// Scripts still get the answer body, and people still get anything that works without AI.
+			format := output.ParseFormat(*outputFormat)
+			if format != output.FormatTable || hasAnswerContent(result) {
+				if err := output.Print(format, result); err != nil {
+					return err
+				}
+			}
+			return reviewErr
 		}
 	}
 

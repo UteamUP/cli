@@ -9,6 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/uteamup/cli/internal/aiprice"
 	"github.com/uteamup/cli/internal/auth"
 	"github.com/uteamup/cli/internal/config"
 	"github.com/uteamup/cli/internal/imageanalyzer/checkpoint"
@@ -184,7 +185,8 @@ Examples:
 		fmt.Printf("==============================\n")
 
 		// Create and run pipeline.
-		return pipeline.NewPipeline(cfg, mediaanalyzer.New(apiClient)).Run(cmd.Context())
+		return pipeline.NewPipeline(cfg, mediaanalyzer.New(apiClient)).
+			WithApproval(approveMediaPrice(cmd, apiClient)).Run(cmd.Context())
 	},
 }
 
@@ -279,6 +281,8 @@ func init() {
 	imageAnalyzeCmd.Flags().Float64Var(&imageSimilarityThreshold, "similarity-threshold", 0.75, "Grouping similarity threshold (0.0-1.0)")
 	imageAnalyzeCmd.Flags().Float64Var(&imageConfidenceThreshold, "confidence-threshold", 0.5, "Minimum confidence to classify (0.0-1.0)")
 	imageAnalyzeCmd.Flags().DurationVar(&imageTimeout, "timeout", 5*time.Minute, "Maximum time for each backend media request (max 15m)")
+
+	imageAnalyzeCmd.Flags().Bool(aiprice.YesFlag, false, aiprice.YesFlagHelp)
 
 	imageCmd.AddCommand(imageAnalyzeCmd)
 	imageCmd.AddCommand(imageStatusCmd)

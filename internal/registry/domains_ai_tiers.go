@@ -9,13 +9,13 @@ func init() {
 		Actions: []Action{
 			{
 				Name:        "daily-brief",
-				Description: "Generate the current user's My Day AI daily brief",
+				Description: "Show your My Day brief, built from fixed rules. Free, also with --regenerate.",
 				ToolName:    "UteamupWorkforceAiDailyBrief",
 				RESTPath:    "daily-brief",
 				HTTPMethod:  "POST",
 				Flags: []FlagDef{
 					{Name: "date", Description: "Brief date (UTC ISO-8601 or YYYY-MM-DD). Defaults to today.", Type: "string"},
-					{Name: "regenerate", Description: "Force a fresh brief and re-charge credits", Type: "bool"},
+					{Name: "regenerate", Description: "Build the brief again now (free)", Type: "bool"},
 					{Name: "currentLatitude", Description: "Optional current GPS latitude for route ordering", Type: "float"},
 					{Name: "currentLongitude", Description: "Optional current GPS longitude for route ordering", Type: "float"},
 				},
