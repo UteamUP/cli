@@ -146,6 +146,8 @@ var HTTPMethod = map[string]string{
 
 // Action represents a single CLI action (list, get, create, etc.).
 type Action struct {
+	// Group optionally nests the action under a further command in its domain.
+	Group string
 	// SensitiveBodyFields redacts root JSON fields in diagnostics without changing request bytes.
 	SensitiveBodyFields []string
 	Name                string
@@ -280,8 +282,17 @@ func buildDomainCommand(domain *Domain, apiClientFactory APIClientFactory, logge
 		Short:   domain.Description,
 	}
 
+	groups := map[string]*cobra.Command{}
 	for _, action := range domain.Actions {
-		cmd.AddCommand(buildActionCommand(domain, action, apiClientFactory, logger, outputFormat, export))
+		parent := cmd
+		if action.Group != "" {
+			if groups[action.Group] == nil {
+				groups[action.Group] = &cobra.Command{Use: action.Group, Short: "Manage " + action.Group + " operations"}
+				cmd.AddCommand(groups[action.Group])
+			}
+			parent = groups[action.Group]
+		}
+		parent.AddCommand(buildActionCommand(domain, action, apiClientFactory, logger, outputFormat, export))
 	}
 
 	return cmd
@@ -894,6 +905,9 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 		return err
 	}
 	if err := validateRepairReview(action, toolArgs); err != nil {
+		return err
+	}
+	if err := validateWorkorderMoveAction(action, toolArgs); err != nil {
 		return err
 	}
 	if err := validateStockLotAction(action, toolArgs, queryParams); err != nil {
