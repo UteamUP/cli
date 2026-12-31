@@ -432,6 +432,29 @@ the cursor while one is shown, even if a page is empty. If your stock access is
 limited to certain locations, use `--order-guid`. Suggestions from supplier email
 appear only for a single order. Neither replies nor suggestions change the order.
 
+## Ask the machine
+
+Find a fault code in the current manuals linked to an asset and in its latest
+matching completed repair. Text search is free and does not use AI.
+
+```sh
+ut asset ask <assetGuid> E-21
+ut asset ask <assetGuid>                                       # current prices
+ut asset ask <assetGuid> --photo screen.jpg --photo-credits 1  # read the code from a photo
+ut asset ask <assetGuid> E-21 --summary-credits 2              # AI picks the paragraph
+```
+
+The result shows the whole page, its page number and version, and the recorded
+repair. Read the full page, including its safety text, before you start work.
+Manuals that are not fully read are listed with the estimated price of reading them.
+
+The two paid options run only when the credits you give match the current price.
+Without `--photo-credits` the photo stays on your machine and the command shows
+the price. Photos can be JPEG, PNG or WebP, up to 5 MiB.
+
+You need `Asset.View` and `AI.Use`. Manuals also need `Document.View`, and repairs
+follow your work order access.
+
 ## Image Analysis
 
 AI-powered image analysis for bulk CMMS inventory onboarding. The CLI sends
