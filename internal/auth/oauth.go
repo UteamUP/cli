@@ -229,6 +229,12 @@ func (a *Client) completeMfaLogin(mfaToken, email string) (*TokenData, error) {
 // create their first tenant.
 func (a *Client) selectTenantForSession(token *TokenData, defaultTenantID int) {
 	token.ClearDedicatedRoute()
+	// A portal customer belongs to no company workspace, so my-tenants refuses them. Their
+	// signed token names the one company whose portal they may use.
+	if portal := ReadPortalIdentity(token); portal.IsCustomer {
+		token.TenantGUID = portal.TenantGUID
+		return
+	}
 	tenants, err := a.fetchMyTenants(token.AccessToken)
 	if err != nil {
 		a.logger.Warn("could not fetch tenants: %v", err)

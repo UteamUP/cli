@@ -416,6 +416,12 @@ func ResolveTenantDedicatedRoute(ctx context.Context, token *TokenData, sharedBa
 		return route, err
 	}
 
+	// Neither directory endpoint tells a portal customer about dedicated routing, so their
+	// requests use the shared origin they signed in at.
+	if portal := ReadPortalIdentity(token); portal.IsCustomer {
+		return NewDedicatedRoute(portal.TenantGUID, false, "")
+	}
+
 	requestedGUID := strings.TrimSpace(tenantGUID)
 
 	if IsAPIKeyPrincipal(token) {

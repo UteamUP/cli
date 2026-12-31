@@ -213,6 +213,9 @@ type Action struct {
 	FixedBody map[string]any
 	Args      []ArgDef
 	Flags     []FlagDef
+	// CustomerPortal marks an action for a company's customer, signed in with their own portal
+	// access. Employee and API-key sessions get a clear refusal before any request is sent.
+	CustomerPortal bool
 	// RejectExtraArgs opts an action into rejecting undeclared positional input
 	// before creating a client. Existing actions retain their current behavior.
 	RejectExtraArgs bool
@@ -1054,6 +1057,12 @@ func runAction(cmd *cobra.Command, args []string, domain *Domain, action Action,
 		return err
 	}
 
+	if action.CustomerPortal {
+		if err := apiClient.UsePortalCustomer(); err != nil {
+			return err
+		}
+	}
+
 	secretPath, err := responseSecretPath(cmd, action)
 	if err != nil {
 		return err
@@ -1310,7 +1319,12 @@ func runAction(cmd *cobra.Command, args []string, domain *Domain, action Action,
 
 	// Export JSON to file if enabled
 	if export != nil && export.Enabled && result != nil && !action.DisableResponseExport {
-		if exportErr := exportJSON(export, domain.Name, action.Name, result, logger); exportErr != nil {
+		exportName := action.Name
+		if action.CustomerPortal {
+			// "requests list" and "visits list" must not overwrite each other's file.
+			exportName = action.Group + "_" + action.Name
+		}
+		if exportErr := exportJSON(export, domain.Name, exportName, result, logger); exportErr != nil {
 			logger.Warn("failed to export JSON: %v", exportErr)
 		}
 	}

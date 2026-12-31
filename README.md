@@ -1812,6 +1812,42 @@ An external worker finishes one job from an emailed link, without an app or a lo
 - Accepting approves the contractor's evidence. It does not complete the work order or sign a
   permit.
 
+#### `uteamup portal`
+
+For customers who were invited to a company's portal. Sign in with `ut login` and that
+account's email and password; `--browser` does not accept portal customers yet. A customer who
+normally uses Microsoft or Google can set a password with "Forgot password" on the web.
+
+| Action | Usage | Description |
+|--------|-------|-------------|
+| `requests list` | `ut portal requests list` | List the requests you have sent |
+| `requests get` | `ut portal requests get <requestGuid>` | Show one of your requests |
+| `requests create` | `ut portal requests create --description TEXT [flags]` | Send a new request |
+| `visits list` | `ut portal visits list` | List your visits, earliest first (at most 200) |
+
+The company and customer always come from your sign-in, so there is no flag for them. Creating a
+request or listing visits needs that access on your portal account; the company turns it on.
+Employees and API keys are refused here and keep using the `customer-portal-*` commands.
+
+**Flags for `requests create`:**
+
+| Flag | Description | Required |
+|------|-------------|----------|
+| `--description` | What you need done (5 to 4000 characters) | Yes |
+| `--priority-hint` | How urgent it is for you, from 0 to 5 | No |
+| `--asset-guid` | Equipment the request is about | No |
+| `--location-guid` | Location the request is about | No |
+| `--service-type-guid` | Service you are asking for | No |
+| `--idempotency-key` | Pass the printed key again to retry without a duplicate | No |
+
+**Examples:**
+```bash
+ut portal requests list
+ut portal requests get 11111111-1111-4111-8111-111111111111 -o json
+ut portal requests create --description "The cold store door does not close"
+ut portal visits list -o json
+```
+
 #### `uteamup user` (aliases: `users`)
 
 Manage users.

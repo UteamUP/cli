@@ -600,6 +600,33 @@ func TestLoginWithCredentialsCapturesDedicatedRouteFromMyTenants(t *testing.T) {
 	}
 }
 
+func TestLoginWithCredentialsKeepsAPortalCustomersCompany(t *testing.T) {
+	jwt := makeTestJWT(t, map[string]any{"sub": "customer-account", "principal_type": "customer", "tenant_guid": sharedTenantGUID})
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Every company directory refuses a customer, so sign-in must not depend on one.
+		if r.URL.Path != "/api/auth/login" {
+			t.Errorf("unexpected path %s", r.URL.Path)
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprintf(w, `{"email":"customer@example.com","accessToken":%q,"refreshToken":"ref-1","tokenExpiry":%q}`, jwt, time.Now().Add(time.Hour).Format(time.RFC3339))
+	}))
+	defer server.Close()
+
+	token, err := NewClient(server.URL, true, logging.New(logging.LevelError)).LoginWithCredentials("customer@example.com", "secret")
+	if err != nil {
+		t.Fatalf("LoginWithCredentials: %v", err)
+	}
+	if token.TenantGUID != sharedTenantGUID || token.TenantID != 0 || token.DedicatedAPIEnabled {
+		t.Fatalf("customer session = %+v", token)
+	}
+	route, err := ResolveTenantDedicatedRoute(context.Background(), token, server.URL, token.TenantGUID, true)
+	if err != nil || route.Enabled || route.TenantGUID != sharedTenantGUID {
+		t.Fatalf("customer route = %+v, %v", route, err)
+	}
+}
+
 func TestClearCachedDedicatedRouteAndMismatchCleanup(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
