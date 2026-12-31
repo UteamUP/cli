@@ -317,20 +317,7 @@ func TestWorkorderDomainHasQuickCloseAction(t *testing.T) {
 // so `ut workorder list --asset-guid <guid>` scopes to one asset's work orders —
 // the watch NFC → asset → its workorders flow.
 func TestWorkorderListHasAssetGuidFlag(t *testing.T) {
-	d := findDomain("workorder")
-	if d == nil {
-		t.Fatal("expected workorder domain to be registered")
-	}
-	var list *Action
-	for i := range d.Actions {
-		if d.Actions[i].Name == "list" {
-			list = &d.Actions[i]
-			break
-		}
-	}
-	if list == nil {
-		t.Fatal("expected list action on the workorder domain")
-	}
+	list := findDomainAction(t, "workorder", "list")
 
 	var f *FlagDef
 	for i := range list.Flags {
