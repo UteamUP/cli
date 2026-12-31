@@ -200,7 +200,7 @@ func TestManualApprovalAndUndoRequireHumanRestAndConfirm(t *testing.T) {
 		if action.MCPOnly {
 			t.Fatal("MCP must not issue human decisions")
 		}
-		logged, _ := redactSensitiveActionValues(action, map[string]any{"assetModel": "LP-02", "idempotencyKey": manualKey, "lines": "private", "manufacturers": "private", "receiptGuid": manualAsset}, nil)
+		logged, _ := redactSensitiveActionValues(action, map[string]any{"assetModel": "LP-02", "idempotencyKey": manualKey, "lines": "private", "manufacturers": "private", "knowledgeHistory": "private", "receiptGuid": manualAsset}, nil)
 		for _, name := range action.SensitiveBodyFields {
 			if logged[name] != "[REDACTED]" {
 				t.Fatal("diagnostics disclosed decision data")
