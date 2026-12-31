@@ -610,6 +610,8 @@ ut capa failure-comparison-capture "$CAPA_GUID" --asset-guid "$ASSET_GUID"
   dates, choose one yourself. Repeat the command with the printed
   `--idempotency-key` to read the status of the same package.
 - **Measurements:** the server sets `WithinLimits`, `Warning` or `LimitReached`.
+  Values can only be added while the audit is in progress, by an accepted,
+  independent member of the audit team.
   The table rounds to two decimals. Use `-o json` for exact values.
 - **CAPA comparison:** capture needs a completed effectiveness window. It counts
   recorded failures in two equal periods and never approves the CAPA.
