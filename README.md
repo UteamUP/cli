@@ -1529,6 +1529,14 @@ dates to 00:00 UTC today and tomorrow respectively, or uses an agreed scheduling
 policy when both dates are omitted. `--document-guids` links uploaded photographs
 and documents. The server verifies the linkage.
 
+`workorder create --from-plan <planItemGuid> --dry-run` previews the time for a
+maintenance plan line and creates nothing. It sends the same read-only request as
+`workorder list-preview --plan-item-guid`; the server resolves the line's asset
+and template. The output has the list total, the kind of match, and the timed and
+untimed earlier jobs you may see. Durations appear only with three or more timed
+jobs. The two flags must be used together, and only `--check-list-guids` and
+`--task-list-guids` can be added.
+
 `journal create-reviewed --from-json request.json` sends the root
 `{ "model": { ... }, "entryReview": { ... } }` envelope through the same MCP
 validation gate. Completed activities require their actual event instant;
