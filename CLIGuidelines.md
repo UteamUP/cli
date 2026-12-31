@@ -479,6 +479,15 @@ question and this rule are printed on stderr, so stdout stays parseable. The com
 - Translate `questions[].code` in `deskQuestions`. The server's English text is only shown as a detail.
 - Show `PendingApproval` as waiting, never as recorded.
 
+### Idle stock
+
+`cmd/stock_sleeping.go` holds `stock sleeping`, `stock keep` and `stock sell`. Keep these boundaries:
+
+- Show amounts per currency, never a sum across currencies. Show a missing price as missing, never 0.
+- `sell` only uses `/decision` with an API key. Never call `/sell` from the CLI, and never say an item was sold.
+- The server confirms a signed-in `keep`, so never add a flag that skips the person in a terminal.
+- Report `proposal` or `decision` from the server's answer, not what the user asked for.
+
 ### Cancelling a Bugs & Features report
 
 `uteamup bugsandfeatures update-status <guid> Cancelled --expected-from-status <current status> [--note "..."]`

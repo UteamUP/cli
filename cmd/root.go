@@ -150,6 +150,7 @@ func registerDomainCommands() {
 		}
 		if cmd.Name() == "stock" {
 			cmd.AddCommand(newStockDeskCmd(clientFactory, &outputFormat, personAtTerminal))
+			cmd.AddCommand(newStockSleepingCmds(clientFactory, &outputFormat, personAtTerminal)...)
 		}
 		if source, ok := complianceDueSources[cmd.Name()]; ok {
 			cmd.AddCommand(newComplianceDueCmd(source, clientFactory, &outputFormat))
