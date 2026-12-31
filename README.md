@@ -116,6 +116,40 @@ apply only to those reviews. Confirm each selected document and version
 before requesting a read. Price estimates and same-model reuse are separate
 Preview options.
 
+## Repair, overhaul or replace (Preview)
+
+With WarrantyRecovery enabled, use `ut asset repair-replace ASSET_GUID --years 5`
+to inspect recorded repairs and the current replacement plan. To calculate
+a comparison without saving a decision, run
+
+```sh
+ut asset repair-options "$ASSET_GUID" --years 5 --rows-file options.json
+```
+
+The same period of 1–10 years applies to past records and future estimates.
+This example deliberately leaves some costs unknown.
+
+```json
+[
+  {"option":"Repair","cost":"Repairs","source":"History"},
+  {"option":"Overhaul","cost":"Initial","source":"Estimate","amount":520000,"currency":"ISK"},
+  {"option":"Replace","cost":"Initial","source":"Plan","planGuid":"b5d58021-8a76-4911-88e3-b5c103f8a907"}
+]
+```
+
+Use the plan GUID returned for this asset. Include one row for each known
+cost for each of `Repair`, `Overhaul` and `Replace`. Use `Initial` for the
+purchase and labour, `Repairs` for later maintenance excluding the initial
+job, `Energy` and `Downtime` for running costs, and `Disposal` only for
+replacement. Each estimate covers the entire period in one active currency.
+Enter zero only when you know that the cost is zero.
+
+`History` is optional and projects prior recorded repairs once for the repair
+option. `Plan` uses the active replacement estimate. Neither accepts an amount
+override. Missing rows, unavailable references and mixed currencies prevent
+ranking. A tie returns every lowest estimate. The input row numbers start at 1.
+The result creates no budget, claim or purchase order.
+
 ## Purchase questions (Preview)
 
 With the private preview enabled, ask a defined question using the active company.
