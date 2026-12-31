@@ -262,6 +262,8 @@ func init() {
 					timeEntryIdempotencyFlag(),
 				},
 			},
+			stockWorkorderTake(),
+			stockWorkorderReturn(),
 			Action{
 				Name:        "workorder-stock",
 				Description: "Read stock quantities taken and returned for one workorder",
