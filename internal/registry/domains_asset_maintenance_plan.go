@@ -1,5 +1,13 @@
 package registry
 
+import (
+	"encoding/hex"
+	"fmt"
+	"strings"
+	"time"
+	"unicode"
+)
+
 // Asset maintenance plans use their existing external GUIDs at every public
 // boundary. The routes mirror AssetMaintenancePlanController exactly; the
 // generic CRUD registry is intentionally not used because it assumes an
@@ -63,6 +71,41 @@ func init() {
 				ToolName:    "UteamupAssetMaintenancePlanList",
 				Flags: []FlagDef{
 					{Name: "asset-external-guid", BodyName: "assetExternalGuid", Description: "Optional asset external GUID filter", Type: "string"},
+				},
+			},
+			{
+				Name:                "coverage",
+				Description:         "Preview: compare visible maintenance on one asset without creating or merging work",
+				ToolName:            "UteamupAssetMaintenancePlanCoverage",
+				SensitiveBodyFields: []string{"serviceName"},
+				HTTPMethod:          "POST",
+				RESTPath:            "asset/{assetExternalGuid}/coverage",
+				JSONBody:            true,
+				RejectExtraArgs:     true,
+				Args: []ArgDef{
+					{Name: "assetExternalGuid", Description: "Asset external GUID", Required: true, Type: "non-empty-uuid"},
+				},
+				Flags: []FlagDef{
+					{Name: "service-name", BodyName: "serviceName", Description: "Proposed service name", Type: "string"},
+					{Name: "workorder-template-guid", BodyName: "workorderTemplateGuid", Description: "Workorder template external GUID", Type: "non-empty-uuid"},
+					{Name: "calendar-interval-days", BodyName: "calendarIntervalDays", Description: "Proposed interval in days", Type: "int"},
+				},
+			},
+			{
+				Name:        "coverage-move",
+				Description: "Preview: bring one independent calendar service forward as a signed-in reviewer. Use the exact item and changeRevision from coverage. API keys cannot approve.",
+				HTTPMethod:  "POST", RESTPath: "asset/{assetExternalGuid}/coverage/move", ToolName: "UteamupMaintenanceCoverageMoveHuman",
+				JSONBody: true, RejectExtraArgs: true, DisableResponseExport: true,
+				SensitiveBodyFields: []string{"serviceName", "reason", "revision", "operationGuid"},
+				Args:                []ArgDef{{Name: "assetExternalGuid", Required: true, Type: "non-empty-uuid", Description: "Reviewed asset GUID"}},
+				Flags: []FlagDef{
+					{Name: "item", BodyName: "itemGuid", Required: true, Type: "non-empty-uuid", Description: "Reviewed calendar item GUID"},
+					{Name: "operation", BodyName: "operationGuid", Required: true, Type: "non-empty-uuid", Description: "Fresh GUID for this move, reused only for identical retries"},
+					{Name: "revision", Required: true, Type: "string", Description: "Exact changeRevision from coverage"},
+					{Name: "service-name", BodyName: "serviceName", Required: true, Type: "string", Description: "Exact service name"},
+					{Name: "start-at", BodyName: "startAt", Required: true, Type: "string", Description: "Earlier start in RFC 3339 with a time zone"},
+					{Name: "reason", Sensitive: true, Required: true, Type: "string", Description: "Reason for this move. Use --reason-file or --reason-stdin."},
+					{Name: "confirm", BodyName: "confirmed", Required: true, MustBeTrue: true, Type: "bool", Description: "Confirm this exact change"},
 				},
 			},
 			{
@@ -223,4 +266,29 @@ func init() {
 			},
 		}, "maintenance plan", "maintenance plans", "MaintenancePlan.Delete"),
 	})
+}
+
+func prepareCalendarMove(action Action, args map[string]any) error {
+	if action.ToolName != "UteamupMaintenanceCoverageMoveHuman" {
+		return nil
+	}
+	field := func(key string) string { s, _ := args[key].(string); return s }
+	if args["confirmed"] != true || field("assetExternalGuid") == "" {
+		return fmt.Errorf("the selected calendar move requires an asset and --confirm")
+	}
+	for key, limit := range map[string]int{"reason": 500, "serviceName": 256} {
+		val := field(key)
+		if strings.TrimSpace(val) == "" || len([]rune(val)) > limit || strings.IndexFunc(val, unicode.IsControl) >= 0 {
+			return fmt.Errorf("provide a nonempty single-line %s (maximum %d characters)", key, limit)
+		}
+	}
+	if _, err := time.Parse(time.RFC3339, field("startAt")); err != nil {
+		return fmt.Errorf("use --start-at with an RFC 3339 timestamp")
+	}
+	if decoded, err := hex.DecodeString(field("revision")); err != nil || len(decoded) != 32 {
+		return fmt.Errorf("use the changeRevision returned by coverage")
+	}
+	// The path consumes assetExternalGuid. The API checks the independent body reference too.
+	args["assetGuid"] = field("assetExternalGuid")
+	return nil
 }

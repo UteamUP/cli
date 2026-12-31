@@ -1,6 +1,9 @@
 package registry
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestOperationalRouteActionsUseGuidIdentifiers(t *testing.T) {
 	domain := findDomain("route")
@@ -41,6 +44,13 @@ func TestOperationalRouteActionsUseGuidIdentifiers(t *testing.T) {
 		}
 		if action.ToolName != wantTool {
 			t.Fatalf("%s tool = %q, want %q", action.Name, action.ToolName, wantTool)
+		}
+		if action.Name == "complete-stop" || action.Name == "flag-issue" {
+			if len(action.Args) != 1 || action.Args[0].Name != "stopGuid" ||
+				!strings.Contains(action.Args[0].Description, "stopExecutions[].guid") ||
+				!strings.Contains(action.RESTPath, "by-guid/stops/{stopGuid}/") {
+				t.Fatalf("%s must address one visit in the current round", action.Name)
+			}
 		}
 		for _, arg := range action.Args {
 			if arg.Type == "int" || arg.Name == "id" || arg.Name == "routeId" ||

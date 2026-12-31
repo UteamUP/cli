@@ -7,6 +7,16 @@ func init() {
 		Description: "Manage stock/inventory",
 		Actions: append(append([]Action{
 			stockCreateItemAction(),
+			stockLastBuyAction(),
+			stockDemandAction(false),
+			lotPickAction(), lotTraceAction(), lotIssueAction(), lotTransferAction(),
+			{Name: "po-answers", Description: "Preview: read current replies from suppliers, latest first. No acknowledgements or changes to orders",
+				HTTPMethod: "GET", RESTPath: "po-answers", ToolName: "UteamupStockGetDeliveryAnswers",
+				RejectExtraArgs: true, DisableResponseExport: true, Flags: []FlagDef{
+					{Name: "order-guid", Type: "non-empty-uuid", QueryName: "orderGuid", Description: "Only this purchase order (required for limited stock access)"},
+					{Name: "before", Type: "non-empty-uuid", QueryName: "before", Description: "Cursor returned by the previous page, with the same order filter"},
+				}},
+			stockDemandAction(true),
 			stockTransactionAssetAction(),
 			{
 				Name: "component-positions", Description: "List explicit fixture positions; absent legacy installation history remains unknown",
@@ -281,12 +291,12 @@ func init() {
 				ToolName:    "UteamupStockListPurchaseOrders",
 				RESTPath:    "purchase-orders",
 				Flags: append([]FlagDef{
-					{Name: "status", Description: "Status filter (Draft, Submitted, Approved, Received, Cancelled)", Type: "string"},
+					{Name: "status", Description: "Status or AwaitingSupplierEmail (Preview). A due time is not proof of delivery", Type: "string"},
 				}, paginationFlags()...),
 			},
 			Action{
 				Name:        "po-get",
-				Description: "Get a purchase order by GUID",
+				Description: "Get a purchase order by GUID. When vendorEmailDueAtUtc is present, wait for dispatch confirmation before receiving",
 				ToolName:    "UteamupStockGetPurchaseOrder",
 				RESTPath:    "purchase-orders/{guid}",
 				Args:        []ArgDef{{Name: "guid", Description: "Purchase order GUID", Required: true, Type: "string"}},
@@ -312,7 +322,7 @@ func init() {
 			},
 			Action{
 				Name:        "po-approve",
-				Description: "Approve a Submitted purchase order",
+				Description: "Approve a Submitted purchase order. Preview supplier holds require a signed-in person in the app",
 				ToolName:    "UteamupStockApprovePurchaseOrder",
 				HTTPMethod:  "POST",
 				RESTPath:    "purchase-orders/{guid}/approve",
@@ -375,23 +385,14 @@ func init() {
 				ToolName:    "UteamupInventoryTransfer",
 				HTTPMethod:  "POST",
 				RESTPath:    "transfers",
-				Flags: []FlagDef{
-					{Name: "stock-item-guid", Description: "Stock item GUID to transfer", Required: true, Type: "uuid"},
-					{Name: "destination-stock-guid", Description: "Destination stock location GUID", Required: true, Type: "uuid"},
-					{Name: "idempotency-key", Description: "One confirmed operation GUID; reuse with the identical reviewed body after a lost response", Required: true, Type: "uuid"},
-					{Name: "expected-updated-at", Description: "Exact sourceUpdatedAt UTC wire value from transfer-context; preserve all seven fractional digits", Required: true, Type: "string"},
-					{Name: "expected-source-catalog-sha256", Description: "Exact sourceCatalogSha256 from transfer-context; do not recompute or refresh for a retry", Required: true, Type: "string"},
-					{Name: "destination-expectation", Description: "Reviewed destination decision; absent requires a complete empty candidate list", Required: true, Type: "string", AllowedValues: []string{"absent", "existing"}},
-					{Name: "expected-destination-stock-updated-at", Description: "Exact destinationStockUpdatedAt UTC wire value from transfer-context", Required: true, Type: "string"},
-					{Name: "destination-item-guid", Description: "Explicit selected candidate public GUID; required by the server for existing destination", Type: "uuid"},
-					{Name: "expected-destination-item-updated-at", Description: "Exact selected candidate updatedAt; required by the server for existing destination", Type: "string"},
+				Flags: append(stockTransferReviewFlags(), []FlagDef{
 					{Name: "confirm", Description: "Confirm the reviewed destination decision and immutable transfer body", Required: true, Type: "bool", MustBeTrue: true, LocalOnly: true},
 					{Name: "quantity", Description: "Exact decimal quantity to transfer; preserve the same literal across uncertain retries", Required: true, Type: "decimal"},
 					{Name: "unit-guids-file", Description: "JSON array of exact reviewed serialized unit public GUIDs; required for serialized stock", Type: "string", JSONFile: true, BodyName: "unitGuids"},
 					{Name: "destination-bin-guid", Description: "Destination bin GUID (optional)", Type: "string"},
 					{Name: "reason", Description: "Reason for the transfer", Type: "string"},
 					{Name: "reference", Description: "External reference (e.g. ticket number)", Type: "string"},
-				},
+				}...),
 			},
 			Action{
 				Name:        "transfers",
@@ -693,18 +694,36 @@ func init() {
 				RESTPath:    "settings",
 			},
 			Action{
-				Name:        "settings-update",
-				Description: "Update the tenant's stock settings (full upsert — unset flags fall back to their defaults)",
-				ToolName:    "UteamupStockUpdateSettings",
-				HTTPMethod:  "PUT",
-				RESTPath:    "settings",
+				Name:            "settings-update",
+				Description:     "Preview: change only supplied stock settings. Requires partial updates on the server.",
+				ToolName:        "UteamupStockUpdateSettings",
+				HTTPMethod:      "PUT",
+				RESTPath:        "settings/changes",
+				RejectExtraArgs: true, DisableResponseExport: true, JSONBody: true,
 				Flags: []FlagDef{
-					{Name: "valuation-method", Description: "Valuation method (only WeightedAverage is supported)", Default: "WeightedAverage", Type: "string"},
-					{Name: "expiry-warning-days", Description: "Days before expiry to start warning (0-365)", Default: 30, Type: "int"},
-					{Name: "abc-class-a-days", Description: "Count cadence in days for ABC class A items", Default: 30, Type: "int", BodyName: "abcClassACountDays"},
-					{Name: "abc-class-b-days", Description: "Count cadence in days for ABC class B items", Default: 90, Type: "int", BodyName: "abcClassBCountDays"},
-					{Name: "abc-class-c-days", Description: "Count cadence in days for ABC class C items", Default: 180, Type: "int", BodyName: "abcClassCCountDays"},
-					{Name: "approval-threshold", Description: "Manual adjustments at or above this quantity require approval (omit to disable)", Type: "float", BodyName: "approvalThresholdQuantity"},
+					{Name: "valuation-method", Description: "Valuation method (only WeightedAverage is supported)", Type: "string"},
+					{Name: "expiry-warning-days", Description: "Days before expiry to start warning (0-365)", Type: "int"},
+					{Name: "abc-class-a-days", Description: "Count cadence in days for ABC class A items", Type: "int", BodyName: "abcClassACountDays"},
+					{Name: "abc-class-b-days", Description: "Count cadence in days for ABC class B items", Type: "int", BodyName: "abcClassBCountDays"},
+					{Name: "abc-class-c-days", Description: "Count cadence in days for ABC class C items", Type: "int", BodyName: "abcClassCCountDays"},
+					{Name: "approval-threshold", Description: "Manual adjustments at or above this quantity require approval (omit to keep)", Type: "decimal", BodyName: "approvalThresholdQuantity"},
+					{Name: "restrict-ungranted-location-access", Description: "Require an explicit grant for location access", Type: "bool", BodyName: "restrictUngrantedLocationAccess"},
+				},
+			},
+
+			Action{
+				Name: "settings-protection", Description: "Preview: confirm a single reduction in stock protection as a signed-in person",
+				ToolName: "UteamupStockChangeProtectionHuman", HTTPMethod: "POST", RESTPath: "settings/protection",
+				RejectExtraArgs: true, DisableResponseExport: true, JSONBody: true,
+				Flags: []FlagDef{
+					{Name: "settings-guid", BodyName: "settingsGuid", Type: "non-empty-uuid", Required: true, Description: "Current settings GUID from stock settings"},
+					{Name: "reason", Type: "string", Required: true, Sensitive: true, Description: "Why this protection is changing. Use --reason-file or --reason-stdin."},
+					{Name: "step-up", HeaderName: "X-Credential-Step-Up", Type: "string", Required: true, Sensitive: true, Description: "Fresh tenant-admin confirmation. Use --step-up-stdin or --step-up-file."},
+					{Name: "confirm", BodyName: "confirmed", Type: "bool", Required: true, MustBeTrue: true, Description: "Confirm the reviewed reduction in protection"},
+					{Name: "allow-ungranted-locations", BodyName: "allowUngrantedLocations", Type: "bool", Description: "Restore access without a location grant"},
+					{Name: "expected-threshold", BodyName: "expectedThreshold", Type: "decimal", Description: "Exact existing threshold required for a threshold change"},
+					{Name: "raise-threshold-to", BodyName: "raiseThresholdTo", Type: "decimal", Description: "New higher quantity requiring approval"},
+					{Name: "disable-threshold", BodyName: "disableThreshold", Type: "bool", Description: "Remove the current quantity threshold"},
 				},
 			},
 			Action{
@@ -1293,6 +1312,19 @@ func init() {
 		Aliases:     []string{"parts"},
 		Description: "Manage parts",
 		Actions: append(append(partCrudActions(), catalogFileActions("Part", "part", false)...),
+			partMergePreview(),
+			partMergeConfirmation("apply", "UteamupPartMergeApplyHuman", "Archive an unused duplicate and make its number searchable on the retained part"),
+			partMergeConfirmation("undo", "UteamupPartMergeUndoHuman", "Restore the unchanged duplicate and remove only its original search link"),
+			Action{
+				Name: "substitutes", Description: "Preview alternatives with separate fitment, page, installation and current human review evidence for one asset. Read only. No authorization to install",
+				ToolName: "UteamupPartSubstitutes", HTTPMethod: "GET", RESTPath: "by-guid/{partGuid}/substitutes",
+				Args: []ArgDef{{Name: "part-guid", BodyName: "partGuid", Type: "non-empty-uuid", Required: true, Description: "Original part GUID"}},
+				Flags: []FlagDef{
+					{Name: "asset-guid", BodyName: "assetGuid", QueryName: "assetGuid", Type: "non-empty-uuid", Description: "Asset to check for additional evidence"},
+					{Name: "manual-review-guid", BodyName: "reviewGuid", QueryName: "reviewGuid", Type: "non-empty-uuid", Description: "Your completed manual review on the specified asset, for page references"},
+				},
+				RejectExtraArgs: true, DisableResponseExport: true,
+			},
 			Action{Name: "get-by-guid", Description: "Get a part by public GUID", ToolName: "UteamupPartGet", HTTPMethod: "GET", RESTPath: "by-guid/{partGuid}", Args: []ArgDef{{Name: "partGuid", Description: "Part public GUID", Required: true, Type: "non-empty-uuid"}}},
 			Action{Name: "patch-by-guid", Description: "Change only supplied part fields; omitted values are preserved", ToolName: "UteamupPartUpdate", MCPOnly: true, Args: []ArgDef{{Name: "partGuid", Description: "Part public GUID", Required: true, Type: "non-empty-uuid"}}, Flags: []FlagDef{jsonFlag(), {Name: "currency-guid", BodyName: "currencyGuid", Description: "Catalog value currency public GUID; omit to preserve, empty GUID clears explicit metadata", Type: "uuid"}}},
 			Action{Name: "search", Description: "Search parts", ToolName: "UteamupPartSearch", Args: queryArg(), Flags: paginationFlags()},
@@ -1494,6 +1526,15 @@ func init() {
 		Aliases:     []string{"chemicals"},
 		Description: "Manage chemicals",
 		Actions: append([]Action{
+			{
+				Name: "can-store", Description: "Preview: read the recorded storage review for a chemical and a specific bin. Never infers compatibility or moves stock",
+				HTTPMethod: "GET", ToolName: "UteamupChemicalCanStore", RESTPath: "by-guid/{chemicalGuid}/storage/{binGuid}",
+				RejectExtraArgs: true, DisableResponseExport: true,
+				Args: []ArgDef{
+					{Name: "chemical-guid", BodyName: "chemicalGuid", Type: "non-empty-uuid", Required: true, Description: "Chemical GUID"},
+					{Name: "bin-guid", BodyName: "binGuid", Type: "non-empty-uuid", Required: true, Description: "Destination bin GUID"},
+				},
+			},
 			{Name: "list", Description: "List chemicals", ToolName: "UteamupChemicalList", Flags: paginationFlags()},
 			{Name: "get", Description: "Get chemical by GUID", ToolName: "UteamupChemicalGet", Args: externalGUIDArg(), RESTPath: "by-guid/{externalGuid}"},
 			{Name: "create", Description: "Create a chemical", ToolName: "UteamupChemicalCreate", Flags: []FlagDef{jsonFlag()}},
@@ -1650,5 +1691,19 @@ func consumableActions(entityPrefix, label string) []Action {
 				{Name: "requirementGuid", Description: "Consumable requirement GUID", Required: true, Type: "string"},
 			},
 		},
+	}
+}
+
+func stockTransferReviewFlags() []FlagDef {
+	return []FlagDef{
+		{Name: "stock-item-guid", Description: "Stock item GUID to transfer", Required: true, Type: "uuid"},
+		{Name: "destination-stock-guid", Description: "Destination stock location GUID", Required: true, Type: "uuid"},
+		{Name: "idempotency-key", Description: "One confirmed operation GUID; reuse with the identical reviewed body after a lost response", Required: true, Type: "uuid"},
+		{Name: "expected-updated-at", Description: "Exact sourceUpdatedAt UTC wire value from transfer-context; preserve all seven fractional digits", Required: true, Type: "string"},
+		{Name: "expected-source-catalog-sha256", Description: "Exact sourceCatalogSha256 from transfer-context; do not recompute or refresh for a retry", Required: true, Type: "string"},
+		{Name: "destination-expectation", Description: "Reviewed destination decision; absent requires a complete empty candidate list", Required: true, Type: "string", AllowedValues: []string{"absent", "existing"}},
+		{Name: "expected-destination-stock-updated-at", Description: "Exact destinationStockUpdatedAt UTC wire value from transfer-context", Required: true, Type: "string"},
+		{Name: "destination-item-guid", Description: "Explicit selected candidate public GUID; required by the server for existing destination", Type: "uuid"},
+		{Name: "expected-destination-item-updated-at", Description: "Exact selected candidate updatedAt; required by the server for existing destination", Type: "string"},
 	}
 }

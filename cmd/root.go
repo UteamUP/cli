@@ -98,7 +98,7 @@ Examples:
 }
 
 func init() {
-	rootCmd.PersistentFlags().StringVarP(&outputFormat, "output", "o", "table", "Output format: table, json, yaml")
+	rootCmd.PersistentFlags().StringVarP(&outputFormat, "output", "o", "table", "Output format: table, json, yaml (ask also supports csv)")
 	rootCmd.PersistentFlags().StringVarP(&profileName, "profile", "P", "", "Config profile to use (overrides activeProfile)")
 	rootCmd.PersistentFlags().BoolVarP(&verbose, "verbose", "v", false, "Enable verbose/debug logging")
 	rootCmd.PersistentFlags().BoolVar(&insecure, "insecure", false, "Skip TLS certificate verification (for dev)")
@@ -125,6 +125,8 @@ func registerDomainCommands() {
 	clientFactory := func() (*client.APIClient, error) {
 		return newDomainAPIClient(logger, exportCfg)
 	}
+	rootCmd.AddCommand(newAskCommand(clientFactory, &outputFormat))
+	rootCmd.AddCommand(newInboxCommand(clientFactory, &outputFormat))
 	for _, cmd := range registry.DefaultRegistry.BuildCommands(clientFactory, logger, &outputFormat, exportCfg) {
 		if cmd.Name() == "journal" {
 			cmd.AddCommand(newJournalAddImagesCmd(clientFactory))

@@ -102,7 +102,7 @@ type FlagDef struct {
 	// It is stronger than Required, which only proves that the flag was passed.
 	MustBeTrue bool
 	// LocalOnly keeps a parsed flag entirely inside the CLI. It is used for
-	// explicit safety confirmations that must never become API request fields.
+	// safety confirmations and evidence paths that must never become API request fields.
 	LocalOnly bool
 	// StrongETag accepts the opaque token returned by an API response and sends
 	// it as one validated, quoted strong ETag header value.
@@ -146,6 +146,8 @@ var HTTPMethod = map[string]string{
 
 // Action represents a single CLI action (list, get, create, etc.).
 type Action struct {
+	// Group optionally nests the action under a further command in its domain.
+	Group string
 	// SensitiveBodyFields redacts root JSON fields in diagnostics without changing request bytes.
 	SensitiveBodyFields []string
 	Name                string
@@ -233,7 +235,6 @@ type Action struct {
 
 // Domain represents an entity domain with its available actions.
 type Domain struct {
-	Children    []*Domain
 	Name        string
 	Aliases     []string
 	Description string
@@ -281,11 +282,17 @@ func buildDomainCommand(domain *Domain, apiClientFactory APIClientFactory, logge
 		Short:   domain.Description,
 	}
 
-	for _, child := range domain.Children {
-		cmd.AddCommand(buildDomainCommand(child, apiClientFactory, logger, outputFormat, export))
-	}
+	groups := map[string]*cobra.Command{}
 	for _, action := range domain.Actions {
-		cmd.AddCommand(buildActionCommand(domain, action, apiClientFactory, logger, outputFormat, export))
+		parent := cmd
+		if action.Group != "" {
+			if groups[action.Group] == nil {
+				groups[action.Group] = &cobra.Command{Use: action.Group, Short: "Manage " + action.Group + " operations"}
+				cmd.AddCommand(groups[action.Group])
+			}
+			parent = groups[action.Group]
+		}
+		parent.AddCommand(buildActionCommand(domain, action, apiClientFactory, logger, outputFormat, export))
 	}
 
 	return cmd
@@ -535,7 +542,7 @@ func validateActionDefinition(action Action) error {
 				)
 			}
 		}
-		if flag.LocalOnly && (flag.Type != "bool" || flag.BodyName != "" ||
+		if flag.LocalOnly && ((flag.Type != "bool" && !isEvidencePath(action, flag)) || flag.BodyName != "" ||
 			flag.HeaderName != "" || flag.QueryName != "" || flag.JSONFile ||
 			flag.RootJSONObjectFile || flag.UploadFile || flag.MirrorHeaderInBody ||
 			flag.StrongETag) {
@@ -894,6 +901,38 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 		queryParams["take"] = take
 	}
 
+	if err := prepareCalendarMove(action, toolArgs); err != nil {
+		return err
+	}
+	if err := validateRepairReview(action, toolArgs); err != nil {
+		return err
+	}
+	bundle, bundleErr := prepareWarrantyBundle(cmd, action, args, apiClient)
+	if bundleErr != nil {
+		return bundleErr
+	}
+	if err := validateCreditRequestAnswer(action, toolArgs); err != nil {
+		return err
+	}
+	if action.ToolName == "UteamupPartSubstitutes" && queryParams["reviewGuid"] != nil && queryParams["assetGuid"] == nil {
+		return fmt.Errorf("--manual-review-guid requires --asset-guid")
+	}
+	if action.ToolName == "UteamupPartMergePreview" && strings.EqualFold(fmt.Sprint(toolArgs["keepGuid"]), fmt.Sprint(toolArgs["duplicateGuid"])) {
+		return fmt.Errorf("choose two different part GUIDs for --keep-guid and --duplicate-guid")
+	}
+	if err := validateWorkorderMoveAction(action, toolArgs); err != nil {
+		return err
+	}
+	if err := validateStockLotAction(action, toolArgs, queryParams); err != nil {
+		return err
+	}
+	if err := validateStockDemandRequest(action, toolArgs); err != nil {
+		return err
+	}
+	if err := validateManualRequest(action, toolArgs); err != nil {
+		return err
+	}
+
 	if err := validateLocationAccessReviewedOriginal(action, toolArgs); err != nil {
 		return err
 	}
@@ -992,6 +1031,15 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 		if err != nil {
 			return err
 		}
+	}
+
+	if bundle != nil {
+		written, bundleErr := bundle.write(result)
+		if bundleErr != nil {
+			return bundleErr
+		}
+		summary, _ := json.Marshal(map[string]any{"path": bundle.output, "bytes": written, "reviewRequired": true, "submitted": false, "maturity": "Preview"})
+		return output.Print(output.ParseFormat(*outputFormat), summary)
 	}
 
 	if action.PollWaitFlag != "" {

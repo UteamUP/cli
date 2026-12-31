@@ -468,8 +468,8 @@ func TestITChannelCommands(t *testing.T) {
 			t.Fatalf("missing channel %s: %v", name, err)
 		}
 		found := false
-		for _, a := range itChannels().Actions {
-			if a.Name == name {
+		for _, a := range domain.Actions {
+			if a.Group == "channel" && a.Name == name {
 				found = a.HTTPMethod == http.MethodGet && a.RESTPath == want
 				if name == "show" && (len(a.Args) != 1 || !a.Args[0].Required || a.Args[0].Type != "non-empty-uuid") {
 					t.Fatal("show must require a GUID")

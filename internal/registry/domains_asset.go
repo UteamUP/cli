@@ -16,6 +16,9 @@ func init() {
 		Aliases:     []string{"assets"},
 		Description: "Manage assets and equipment inventory",
 		Actions: []Action{
+			assetRepairReplace(),
+			assetRepairOptions(),
+			assetReplacementBudget(),
 			{
 				Name: "archive-preview", Description: "Review archive effects and optional migration to an existing asset",
 				ToolName: "UteamupAssetArchivePreview", HTTPMethod: "GET", RESTPath: "by-guid/{assetGuid}/archive-preview",
