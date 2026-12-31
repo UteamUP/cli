@@ -179,6 +179,45 @@ excluded. A missing delivery date cannot establish a delay. See the next 50 sour
 orders with `--page 2`. The summary covers all pages. Choose a shorter period if
 the full result exceeds the limit of 10,000 lines.
 
+## IT flows
+
+Draft, test and publish IT workflows from the terminal. They are the same workflows
+as in the web builder and follow the same roles, plan and AI credits.
+
+```sh
+ut it flow price
+ut it flow create --from "When a server alert opens, read the server and notify the IT team" --max-credits 5
+ut it flow test <flow-guid>
+ut it flow publish <flow-guid>
+```
+
+`create` saves a draft that is turned off. If the price is above `--max-credits`,
+the command shows the price and uses nothing. `edit` and `publish` first show what
+would change and print the exact command to confirm it. That command names the
+revision you reviewed, so a newer change by someone else is never overwritten or
+published. Publishing does not turn a workflow on.
+
+Change a draft in words or as a file:
+
+```sh
+ut it flow edit <flow-guid> --instruction "Wait 10 minutes before notifying" --max-credits 5
+ut it flow show <flow-guid> --graph > flow.json
+ut it flow edit <flow-guid> --file flow.json
+```
+
+Run the published version, follow it and continue after a failure:
+
+```sh
+ut it flow run <flow-guid>
+ut it flow runs <flow-guid> --status failed
+ut it flow detail <run-guid>
+ut it flow rerun <run-guid> --step <step-guid>
+```
+
+`rerun` continues from the failed action and does not repeat completed steps.
+See `ut it flow --help` for repeated and parallel actions, time limits, failure
+paths and reading an IT resource.
+
 ## Image Analysis
 
 AI-powered image analysis for bulk CMMS inventory onboarding. The CLI sends
