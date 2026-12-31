@@ -29,10 +29,10 @@ func workorderVisitCreate() Action {
 	return Action{
 		Group: "visit", Name: "create", Description: "Email a contractor a link to one work order. Shows the private visitUrl once. Requires WorkOrder.Update",
 		ToolName: visitCreateTool, HTTPMethod: "POST", RESTPath: "visits",
-		RejectExtraArgs: true, DisableResponseExport: true,
+		RejectExtraArgs: true, DisableResponseExport: true, SensitiveBodyFields: []string{"email"},
 		Flags: []FlagDef{
 			{Name: "workorder-guid", BodyName: "workorderGuid", Type: "non-empty-uuid", Required: true, Description: "Work order GUID"},
-			{Name: "email", BodyName: "email", Type: "string", Required: true, Sensitive: true, Description: "Contractor email. Only this inbox receives the verification code"},
+			{Name: "email", BodyName: "email", Type: "string", Required: true, Description: "Contractor email. Only this inbox receives the verification code"},
 			{Name: "expires-in-days", BodyName: "expiresInDays", Type: "int", Default: 7, Description: "Days until the link expires (1-30)"},
 			{Name: "language", BodyName: "language", Type: "string", Default: "en", Description: "Two-letter language code for the email"},
 		},
@@ -63,11 +63,11 @@ func workorderVisitReturn() Action {
 	return Action{
 		Group: "visit", Name: "return", Description: "Send the exact submitted revision back to the contractor with a reason. Requires WorkOrder.Approve",
 		ToolName: visitReturnTool, HTTPMethod: "POST", RESTPath: "visits/{visitGuid}/return",
-		RejectExtraArgs: true, DisableResponseExport: true,
+		RejectExtraArgs: true, DisableResponseExport: true, SensitiveBodyFields: []string{"note"},
 		Args: []ArgDef{visitGuidArg()},
 		Flags: []FlagDef{
 			visitRevisionFlag(),
-			{Name: "note", BodyName: "note", Type: "string", Required: true, Sensitive: true, Description: "What the contractor must correct (1-1000 characters)"},
+			{Name: "note", BodyName: "note", Type: "string", Required: true, Description: "What the contractor must correct (1-1000 characters)"},
 		},
 	}
 }

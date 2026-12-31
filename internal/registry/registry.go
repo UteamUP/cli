@@ -908,6 +908,9 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 	if err := prepareCalendarMove(action, toolArgs); err != nil {
 		return err
 	}
+	if err := validateSisterQuery(action, toolArgs, queryParams); err != nil {
+		return err
+	}
 	if err := validateRepairReview(action, toolArgs); err != nil {
 		return err
 	}
@@ -935,6 +938,13 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 	}
 	if err := validateStockDemandRequest(action, toolArgs); err != nil {
 		return err
+	}
+	if domain.Name == "camera" {
+		payload, clipErr := cameraPayload(action, toolArgs, queryParams)
+		if clipErr != nil {
+			return clipErr
+		}
+		toolArgs = payload
 	}
 	if err := validateManualRequest(action, toolArgs); err != nil {
 		return err
@@ -1032,7 +1042,9 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 			summary, _ := json.Marshal(map[string]any{"path": downloadOutputPath, "bytes": written})
 			return output.Print(output.ParseFormat(*outputFormat), summary)
 		}
-		if domain.Name == "vendor" && uploadPath != "" && uploadField == "logoFile" {
+		if domain.Name == "camera" && httpMethod == "POST" {
+			result, err = apiClient.CallWorkorderClipStep(ctx, restPath, toolArgs, uploadPath)
+		} else if domain.Name == "vendor" && uploadPath != "" && uploadField == "logoFile" {
 			fields, formErr := vendorLogoFields(toolArgs)
 			if formErr != nil {
 				return formErr
