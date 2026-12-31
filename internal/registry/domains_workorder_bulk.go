@@ -11,10 +11,13 @@ func workorderMovePreview() Action {
 		Group: "bulk", Name: "preview", Description: "Preview a change of start day, keeping company-local start times and deadlines. Review all skipped items before applying.",
 		ToolName: "UteamupWorkorderBulkPreview", HTTPMethod: "POST", RESTPath: "bulk/preview",
 		JSONBody: true, RejectExtraArgs: true, DisableResponseExport: true,
-		SensitiveBodyFields: []string{"workorderGuids"},
+		SensitiveBodyFields: []string{"workorderGuids", "locationGuid", "tagGuid"},
 		Flags: []FlagDef{
 			{Name: "workorder-guid", BodyName: "workorderGuids", Type: "stringSlice", MaxItems: 250, Description: "Repeat or comma-separate 1-250 public work order GUIDs"},
 			{Name: "selection-json", BodyName: "selectionFile", JSONFile: true, Type: "string", Description: "Use a file containing a JSON array of 1-250 GUIDs instead of --workorder-guid"},
+			{Name: "source-date", BodyName: "sourceDate", Type: "string", Description: "Select up to 250 visible work orders starting on this company-local day (YYYY-MM-DD) instead of giving a list"},
+			{Name: "location-guid", BodyName: "locationGuid", Type: "non-empty-uuid", Description: "Narrow --source-date to this active location (Location.View)"},
+			{Name: "tag-guid", BodyName: "tagGuid", Type: "non-empty-uuid", Description: "Narrow --source-date to this active tag (Tag.View)"},
 			{Name: "target-date", BodyName: "targetDate", Type: "string", Required: true, Description: "Company calendar day in YYYY-MM-DD format"},
 		},
 	}
@@ -44,8 +47,25 @@ func validateWorkorderMoveAction(action Action, args map[string]any) error {
 	}
 	ids, hasList := args["workorderGuids"].([]string)
 	file, hasFile := args["selectionFile"]
+	if value, byDate := args["sourceDate"]; byDate {
+		source, _ := value.(string)
+		from, err := time.Parse("2006-01-02", source)
+		if err != nil || from.Year() < 2000 || from.Year() > 9998 || from.Equal(day) {
+			return fmt.Errorf("choose a valid --source-date in YYYY-MM-DD format (2000-9998) different from the target")
+		}
+		if hasList || hasFile {
+			return fmt.Errorf("--source-date cannot be combined with a selection list or file")
+		}
+		return nil
+	}
+	if _, present := args["locationGuid"]; present {
+		return fmt.Errorf("--location-guid requires --source-date")
+	}
+	if _, present := args["tagGuid"]; present {
+		return fmt.Errorf("--tag-guid requires --source-date")
+	}
 	if hasList == hasFile {
-		return fmt.Errorf("choose either --workorder-guid or --selection-json")
+		return fmt.Errorf("choose one of --workorder-guid, --selection-json or --source-date")
 	}
 	if hasFile {
 		list, ok := file.([]any)

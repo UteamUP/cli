@@ -60,3 +60,26 @@ func TestWorkorderMoveCannotReplaceReviewedSelectionOrSilentlyConfirm(t *testing
 		}
 	}
 }
+
+func TestWorkorderMoveFiltersScopeACompanyDay(t *testing.T) {
+	args := []string{"bulk", "preview", "--target-date", "2027-01-18"}
+	req, err := runRegisteredDomainCommand(t, "workorder", append(args, "--source-date", "2027-01-14", "--location-guid", moveJobA, "--tag-guid", moveJobB)...)
+	if err != nil || len(req) != 1 || req[0].method != "POST" || req[0].path != "/api/workorder/bulk/preview" ||
+		len(req[0].body) != 4 || req[0].body["sourceDate"] != "2027-01-14" || req[0].body["targetDate"] != "2027-01-18" ||
+		req[0].body["locationGuid"] != moveJobA || req[0].body["tagGuid"] != moveJobB {
+		t.Fatal("expected the exact filter and target without an explicit list", err)
+	}
+	for _, invalid := range [][]string{
+		{"--workorder-guid", moveJobA, "--source-date", "2027-01-14"},
+		{"--workorder-guid", moveJobA, "--location-guid", moveJobB},
+		{"--tag-guid", moveJobB}, {"--source-date", "2027-01-18"},
+		{"--source-date", "2027-01-14", "--location-guid", emptyUUIDValue},
+		{"--source-date", "2027-01-14", "--tag-guid", "15"},
+		{"--source-date", "2027-02-29"}, {"--source-date", "2027-01-14T00:00:00Z"},
+	} {
+		req, err := runRegisteredDomainCommand(t, "workorder", append(args, invalid...)...)
+		if err == nil || len(req) != 0 {
+			t.Errorf("invalid date filter reached the API: %v", invalid)
+		}
+	}
+}
