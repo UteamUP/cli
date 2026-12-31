@@ -289,7 +289,7 @@ func TestITManagementRuleFlagsCoverTheWholeUpsertModel(t *testing.T) {
 		"resourceTypes", "resourceGroup", "assetScopeGuids", "assetTypeGuid", "windowMinutes", "thresholdValue",
 		"autoResolveAfterMinutes", "reopenGraceMinutes", "breachCount", "recoveryCount", "severity", "cooldownMinutes",
 		"maximumActionsPerDay", "suppressDuringMaintenance", "automationGuid", "workorderTemplateGuid",
-		"workorderActionMode", "isSimulationOnly", "isActive", "priority", "stopAfterMatch", "actorUserGuid", "onResolve",
+		"workorderActionMode", "workorderAfterMinutes", "workorderOnAutomationFailure", "isSimulationOnly", "isActive", "priority", "stopAfterMatch", "actorUserGuid", "onResolve",
 	}
 	for _, name := range []string{"rule-create", "rule-update"} {
 		action := itManagementAction(t, name)
