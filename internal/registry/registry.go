@@ -64,6 +64,9 @@ type FlagDef struct {
 	// Sensitive keeps the value available to the outgoing request while
 	// replacing it with [REDACTED] in diagnostic argument/header logs.
 	Sensitive bool
+	// Hidden leaves the flag itself out of the help text. Use it with Sensitive,
+	// where only the generated -file and -stdin inputs are ever accepted.
+	Hidden bool
 	// BodyName overrides the JSON body field name when the flag value is sent
 	// in a POST/PUT/PATCH body. Default is camelCase(Name). Use this when the
 	// CLI flag name and the backend DTO field name diverge — e.g. CLI flag
@@ -467,6 +470,9 @@ func buildActionCommand(domain *Domain, action Action, apiClientFactory APIClien
 		if flag.Sensitive {
 			cmd.Flags().String(flag.Name+"-file", "", "Owner-only input file for "+flag.Name)
 			cmd.Flags().Bool(flag.Name+"-stdin", false, "Read "+flag.Name+" from stdin")
+		}
+		if flag.Hidden {
+			_ = cmd.Flags().MarkHidden(flag.Name)
 		}
 		if flag.Required && !flag.Sensitive {
 			_ = cmd.MarkFlagRequired(flag.Name)
@@ -1011,6 +1017,9 @@ func runAction(cmd *cobra.Command, args []string, domain *Domain, action Action,
 		return err
 	}
 	if err := prepareFailureHistory(action, toolArgs, queryParams, cmd.Flags().Changed("dry-run"), time.Now()); err != nil {
+		return err
+	}
+	if err := prepareWebhookCreate(domain, action, toolArgs); err != nil {
 		return err
 	}
 	if err := validateSisterQuery(action, toolArgs, queryParams); err != nil {

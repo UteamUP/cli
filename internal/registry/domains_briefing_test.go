@@ -10,19 +10,19 @@ func TestBriefingDomainUsesGuidFirstRoutesAndNoSms(t *testing.T) {
 	if domain.APIPath != "/api/dailybriefing" {
 		t.Fatalf("API path = %q", domain.APIPath)
 	}
-	if len(domain.Actions) != 3 {
-		t.Fatalf("actions = %d, want 3", len(domain.Actions))
+	if len(domain.Actions) != 6 {
+		t.Fatalf("actions = %d, want 6", len(domain.Actions))
 	}
 
-	today := domain.Actions[0]
-	if today.Name != "today" ||
-		today.ToolName != "UteamupBriefingDailyRead" ||
-		today.HTTPMethod != "GET" ||
-		today.RESTPath != "today" {
-		t.Fatalf("today action = %+v", today)
+	rolePack := domain.Actions[3]
+	if rolePack.Name != "role-pack" ||
+		rolePack.ToolName != "UteamupBriefingDailyRead" ||
+		rolePack.HTTPMethod != "GET" ||
+		rolePack.RESTPath != "today" {
+		t.Fatalf("role-pack action = %+v", rolePack)
 	}
 
-	confirm := domain.Actions[2]
+	confirm := domain.Actions[5]
 	if confirm.Name != "confirm" ||
 		confirm.ToolName != "UteamupBriefingDecisionPropose" ||
 		confirm.HTTPMethod != "POST" ||
