@@ -39,7 +39,11 @@ func printTable(data json.RawMessage) error {
 		NearMissTotal *int64 `json:"nearMissTotal"`
 	}
 	if err := json.Unmarshal(data, &paginated); err == nil && paginated.Items != nil {
-		if err := printArrayTable(paginated.Items); err != nil {
+		printItems := printArrayTable
+		if isCancelByList(paginated.Items) {
+			printItems = printCancelByTable
+		}
+		if err := printItems(paginated.Items); err != nil {
 			return err
 		}
 		if paginated.TotalCount > 0 {
@@ -54,6 +58,9 @@ func printTable(data json.RawMessage) error {
 	// Try as single object
 	var obj map[string]any
 	if err := json.Unmarshal(data, &obj); err == nil {
+		if isInvoiceDetail(obj) {
+			return printInvoiceDetail(obj)
+		}
 		return printObjectTable(obj)
 	}
 

@@ -21,6 +21,9 @@ func newRequestGUID() (string, error) {
 	return fmt.Sprintf("%s-%s-%s-%s-%s", encoded[0:8], encoded[8:12], encoded[12:16], encoded[16:20], encoded[20:32]), nil
 }
 
+// NewRequestGUID returns a random version-4 GUID for hand-built commands.
+func NewRequestGUID() (string, error) { return newRequestGUID() }
+
 // paginationFlags returns standard pagination flags used across most list actions.
 func paginationFlags() []FlagDef {
 	return []FlagDef{
