@@ -97,6 +97,28 @@ UPMate decisions stay on their original pages. After a timeout or a conflict,
 open the original record and refresh the queue before taking any further action.
 Never automate decisions or send a review version to an assistant.
 
+## Move company data
+
+```sh
+ut export all                    # start an export of all company data
+ut export status                 # export history
+ut export status <backup-guid>   # one export with a count for every data type
+ut import check assets.csv       # dry run of a MaintainX or Fiix asset file
+```
+
+The commands work on the active company only. If the company or account changes
+while a command runs, the answer is discarded. `export all` needs `Backup.Create`,
+`export status` needs `Backup.View` and `import check` needs `Asset.Create`.
+
+An export runs on the server. If `export all` ends without a confirmation, check
+`ut export status` before starting another one. `import check` sends the file
+unchanged, saves nothing and lists the rows with a problem. The exit code is 0
+whenever the check itself succeeds, so scripts should read `errors` with `-o json`.
+
+Downloading an export, importing a checked file and undoing an import are done by
+a person in the UteamUP web app. The CLI has no commands for them and never shows
+the review token.
+
 ## Browse attached manuals
 
 When direct manual import is enabled, choose the asset and inspect the

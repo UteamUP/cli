@@ -479,6 +479,15 @@ The `approve`/`deny`/`reset-approval` actions declare `FixedBody` constants for 
 verb-fixed `approvalStatus` (and `isAutomatic` where the verb has no `--auto` flag) so the
 user never supplies them; `FixedBody` values are merged into the request body after flags.
 
+### Data portability commands
+
+`cmd/portability.go` holds `export all`, `export status` and `import check`. Keep these boundaries:
+
+- Never add a command that downloads an export, applies an import or rolls one back. A person does that in the web app.
+- Never output `reviewToken`. `assetImportCheck` omits the field, so decoding drops it.
+- Never parse the CSV here. The backend reads the file and owns every content rule.
+- Send each request through `callInScope`, which pins the company and discards the answer when the company or account changed.
+
 ### CSRF header on mutating calls
 
 `CallREST` sets `X-Requested-With: XMLHttpRequest` on every outgoing request.
