@@ -1,6 +1,9 @@
 package registry
 
-import "testing"
+import (
+	"net/url"
+	"testing"
+)
 
 func TestWorkorderRepeatCheckReadsOnlyByExactPublicKeys(t *testing.T) {
 	const asset = "ce8e8f91-561f-4910-af8b-6283315d5eaa"
@@ -13,7 +16,7 @@ func TestWorkorderRepeatCheckReadsOnlyByExactPublicKeys(t *testing.T) {
 		if err != nil || len(req) != 1 || req[0].method != "GET" || req[0].path != "/api/workorder/repeat-check" || len(req[0].body) != 0 {
 			t.Fatal("expected a single read", err)
 		}
-		q := req[0].query
+		q := url.Values(req[0].query)
 		if len(q) != 2+len(extra)/2 || q.Get("assetGuid") != asset || q.Get("failureCodeGuid") != code ||
 			len(extra) > 0 && (q.Get("partGuid") != part || q.Get("excludeWorkorderGuid") != order) {
 			t.Fatal("unexpected repeat check parameters", q)
