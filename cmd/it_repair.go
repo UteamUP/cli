@@ -314,19 +314,26 @@ func itRepairRefused(err error) bool {
 	return errors.As(err, &refused) && refused.StatusCode >= 400 && refused.StatusCode < 500
 }
 
-// confirmITRepair shows the consequence before the question. It writes to stderr, so stdout stays
-// valid JSON. Only a clear yes from a terminal continues.
+// confirmITRepair shows the consequence before the question.
 func confirmITRepair(cmd *cobra.Command, name, target, consequence, question string) error {
-	in := cmd.InOrStdin()
-	if file, ok := in.(*os.File); ok && !term.IsTerminal(int(file.Fd())) {
-		return errors.New("run this in a terminal: a person has to read the consequence and answer yes or no")
-	}
 	if strings.TrimSpace(consequence) == "" {
 		return errors.New("nothing was sent. The server did not say what this repair does")
 	}
+	return askYesNo(cmd, question, func(w io.Writer) {
+		fmt.Fprintf(w, "Repair: %s\nTarget: %s\nConsequence: %s\n", plainTableText(name), plainTableText(target), plainTableText(consequence))
+	})
+}
+
+// askYesNo shows what is about to happen and then asks. It writes to stderr, so stdout stays valid
+// JSON. Only a clear yes from a terminal continues.
+func askYesNo(cmd *cobra.Command, question string, show func(io.Writer)) error {
+	in := cmd.InOrStdin()
+	if file, ok := in.(*os.File); ok && !term.IsTerminal(int(file.Fd())) {
+		return errors.New("run this in a terminal: a person has to read what happens and answer yes or no")
+	}
 	w := cmd.ErrOrStderr()
-	fmt.Fprintf(w, "Repair: %s\nTarget: %s\nConsequence: %s\n\n%s [y/N] ",
-		plainTableText(name), plainTableText(target), plainTableText(consequence), question)
+	show(w)
+	fmt.Fprintf(w, "\n%s [y/N] ", question)
 	answer, err := bufio.NewReader(in).ReadString('\n')
 	if err != nil && !errors.Is(err, io.EOF) {
 		return fmt.Errorf("nothing was sent. The answer could not be read: %w", err)
