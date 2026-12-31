@@ -1279,6 +1279,12 @@ func (c *APIClient) WithTenant(tenantGUID string) *APIClient {
 	return c
 }
 
+// WithMinimumTimeout raises a shorter configured timeout for a slow request. A longer one is kept.
+func (c *APIClient) WithMinimumTimeout(minimum time.Duration) *APIClient {
+	c.timeout = max(c.timeout, minimum)
+	return c
+}
+
 // SelectedTenantGUID resolves the same profile and tenant override as a REST read.
 func (c *APIClient) SelectedTenantGUID() (string, error) {
 	token, err := auth.LoadTokenForOrigin(c.baseURL, c.profile)
