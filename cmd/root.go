@@ -144,6 +144,9 @@ func registerDomainCommands() {
 			// Its released alias is "upmate", so the workday lives beside those actions.
 			cmd.AddCommand(newWorkdayCommands(clientFactory, &outputFormat)...)
 		}
+		if cmd.Name() == "checklist" {
+			cmd.AddCommand(newChecklistFromVideoCmd(clientFactory, &outputFormat), newChecklistVideoDraftCmd(clientFactory, &outputFormat))
+		}
 		if cmd.Name() == "tenant" {
 			for _, action := range cmd.Commands() {
 				// Keep the existing membership list and interactive setup test.
