@@ -15,7 +15,7 @@ func init() {
 		Name:        "asset",
 		Aliases:     []string{"assets"},
 		Description: "Manage assets and equipment inventory",
-		Actions: []Action{
+		Actions: append([]Action{
 			assetSisters(),
 			assetRepairReplace(),
 			assetRepairOptions(),
@@ -283,6 +283,6 @@ func init() {
 					{Name: "demote-to-root", Description: "Promote the asset to root scope (clear its parent)", Default: false, Type: "bool"},
 				},
 			},
-		},
+		}, assetStopActions()...),
 	})
 }
