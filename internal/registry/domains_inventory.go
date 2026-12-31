@@ -1320,6 +1320,9 @@ func init() {
 		Aliases:     []string{"parts"},
 		Description: "Manage parts",
 		Actions: append(append(partCrudActions(), catalogFileActions("Part", "part", false)...),
+			partMergePreview(),
+			partMergeConfirmation("apply", "UteamupPartMergeApplyHuman", "Archive an unused duplicate and make its number searchable on the retained part"),
+			partMergeConfirmation("undo", "UteamupPartMergeUndoHuman", "Restore the unchanged duplicate and remove only its original search link"),
 			Action{
 				Name: "substitutes", Description: "Preview catalog alternatives and successors, optionally with fitment, reviewed drawing and installation evidence. Technical review is still required",
 				ToolName: "UteamupPartSubstitutes", HTTPMethod: "GET", RESTPath: "by-guid/{partGuid}/substitutes",

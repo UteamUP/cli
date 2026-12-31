@@ -917,6 +917,9 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 	if action.ToolName == "UteamupPartSubstitutes" && queryParams["reviewGuid"] != nil && queryParams["assetGuid"] == nil {
 		return fmt.Errorf("--manual-review-guid requires --asset-guid")
 	}
+	if action.ToolName == "UteamupPartMergePreview" && strings.EqualFold(fmt.Sprint(toolArgs["keepGuid"]), fmt.Sprint(toolArgs["duplicateGuid"])) {
+		return fmt.Errorf("choose two different part GUIDs for --keep-guid and --duplicate-guid")
+	}
 	if err := validateWorkorderMoveAction(action, toolArgs); err != nil {
 		return err
 	}
