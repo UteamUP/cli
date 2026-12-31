@@ -390,6 +390,50 @@ func init() {
 					{Name: "limit", BodyName: "rowLimit", Description: "Maximum rows (1-500)", Type: "int", Default: 200},
 				},
 			},
+			{
+				Group:       "server",
+				Name:        "list",
+				Description: "List monitored servers with machine kind, heartbeat state and missing patches",
+				ToolName:    "UteamupITManagementServersList",
+				HTTPMethod:  "GET",
+				RESTPath:    "servers",
+				Flags: []FlagDef{
+					{Name: "connection-guid", BodyName: "connectionGuid", Description: "Only servers from this connection GUID", Type: "non-empty-uuid"},
+				},
+			},
+			{
+				Group:       "server",
+				Name:        "show",
+				Description: "Show one server's latest CPU, memory, disk and service readings; null means unavailable, not healthy",
+				ToolName:    "UteamupITManagementServerHealth",
+				MCPOnly:     true,
+				Args:        []ArgDef{{Name: "name", Description: "Server or computer name; use --resource-guid when several servers share it", Type: "string"}},
+				Flags: []FlagDef{
+					{Name: "resource-guid", BodyName: "resourceGuid", Description: "Server resource GUID from server list; wins over the name", Type: "non-empty-uuid"},
+				},
+			},
+			{
+				Group:       "server",
+				Name:        "disks",
+				Description: "List one server's disks with used space and the estimated date each is full",
+				ToolName:    "UteamupITManagementServerDisks",
+				MCPOnly:     true,
+				Args:        []ArgDef{{Name: "name", Description: "Server or computer name; use --resource-guid when several servers share it", Type: "string"}},
+				Flags: []FlagDef{
+					{Name: "resource-guid", BodyName: "resourceGuid", Description: "Server resource GUID from server list; wins over the name", Type: "non-empty-uuid"},
+				},
+			},
+			{
+				Group:       "server",
+				Name:        "services",
+				Description: "List one server's service states, failing and important ones first (read only)",
+				ToolName:    "UteamupITManagementServerServices",
+				MCPOnly:     true,
+				Args:        []ArgDef{{Name: "name", Description: "Server or computer name; use --resource-guid when several servers share it", Type: "string"}},
+				Flags: []FlagDef{
+					{Name: "resource-guid", BodyName: "resourceGuid", Description: "Server resource GUID from server list; wins over the name", Type: "non-empty-uuid"},
+				},
+			},
 		}, itConnectActions()...),
 	})
 }
