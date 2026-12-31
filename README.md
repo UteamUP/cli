@@ -405,6 +405,24 @@ ut it flow rerun <run-guid> --step <step-guid>
 See `ut it flow --help` for repeated and parallel actions, time limits, failure
 paths and reading an IT resource.
 
+UteamUP pauses an IT workflow after three failures in a row, or fewer if your company
+settings say so. Find the cause and review a
+proposed repair:
+
+```sh
+ut it flow diagnose <flow-guid>
+ut it flow versions <flow-guid>
+ut it flow approve <flow-guid>
+ut it flow rollback <flow-guid>
+```
+
+`diagnose` is free, runs nothing and shows the old and new resource GUID of the
+failed step side by side. The comparison with earlier runs does not prove that a
+repair works. `approve` and `rollback` show the repair and print the exact command
+to confirm it. Approving publishes the repair and turns the workflow back on.
+Rolling back restores the previous version and leaves the workflow paused. Both
+need a person signed in as themselves; API keys are refused.
+
 ## IT service map
 
 See which servers and network devices depend on each other, and how UteamUP knows.
