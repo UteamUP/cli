@@ -7,6 +7,7 @@ func init() {
 		Description: "Manage stock/inventory",
 		Actions: append(append([]Action{
 			stockCreateItemAction(),
+			stockLastBuyAction(),
 			stockDemandAction(false),
 			lotPickAction(), lotTraceAction(), lotIssueAction(),
 			{Name: "po-answers", Description: "Preview: read current replies from suppliers, latest first. No acknowledgements or changes to orders",
