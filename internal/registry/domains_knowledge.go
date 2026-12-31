@@ -98,6 +98,13 @@ func init() {
 		// GUID. Integer keys remain private to EF joins in the backend.
 		Actions: append([]Action{
 			{Name: "list", Description: "List records", ToolName: "UteamupDocumentList", Flags: paginationFlags()},
+			{Name: "place", Description: "Preview exact asset matches for current document uploads or pending assignments without attaching or spending credits",
+				ToolName: "UteamupDocumentPlacePreview", HTTPMethod: "POST", RESTBasePath: "/api/documentplacement", RESTPath: "asset-preview",
+				JSONBody: true, RejectExtraArgs: true, DisableResponseExport: true,
+				Flags: []FlagDef{
+					{Name: "sources-file", BodyName: "sources", Type: "string", JSONFile: true, Required: true, Description: "Local JSON array of one to forty documentGuid and version pairs. No file content"},
+					{Name: "dry-run", Type: "bool", Required: true, MustBeTrue: true, LocalOnly: true, Description: "Review suggestions only. Nothing is placed"},
+				}},
 			{Name: "get", Description: "Get a document by GUID", ToolName: "UteamupDocumentGet", RESTPath: "by-guid/{documentGuid}", Args: documentGUIDArg()},
 			// Content dedup: resolve a stored document by the SHA-256 of its bytes so
 			// identical content is attached rather than uploaded a second time.

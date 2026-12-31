@@ -216,9 +216,16 @@ func validateManualRequest(action Action, args map[string]any) error {
 			return err
 		}
 		fallthrough
-	case "UteamupManualRead":
+	case "UteamupManualRead", "UteamupDocumentPlacePreview":
 		items, ok := args["sources"].([]any)
-		if !ok || len(items) < 1 || len(items) > 8 {
+		limit := 8
+		if action.ToolName == "UteamupDocumentPlacePreview" {
+			limit = 40
+		}
+		if !ok || len(items) < 1 || len(items) > limit {
+			if limit == 40 {
+				return fmt.Errorf("--sources-file must contain one to forty document references")
+			}
 			return fmt.Errorf("--sources-file must contain one to eight document references")
 		}
 		if _, reuse := args["reuseItemGuid"]; reuse && (action.ToolName != "UteamupManualRead" || len(items) != 1) {
