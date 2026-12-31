@@ -138,6 +138,28 @@ inspection suggestion needs a visible serious failure and a confirmed
 pair. The command cannot approve a relationship or create work.
 A matching model does not establish a shared fault or cause.
 
+## Machine changes and official inspections (Preview)
+
+The separate `MachineChanges` switch starts off; until it is on, the API
+refuses these commands. They only read. A signed-in person answers and
+approves in the app.
+
+```sh
+ut asset-change check "$WORKORDER_GUID"
+ut asset-change list --status AwaitingApproval
+ut asset-change list --restore-overdue
+ut inspection upcoming --days 60
+ut inspection list --open-remarks
+ut asset settings "$ASSET_GUID"
+ut asset settings diff "$ASSET_GUID" --component "Drive 1" --from-version 1 --to-version 3
+```
+
+A sign from `check` is a reason to ask, not proof of a change. Ask only
+when `askQuestion` is true. Omit both versions in `diff` to compare the
+newest version with the one before it. Saved settings are a record and
+the machine may differ. No answer means that a machine is legal,
+compliant or safe; a qualified expert decides that.
+
 ## Last reported mobile work order counts (Preview)
 
 Run `ut sync workorder-queues` without arguments. The separate
