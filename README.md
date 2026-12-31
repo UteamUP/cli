@@ -1873,6 +1873,46 @@ ut user get abc123-def456
 ut user get abc123 -o json
 ```
 
+#### `uteamup invoice` (aliases: `invoices`, `contractor-invoice`)
+
+Check a contractor's invoice against the arrival record and the agreed amount.
+Nothing is paid, and no command accepts or disputes an invoice: a signed-in
+person does that in the app. For invoices on purchase orders use `supplier-invoice`.
+
+| Action | Usage | Description |
+|--------|-------|-------------|
+| `check` | `ut invoice check <file> --workorder <guid>` | Read an invoice file and compare it, without saving an invoice |
+| `list` | `ut invoice list [flags]` | List contractor invoices |
+| `get` | `ut invoice get <guid>` | Show one invoice, its comparison and earlier decisions |
+
+```bash
+ut invoice check invoice.pdf --workorder <workorder-guid>
+ut invoice check invoice.pdf --workorder <workorder-guid> --hours 6.5   # correct a value
+ut invoice check invoice.pdf --workorder <workorder-guid> --yes -o json # for scripts
+ut invoice list --status PendingReview --workorder <workorder-guid>
+```
+
+- `check` shows the price in AI credits first. Nothing is uploaded or charged
+  until you confirm it. `--yes` approves only the shown price: if it changes, the
+  command stops without paying.
+- The file is stored as a document. The same file is not stored or charged twice,
+  so you can run the command again with a correction.
+- What was read is a suggestion. Check it against the file. Values that were not
+  read are never guessed: the command names the flags to fill in.
+- "Could not be compared" only says that a record is missing. It is not an error
+  and not a sign that the contractor did something wrong.
+- Differences do not change the exit code. It is `3` when you did not approve the
+  price or the file was not read, and `1` when the values were not compared.
+
+#### `uteamup contract cancel-by`
+
+List the last day to cancel each active contract, soonest first. It cancels nothing.
+
+```bash
+ut contract cancel-by
+ut contract cancel-by --within-days 90
+```
+
 ---
 
 ## Output Formats
