@@ -173,6 +173,24 @@ inspection suggestion needs a visible serious failure and a confirmed
 pair. The command cannot approve a relationship or create work.
 A matching model does not establish a shared fault or cause.
 
+## Failure history from old work orders
+
+```bash
+ut failure-history propose --since 2023 --dry-run --asset-query pump
+ut failure-history propose --since 2023 --asset-query pump --queue
+ut failure-history groups --page 1 --page-size 30
+ut failure-history asset "$ASSET_GUID"
+```
+
+`propose` only counts matching work orders unless you pass `--queue`, which
+queues them for overnight classification. One call handles at most 500 work
+orders; `hasMore` shows that more remain. `--since` takes a year, a date or
+an RFC 3339 time, in UTC.
+
+`groups` lists what is waiting for review. Only a signed-in person can approve
+or reject a group, and only on the web. `asset` lists approved failures for one
+machine. The original work orders are never changed.
+
 ## Last reported mobile work order counts (Preview)
 
 Run `ut sync workorder-queues` without arguments. The separate
