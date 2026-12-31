@@ -87,7 +87,7 @@ func init() {
 					{Name: "entityGuid", Description: "Entity GUID", Required: true, Type: "string"},
 					{Name: "articleGuid", Description: "Knowledge article GUID", Required: true, Type: "string"},
 				}},
-		}, locationKnowledgeActions()...),
+		}, append(locationKnowledgeActions(), knowledgeITLinkActions()...)...),
 	})
 
 	Register(&Domain{
