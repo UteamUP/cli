@@ -77,6 +77,9 @@ func TestEveryRegisteredActionPreservesPermissionDenial(t *testing.T) {
 						if flag.Type == "string" && strings.HasPrefix(flag.Name, "expected-updated-at") {
 							value = rbacRevision
 						}
+						if action.ToolName == "UteamupStockDemandDraftsHuman" && flag.Name == "review" {
+							value = strings.Repeat("a1", 32)
+						}
 						if flag.StrongETag {
 							value = `"rbac-version"`
 						}
