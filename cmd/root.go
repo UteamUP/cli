@@ -131,6 +131,9 @@ func registerDomainCommands() {
 		if cmd.Name() == "journal" {
 			cmd.AddCommand(newJournalAddImagesCmd(clientFactory))
 		}
+		if cmd.Name() == "checklist" {
+			cmd.AddCommand(newChecklistFromVideoCmd(clientFactory, &outputFormat), newChecklistVideoDraftCmd(clientFactory, &outputFormat))
+		}
 		if cmd.Name() == "tenant" {
 			for _, action := range cmd.Commands() {
 				// Keep the existing membership list and interactive setup test.
