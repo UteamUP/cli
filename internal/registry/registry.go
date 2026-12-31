@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -231,6 +232,10 @@ type Action struct {
 	PollIdentifierField  string
 	PollStatusField      string
 	PollTerminalStatuses []string
+	// TableView writes the default table output for a response that generic rows cannot
+	// show, such as a graph. JSON and YAML still print the whole response. args holds the
+	// request values by body name.
+	TableView func(w io.Writer, response json.RawMessage, args map[string]any) error
 }
 
 // Domain represents an entity domain with its available actions.
@@ -962,6 +967,7 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 
 	var result json.RawMessage
 	var err error
+	viewArgs := toolArgs // the REST path below consumes some of toolArgs
 	if action.DownloadResponseBody {
 		if downloadOutputPath == "" {
 			downloadOutputPath, err = defaultResponseBodyPath(action, toolArgs, queryParams)
@@ -990,6 +996,7 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 		if err := validateRouteValues(action, toolArgs); err != nil {
 			return err
 		}
+		viewArgs = maps.Clone(toolArgs)
 		restPath, consumed := buildRESTPath(domain, action, toolArgs)
 		restPath = appendQueryParameters(restPath, queryParams)
 		for _, name := range consumed {
@@ -1113,6 +1120,9 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 	}
 
 	format := output.ParseFormat(*outputFormat)
+	if action.TableView != nil && format == output.FormatTable {
+		return action.TableView(cmd.OutOrStdout(), result, viewArgs)
+	}
 	return output.Print(format, result)
 }
 
