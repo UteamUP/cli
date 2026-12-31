@@ -91,7 +91,7 @@ func init() {
 				Args: []ArgDef{review}, RejectExtraArgs: true, DisableResponseExport: true,
 			},
 			{
-				Name: "proposals", Description: "List draft rows, source lines, inclusive inspection limits with units, and possible matches",
+				Name: "proposals", Description: "List draft rows, source lines, inclusive inspection limits with units, and possible matches. An omittedInstruction holds the procedure. Check maintenance.omittedInstructionLine in the original.",
 				HTTPMethod: "GET", RESTPath: "{reviewGuid}/proposals", ToolName: "UteamupManualProposals",
 				Args: []ArgDef{review}, RejectExtraArgs: true, DisableResponseExport: true,
 				Flags: []FlagDef{
