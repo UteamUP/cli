@@ -1081,7 +1081,18 @@ func runAction(cmd *cobra.Command, args []string, domain *Domain, action Action,
 
 	price, paid := aiPrices[domain.Name+"/"+action.Name]
 	paid = paid && (price.free == nil || !price.free(toolArgs))
+	if paid && action.MCPOnly {
+		// CallTool refuses a session without an API key and sends nothing, so no price is asked for either.
+		_, apiKey, sessionErr := apiClient.SessionPrincipal()
+		paid = sessionErr == nil && apiKey
+	}
 	if paid {
+		if !action.MCPOnly {
+			// Invalid input is refused before anyone is asked to approve a price.
+			if err := validateRouteValues(action, toolArgs); err != nil {
+				return err
+			}
+		}
 		if acceptedCredits == nil {
 			credits, err := approveAIPrice(cmd, price, apiClient, domain, action, toolArgs)
 			if err != nil {

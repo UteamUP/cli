@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/uteamup/cli/internal/aiprice"
 	"github.com/uteamup/cli/internal/auth"
 	"github.com/uteamup/cli/internal/client"
 	clierrors "github.com/uteamup/cli/internal/errors"
@@ -283,7 +284,7 @@ type radioRecordedRequest struct {
 }
 
 // runRadioCommand executes one radio CLI command against a TLS test API and
-// records every request it sends.
+// records every request it sends, except reads of the AI price list, which costs 3 credits.
 func runRadioCommand(t *testing.T, status int, responseBody string, args ...string) ([]radioRecordedRequest, error) {
 	t.Helper()
 	domain := findDomain("radio")
@@ -297,6 +298,11 @@ func runRadioCommand(t *testing.T, status int, responseBody string, args ...stri
 	var requestsMu sync.Mutex
 	var requests []radioRecordedRequest
 	server := httptest.NewTLSServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		if request.Method == http.MethodGet && request.URL.Path == aiprice.PriceListPath {
+			response.Header().Set("Content-Type", "application/json")
+			_, _ = io.WriteString(response, `{"transcription.batch":3,"transcription.realtime":3}`)
+			return
+		}
 		recorded := radioRecordedRequest{method: request.Method, path: request.URL.Path, query: request.URL.Query()}
 		raw, err := io.ReadAll(request.Body)
 		if err != nil {
@@ -417,11 +423,12 @@ func TestRadioRecordingsRejectsInvalidFiltersBeforeRequest(t *testing.T) {
 
 func TestRadioAlwaysTranscribeSendsOnlyTheExplicitPreference(t *testing.T) {
 	for _, tc := range []struct {
-		name string
-		args []string
-		want bool
+		name     string
+		args     []string
+		want     bool
+		accepted string
 	}{
-		{name: "enable", args: []string{"always-transcribe", "--enabled"}, want: true},
+		{name: "enable", args: []string{"always-transcribe", "--enabled", "--yes"}, want: true, accepted: "3"},
 		{name: "disable", args: []string{"always-transcribe", "--enabled=false"}, want: false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -433,7 +440,7 @@ func TestRadioAlwaysTranscribeSendsOnlyTheExplicitPreference(t *testing.T) {
 				t.Fatalf("requests = %d, want one preference write", len(requests))
 			}
 			request := requests[0]
-			if request.method != http.MethodPut || request.path != "/api/radio/me/always-transcribe" || len(request.query) != 0 {
+			if request.method != http.MethodPut || request.path != "/api/radio/me/always-transcribe" || request.query.Get("acceptedCredits") != tc.accepted {
 				t.Fatalf("request = %s %s?%s, want the caller's preference route", request.method, request.path, request.query.Encode())
 			}
 			if !reflect.DeepEqual(request.body, map[string]any{"enabled": tc.want}) {
@@ -454,7 +461,7 @@ func TestRadioAlwaysTranscribeSendsOnlyTheExplicitPreference(t *testing.T) {
 
 	t.Run("AI.Use denial is preserved", func(t *testing.T) {
 		const denial = `{"code":"RADIO_TRANSCRIPTION_NOT_ALLOWED"}`
-		requests, err := runRadioCommand(t, http.StatusForbidden, denial, "always-transcribe", "--enabled")
+		requests, err := runRadioCommand(t, http.StatusForbidden, denial, "always-transcribe", "--enabled", "--yes")
 		var apiErr *clierrors.APIError
 		if !errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusForbidden || apiErr.Body != denial {
 			t.Fatalf("denial was not preserved: %v", err)
@@ -467,7 +474,7 @@ func TestRadioAlwaysTranscribeSendsOnlyTheExplicitPreference(t *testing.T) {
 
 func TestRadioTranscribeRequestsOneRecordingWithoutBody(t *testing.T) {
 	const recordingGUID = "66666666-6666-4666-8666-666666666666"
-	requests, err := runRadioCommand(t, http.StatusOK, `{"recordingGuid":"`+recordingGUID+`","transcriptionStatus":"Pending"}`, "transcribe", recordingGUID)
+	requests, err := runRadioCommand(t, http.StatusOK, `{"recordingGuid":"`+recordingGUID+`","transcriptionStatus":"Pending"}`, "transcribe", recordingGUID, "--yes")
 	if err != nil {
 		t.Fatalf("transcribe command: %v", err)
 	}
@@ -475,13 +482,13 @@ func TestRadioTranscribeRequestsOneRecordingWithoutBody(t *testing.T) {
 		t.Fatalf("requests = %d, want one transcription request", len(requests))
 	}
 	request := requests[0]
-	if request.method != http.MethodPost || request.path != "/api/radio/recordings/"+recordingGUID+"/transcription" || len(request.query) != 0 || len(request.body) != 0 {
+	if request.method != http.MethodPost || request.path != "/api/radio/recordings/"+recordingGUID+"/transcription" || len(request.query) != 1 || request.query.Get("acceptedCredits") != "3" || len(request.body) != 0 {
 		t.Fatalf("request = %s %s?%s body=%v, want a bodyless transcription request", request.method, request.path, request.query.Encode(), request.body)
 	}
 
 	t.Run("missing audio conflict is preserved", func(t *testing.T) {
 		const conflict = `{"code":"RADIO_RECORDING_NO_AUDIO"}`
-		_, err := runRadioCommand(t, http.StatusConflict, conflict, "transcribe", recordingGUID)
+		_, err := runRadioCommand(t, http.StatusConflict, conflict, "transcribe", recordingGUID, "--yes")
 		var apiErr *clierrors.APIError
 		if !errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusConflict || apiErr.Body != conflict {
 			t.Fatalf("conflict was not preserved: %v", err)
