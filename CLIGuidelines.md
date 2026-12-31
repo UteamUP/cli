@@ -450,6 +450,18 @@ multipart/form-data with PascalCase keys and repeated keys for lists, as the web
 A JSON body sent to a `[FromForm]` endpoint binds nothing, so the API answers with
 validation errors such as "Title is required".
 
+### Radio calls as work order drafts
+
+- `uteamup radio call-to-workorder <recordingGuid>`, or exactly one of `--transmission <guid>`,
+  `--channel-guid <guid>` or `--channel "channel 2"` (the channel's latest call).
+- `uteamup radio workorder-drafts [--status Pending|Approved|Rejected|All]` lists drafts.
+- `uteamup radio workorder-draft-asset <draftGuid> --revision <n> (--asset-guid <guid> | --none)`
+  answers which machine it is. Never guess; ask a person.
+
+No command approves or rejects a draft: a person does that in the web or mobile app. The open
+question and this rule are printed on stderr, so stdout stays parseable. The company switch is
+`workorderDraftsEnabled` in the `radio policy --file` JSON and needs `transcriptionEnabled`.
+
 ### Cancelling a Bugs & Features report
 
 `uteamup bugsandfeatures update-status <guid> Cancelled --expected-from-status <current status> [--note "..."]`
@@ -478,18 +490,6 @@ The body is `{ "approvalStatus": "approved"|"denied"|"autoApproved"|null, "reaso
 The `approve`/`deny`/`reset-approval` actions declare `FixedBody` constants for the
 verb-fixed `approvalStatus` (and `isAutomatic` where the verb has no `--auto` flag) so the
 user never supplies them; `FixedBody` values are merged into the request body after flags.
-
-### Radio calls as work order drafts
-
-- `uteamup radio call-to-workorder <recordingGuid>`, or exactly one of `--transmission <guid>`,
-  `--channel-guid <guid>` or `--channel "channel 2"` (the channel's latest call).
-- `uteamup radio workorder-drafts [--status Pending|Approved|Rejected|All]` lists drafts.
-- `uteamup radio workorder-draft-asset <draftGuid> --revision <n> (--asset-guid <guid> | --none)`
-  answers which machine it is. Never guess; ask a person.
-
-No command approves or rejects a draft: a person does that in the web or mobile app. The open
-question and this rule are printed on stderr, so stdout stays parseable. The company switch is
-`workorderDraftsEnabled` in the `radio policy --file` JSON and needs `transcriptionEnabled`.
 
 ### CSRF header on mutating calls
 

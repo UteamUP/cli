@@ -1105,6 +1105,9 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 		return output.Print(output.ParseFormat(*outputFormat), summary)
 	}
 
+	// Deferred so an open question is the last thing shown, below the result.
+	defer printRadioWorkorderDraftNotice(cmd.ErrOrStderr(), action, result)
+
 	// Export JSON to file if enabled
 	if export != nil && export.Enabled && result != nil && !action.DisableResponseExport {
 		if exportErr := exportJSON(export, domain.Name, action.Name, result, logger); exportErr != nil {
@@ -1113,11 +1116,7 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 	}
 
 	format := output.ParseFormat(*outputFormat)
-	if err := output.Print(format, result); err != nil {
-		return err
-	}
-	printRadioWorkorderDraftNotice(cmd.ErrOrStderr(), action, result)
-	return nil
+	return output.Print(format, result)
 }
 
 // pollWaitInterval and pollWaitTimeout bound a --wait run. The interval is long enough
