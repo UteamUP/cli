@@ -125,6 +125,28 @@ always belongs to the asset. On `ut manual receipt "$REVIEW_GUID"`, read
 `emptyStock.maturity` and `knowledgeHistoryMaturity` separately from the
 direct import. A stock receipt requires the human reviewer's access.
 
+## Build knowledge articles from manuals and maintenance history
+
+Get the price first. Names must match exactly. If several records match, the
+command lists their GUIDs. Without `--source` it lists the attached documents.
+
+```sh
+ut knowledge build --asset LP-02 --space "Pumps" --source document:<guid> --source workorder:<guid> --estimate
+ut knowledge build --asset LP-02 --space "Pumps" --source document:<guid>
+ut knowledge build-status <build-guid>
+ut knowledge proposal view <build-guid>
+ut knowledge proposal approve <build-guid>
+```
+
+Without `--estimate`, the command shows the credit cap and starts only after
+you accept it. In a script, repeat the estimate's inputs with its
+`--request-guid`, `--quote-guid` and `--accept-cap`. Reuse all three after a
+timeout. A person must accept the cap first.
+
+Approval needs a terminal and a personal sign-in, not an API key. Nothing is
+preselected. If the proposal changes, your choices are cleared and the new
+version is shown.
+
 ## Repair, overhaul or replace (Preview)
 
 With WarrantyRecovery enabled, use `ut asset repair-replace ASSET_GUID --years 5`

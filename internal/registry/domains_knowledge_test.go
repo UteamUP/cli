@@ -44,6 +44,10 @@ func TestKnowledgeDomainWired(t *testing.T) {
 		"linked":          "UteamupKnowledgeArticleGetLinked",
 		"link":            "UteamupKnowledgeArticleLinkEntity",
 		"unlink":          "UteamupKnowledgeArticleUnlinkEntity",
+		"build-estimate":  "uteamup_knowledge_build_estimate",
+		"build-request":   "uteamup_knowledge_build_request",
+		"build-status":    "uteamup_knowledge_build_status",
+		"build-proposal":  "uteamup_knowledge_build_proposal",
 		// Reviewed Location relations (domains_location_knowledge.go).
 		"location-link":   "UteamupLocationKnowledgeLink",
 		"location-unlink": "UteamupLocationKnowledgeUnlink",
