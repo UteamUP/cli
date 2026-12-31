@@ -204,6 +204,8 @@ func rbacReviewedInputs(toolName, guid string) map[string]string {
 		return map[string]string{"target-date": "2027-01-02", "workorder-guid": guid}
 	case permitHistoryTool:
 		return map[string]string{"location-guid": guid}
+	case radioWorkorderDraftSetTool:
+		return map[string]string{"asset-guid": guid}
 	case visitCreateTool:
 		return map[string]string{"email": "contractor@example.com"}
 	default:
