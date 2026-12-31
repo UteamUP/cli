@@ -16,6 +16,7 @@ func init() {
 		Aliases:     []string{"assets"},
 		Description: "Manage assets and equipment inventory",
 		Actions: []Action{
+			assetSisters(),
 			assetRepairReplace(),
 			assetRepairOptions(),
 			assetReplacementBudget(),
