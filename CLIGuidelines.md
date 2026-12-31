@@ -450,6 +450,13 @@ multipart/form-data with PascalCase keys and repeated keys for lists, as the web
 A JSON body sent to a `[FromForm]` endpoint binds nothing, so the API answers with
 validation errors such as "Title is required".
 
+### Secrets the API issues once
+
+Set `SecretResponseField`, `SecretOutputFlag` and `DisableResponseExport` on the action, as
+`signal-source create` does. The registry checks that the file is new before the request, saves the
+secret there with owner-only access and removes it from the output. Do not print such a secret:
+table output cuts values at 60 characters, and terminal logs keep the rest.
+
 ### Cancelling a Bugs & Features report
 
 `uteamup bugsandfeatures update-status <guid> Cancelled --expected-from-status <current status> [--note "..."]`

@@ -228,6 +228,39 @@ override. Missing rows, unavailable references and mixed currencies prevent
 ranking. A tie returns every lowest estimate. The input row numbers start at 1.
 The result creates no budget, claim or purchase order.
 
+## Sensor sources and energy after repair
+
+Connect a vendor sensor to one asset, then read what the signals and energy meters found.
+
+```sh
+ut signal-source create --name "Pump vibration" --asset-guid "$ASSET_GUID" --token-file ./pump.token
+ut signal-source test "$SOURCE_GUID"
+ut signal-source revoke "$SOURCE_GUID"
+ut sensor proposals
+ut energy anomalies --meter-guid "$METER_GUID"
+ut energy effect "$WORKORDER_GUID"
+```
+
+UteamUP issues the source token once. `create` saves it to a new file that only you
+can read, and never prints or logs it. Give it to the vendor through a secure channel.
+If you lose it, revoke the source and create a new one.
+
+The vendor sends signals to `/api/sensor-feed/{tenantGuid}/{sourceGuid}` with the token
+in the `X-Signal-Token` header. `create` shows both GUIDs.
+
+`effect` is `yes`, `no` or `uncertain`: whether energy use fell after the repair. It says
+nothing about your bill. Signal names and causes come from the vendor and are unverified.
+Approve or reject a proposal in the app. The CLI cannot do it.
+
+| Command | Feature | Permissions |
+|---------|---------|-------------|
+| `signal-source` | IoT Integration | `IOT.Create`, `Asset.View`, `TenantApiKey.Create` |
+| `sensor proposals` | IoT Integration | `IOT.View`, `Asset.View` |
+| `energy anomalies` | Sustainability | `EnergyAnomaly.Read`, `Asset.View` |
+| `energy effect` | Sustainability | `EnergyAnomaly.Read`, `Asset.View`, `WorkOrder.View` |
+
+Without `EnergyReading.Read`, `points`, `before` and `after` are empty.
+
 ## Purchase questions (Preview)
 
 With the private preview enabled, ask a defined question using the active company.
