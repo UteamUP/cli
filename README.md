@@ -248,6 +248,16 @@ excluded. A missing delivery date cannot establish a delay. See the next 50 sour
 orders with `--page 2`. The summary covers all pages. Choose a shorter period if
 the full result exceeds the limit of 10,000 lines.
 
+Get a supported answer as CSV every Monday at 08:00 company time. It goes only to
+your own confirmed email. Saving and stopping require `--confirm`. API keys cannot
+subscribe.
+
+```bash
+ut ask weekly save stock.late --confirm
+ut ask weekly list
+ut ask weekly stop <schedule-guid> --confirm
+```
+
 ## Image Analysis
 
 AI-powered image analysis for bulk CMMS inventory onboarding. The CLI sends

@@ -43,7 +43,7 @@ func newAskCommand(factory func() (*client.APIClient, error), format *string) *c
 			}
 			data, err := api.CallRESTJSON(cmd.Context(), "POST", "/api/upmateassistant/ask", params, nil)
 			if err != nil {
-				return err
+				return explainAskError("ask", err)
 			}
 			var answer purchaseAnswer
 			if err = json.Unmarshal(data, &answer); err != nil || !answer.matches(page) {
@@ -252,6 +252,9 @@ func (a purchaseAnswer) table(w io.Writer, icelandic bool) error {
 			share, _ := r.ShareOfCurrency.Float64()
 			line(category, r.Currency, string(r.Amount), strconv.Itoa(r.OrderCount), fmt.Sprintf("%.1f%% %s", share*100, strings.Repeat("█", int(share*24+0.5))))
 		}
+	}
+	if a.Metric == "stock.late" {
+		line(tr("Expected before today with a quantity still outstanding.", "Afhending átti að vera fyrir daginn í dag og enn er ómóttekið magn."))
 	}
 	gaps := map[string]string{
 		"unverifiedApproval":  tr("Orders without verified approval", "Pantanir án staðfests samþykkis"),
