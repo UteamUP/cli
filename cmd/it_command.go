@@ -139,16 +139,23 @@ func checkGUIDFlag(name, value string) error {
 	return nil
 }
 
-func itCommandsPath(agent string) string { return "/api/itmanagement/agents/" + agent + "/commands" }
-
-func changeITCommands(cmd *cobra.Command, newClient func() (*client.APIClient, error), agent, action string, body map[string]any) error {
+// requireSignedInPerson gives an API key a clear answer before anything is sent. The backend decides.
+func requireSignedInPerson(action string) error {
 	token, err := auth.LoadToken()
 	if err != nil || token == nil || !token.IsValid() {
 		return errors.New("not signed in. Run \"uteamup login\" first")
 	}
-	// The backend decides. This only gives an API key a clear answer before anything is sent.
 	if !token.IsUserSession() {
-		return errors.New("a signed-in person must do this. An API key cannot approve or block. Run \"uteamup login\"")
+		return fmt.Errorf("a signed-in person must do this. An API key cannot %s. Run \"uteamup login\"", action)
+	}
+	return nil
+}
+
+func itCommandsPath(agent string) string { return "/api/itmanagement/agents/" + agent + "/commands" }
+
+func changeITCommands(cmd *cobra.Command, newClient func() (*client.APIClient, error), agent, action string, body map[string]any) error {
+	if err := requireSignedInPerson("approve or block"); err != nil {
+		return err
 	}
 	api, err := newClient()
 	if err != nil {
