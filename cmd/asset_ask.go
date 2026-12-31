@@ -41,7 +41,7 @@ type assetAskCitation struct {
 	Excerpt              string    `json:"excerpt"`
 	PageNumber           *int      `json:"pageNumber"`
 	RevisionNumber       *int      `json:"revisionNumber"`
-	SourceUpdatedAtUTC   time.Time `json:"sourceUpdatedAtUtc"`
+	SourceUpdatedAtUTC   string `json:"sourceUpdatedAtUtc"`
 	RequiresVisualReview bool      `json:"requiresVisualReview"`
 }
 
@@ -303,9 +303,7 @@ func (a *assetAskAnswer) print(w io.Writer, r *assetAskRequest) error {
 		} else {
 			fmt.Fprintf(&b, "[%s] Latest repair: %s", plainTableText(c.SourceID), plainTableText(c.Title))
 		}
-		if !c.SourceUpdatedAtUTC.IsZero() {
-			fmt.Fprintf(&b, ", %s UTC", c.SourceUpdatedAtUTC.UTC().Format("2006-01-02 15:04"))
-		}
+		b.WriteString(sourceDate(c.SourceUpdatedAtUTC))
 		b.WriteString("\n")
 		if c.RequiresVisualReview {
 			b.WriteString("Check the original page. This text may be missing figures or contain reading errors.\n")
@@ -352,6 +350,17 @@ func quoteSource(b *strings.Builder, text string) {
 	for _, line := range strings.Split(strings.Trim(text, "\n"), "\n") {
 		b.WriteString("  | " + plainTableText(line) + "\n")
 	}
+}
+
+// sourceDate reads the API's UTC time, which can arrive without a zone. An unreadable date
+// must not hide the source, so it is reported as unknown.
+func sourceDate(value string) string {
+	for _, layout := range []string{time.RFC3339Nano, "2006-01-02T15:04:05.999999999"} {
+		if at, err := time.Parse(layout, value); err == nil && at.Year() > 1 {
+			return ", " + at.UTC().Format("2006-01-02 15:04") + " UTC"
+		}
+	}
+	return ", date unknown"
 }
 
 func creditText(credits int) string {

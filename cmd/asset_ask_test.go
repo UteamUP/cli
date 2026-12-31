@@ -19,7 +19,7 @@ const (
 
 const askFound = `{"assetGuid":"` + askAsset + `","answer":"E-21 Low pressure\nWARNING: isolate power\u001b[2J [S1]",
 "citations":[{"sourceId":"S1","sourceType":"Document","sourceGuid":"` + askManual + `","title":"Pump manual","route":"/documents/x#page=14","excerpt":"E-21 Low pressure\nWARNING: isolate power\u001b[2J","pageNumber":14,"revisionNumber":3,"sourceUpdatedAtUtc":"2026-12-01T10:00:00Z","requiresVisualReview":true},
-{"sourceId":"S2","sourceType":"Workorder","sourceGuid":"` + askManual + `","title":"Pump stop","route":"/workorders/x","excerpt":"Replaced seal","sourceUpdatedAtUtc":"2026-12-20T08:30:00Z"}],
+{"sourceId":"S2","sourceType":"Workorder","sourceGuid":"` + askManual + `","title":"Pump stop","route":"/workorders/x","excerpt":"Replaced seal","sourceUpdatedAtUtc":"2026-12-20T08:30:00.1234567"}],
 "unreadManuals":[{"documentGuid":"` + askManual + `","title":"Drive","revisionNumber":2,"unreadPages":null,"estimatedCredits":null},{"documentGuid":"` + askManual + `","title":"Valve","revisionNumber":1,"unreadPages":12,"estimatedCredits":6}],
 "detectedCode":"E-21","photoCredits":1,"summaryCredits":2,"creditsCharged":0}`
 
