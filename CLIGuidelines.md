@@ -469,6 +469,16 @@ No command approves or rejects a draft: a person does that in the web or mobile 
 question and this rule are printed on stderr, so stdout stays parseable. The company switch is
 `workorderDraftsEnabled` in the `radio policy --file` JSON and needs `transcriptionEnabled`.
 
+### Stock desk
+
+`cmd/stock_desk.go` holds `stock desk` and `stock desk undo`. Keep these boundaries:
+
+- Never add a flag that confirms or undoes without a person in a terminal, and never output `confirmationToken`.
+- Create one `operationGuid` per batch and keep it for every question, new preview and resend.
+- Never resend `undo` without a GUID, because it could undo an earlier batch. Never resend `prepare/read`, because it costs credits.
+- Translate `questions[].code` in `deskQuestions`. The server's English text is only shown as a detail.
+- Show `PendingApproval` as waiting, never as recorded.
+
 ### Cancelling a Bugs & Features report
 
 `uteamup bugsandfeatures update-status <guid> Cancelled --expected-from-status <current status> [--note "..."]`
