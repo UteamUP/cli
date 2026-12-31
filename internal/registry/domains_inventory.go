@@ -8,6 +8,7 @@ func init() {
 		Actions: append(append([]Action{
 			stockCreateItemAction(),
 			stockDemandAction(false),
+			lotPickAction(), lotTraceAction(), lotIssueAction(),
 			{Name: "po-answers", Description: "Preview: read current replies from suppliers, latest first. No acknowledgements or changes to orders",
 				HTTPMethod: "GET", RESTPath: "po-answers", ToolName: "UteamupStockGetDeliveryAnswers",
 				RejectExtraArgs: true, DisableResponseExport: true, Flags: []FlagDef{
