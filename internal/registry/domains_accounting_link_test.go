@@ -28,7 +28,7 @@ func TestAccountingLinkReadsUseTheExactRoutes(t *testing.T) {
 		number := "PO/10 42#A&b=%"
 		req, err := runRegisteredDomainCommand(t, "accounting-link", "find", kind, number)
 		if err != nil || len(req) != 1 || req[0].method != "GET" || req[0].path != "/api/accounting-links/"+kind ||
-			len(req[0].query) != 1 || req[0].query.Get("externalNumber") != number {
+			len(req[0].query) != 1 || strings.Join(req[0].query["externalNumber"], "|") != number {
 			t.Fatalf("find %s: %+v, %v", kind, req, err)
 		}
 	}
