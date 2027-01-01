@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"text/tabwriter"
+	"time"
 
 	"github.com/uteamup/cli/internal/security"
 )
@@ -243,7 +244,17 @@ func PrintVesselPack(data json.RawMessage) error {
 		return err
 	}
 	if pack.State == "Preparing" || pack.State == "Aboard" {
-		fmt.Println("\nThe work orders are locked ashore until the pack is returned or released. The lock does not expire.")
+		fmt.Println("\nThe work orders are locked ashore until the pack is returned or released. The lock does not expire,")
+		fmt.Println("also when the pack does or the Preview is switched off.")
+	}
+	if pack.State == "Preparing" {
+		fmt.Println("NOT ready for departure. Repeat vessel pack create, or free the work with vessel pack release.")
+	}
+	if pack.State == "Aboard" {
+		fmt.Println("This is not clearance to leave port: the CLI has not verified the signature or the content.")
+		if expires, err := time.Parse(time.RFC3339, textOr(pack.ExpiresAt, "")); err == nil && time.Now().After(expires) {
+			fmt.Println("EXPIRED aboard. The ship must stop using the pack, but its work can still be returned.")
+		}
 	}
 	if len(pack.Workorders) > 0 {
 		fmt.Println()
@@ -319,7 +330,7 @@ func PrintVesselSigned(data json.RawMessage) error {
 	if err := decodeTable(json.RawMessage(signed.Manifest), &manifest); err != nil {
 		return err
 	}
-	fmt.Println("The signature was NOT verified here. Use -o json for the exact signed manifest.")
+	fmt.Println("The signature was NOT verified here, so this is not clearance to leave port. Use -o json for the exact signed manifest.")
 	rows := [][]string{
 		{"Pack:", manifest.PackGUID}, {"Vessel:", manifest.VesselName}, {"Issued:", manifest.IssuedAt},
 		{"Planned return:", manifest.PlannedReturnAt}, {"Readable aboard until:", manifest.ExpiresAt},

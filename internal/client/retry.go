@@ -135,6 +135,10 @@ func IsRetryable(err error) bool {
 	// HTTP 429 or 5xx
 	var apiErr *clierrors.APIError
 	if isAPIError(err, &apiErr) {
+		// The server says on purpose that vessel packs are not available. Asking again changes nothing.
+		if apiErr.StatusCode == http.StatusServiceUnavailable && strings.Contains(apiErr.Body, `"vessel-pack.`) {
+			return false
+		}
 		return apiErr.StatusCode == 429 || apiErr.StatusCode >= 500
 	}
 

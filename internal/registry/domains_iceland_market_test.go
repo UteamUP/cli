@@ -15,6 +15,7 @@ import (
 
 	"github.com/uteamup/cli/internal/auth"
 	"github.com/uteamup/cli/internal/client"
+	clierrors "github.com/uteamup/cli/internal/errors"
 	"github.com/uteamup/cli/internal/logging"
 )
 
@@ -93,7 +94,7 @@ func always(status int, body string) func(int, icelandRequest) (int, string) {
 	return func(int, icelandRequest) (int, string) { return status, body }
 }
 
-func wantText(t *testing.T, text string, parts ...string) {
+func wantIcelandText(t *testing.T, text string, parts ...string) {
 	t.Helper()
 	for _, part := range parts {
 		if !strings.Contains(text, part) {
@@ -118,7 +119,7 @@ func TestOutageReportShowsADraftWithMissingFigures(t *testing.T) {
 		got.Query != "afterGuid="+testPackGUID+"&month=11&year=2026" {
 		t.Errorf("unexpected request %+v", got)
 	}
-	wantText(t, out, "PREVIEW DRAFT", "cannot be submitted", "utilityTemplate", "WHOLE EVENT", "not this month's part",
+	wantIcelandText(t, out, "PREVIEW DRAFT", "cannot be submitted", "utilityTemplate", "WHOLE EVENT", "not this month's part",
 		"--after-guid 71500000-0000-4000-8000-0000000000bb")
 	rows := map[string][]string{}
 	for _, line := range strings.Split(out, "\n") {
@@ -151,7 +152,7 @@ func TestOutageReportJSONIsUnchangedAndRefusalsExplainThePreview(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected a refusal")
 	}
-	wantText(t, err.Error(), "403", "Preview is off unless")
+	wantIcelandText(t, err.Error(), "403", "Preview is off unless")
 }
 
 func TestIcelandCommandsRefuseBadInputBeforeAnyRequest(t *testing.T) {
@@ -258,7 +259,7 @@ func TestVesselPackCreateRepeatsTheSameRequestUntilAboard(t *testing.T) {
 	if !reflect.DeepEqual(body["workorderGuids"], []any{testWorkGUID, testAlertGUID}) || body["voyageLabel"] != "Túr 3" || len(body) != 5 {
 		t.Errorf("body = %v", body)
 	}
-	wantText(t, out, "Aboard", "UNKNOWN who is aboard (never reported)", "locked ashore", "1 work orders in the pack are not shown")
+	wantIcelandText(t, out, "Aboard", "not clearance to leave port", "UNKNOWN who is aboard (never reported)", "locked ashore", "1 work orders in the pack are not shown")
 }
 
 func TestVesselPackCreateStopsWithTheSameIdentity(t *testing.T) {
@@ -274,7 +275,7 @@ func TestVesselPackCreateStopsWithTheSameIdentity(t *testing.T) {
 	if err == nil || len(requests) != 1 {
 		t.Fatalf("a refusal must not be repeated: %v, %d", err, len(requests))
 	}
-	wantText(t, err.Error(), "workorder.at-sea", testPackGUID, "locked ashore")
+	wantIcelandText(t, err.Error(), "workorder.at-sea", testPackGUID, "locked ashore")
 }
 
 func TestVesselPackContactNeverReportsAnEmptyShipByAccident(t *testing.T) {
@@ -328,7 +329,7 @@ func receiptFor(request icelandRequest, state func(guid string) string) string {
 func TestVesselPackReturnSendsBatchesAndThenCloses(t *testing.T) {
 	out, requests, err := runIceland(t, "login", "json", func(n int, r icelandRequest) (int, string) {
 		if n == 2 {
-			return 503, `{}`
+			return 502, `{}`
 		}
 		return 200, receiptFor(r, func(string) string {
 			if n == 1 {
@@ -379,8 +380,8 @@ func TestVesselPackReturnNeverAcceptsAReviewByItself(t *testing.T) {
 	if err == nil || len(requests) != 1 || requests[0].Body["final"] == true {
 		t.Fatalf("the pack must stay open: %v, %d requests", err, len(requests))
 	}
-	wantText(t, err.Error(), "1 changes need a person", "not closed")
-	wantText(t, out, changeGUID(2), "NeedsReview")
+	wantIcelandText(t, err.Error(), "1 changes need a person", "not closed")
+	wantIcelandText(t, out, changeGUID(2), "NeedsReview")
 
 	_, requests, err = runIceland(t, "login", "json", review, append(args, "--accept-unapplied", changeGUID(2))...)
 	if err != nil || len(requests) != 2 {
@@ -401,8 +402,8 @@ func TestVesselPackReturnKeepsTheReceiptWhenALaterBatchFails(t *testing.T) {
 	if err == nil || len(requests) != 2 {
 		t.Fatalf("%v, %d requests", err, len(requests))
 	}
-	wantText(t, err.Error(), "changes 51 to 60 of 60", "same file", "run the same command again")
-	wantText(t, out, changeGUID(50))
+	wantIcelandText(t, err.Error(), "changes 51 to 60 of 60", "same file", "run the same command again")
+	wantIcelandText(t, out, changeGUID(50))
 }
 
 func TestVesselPackReadsShowWhatIsUnknown(t *testing.T) {
@@ -413,7 +414,7 @@ func TestVesselPackReadsShowWhatIsUnknown(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantText(t, out, "OVERDUE", "UNKNOWN who is aboard (7 in the last report", "0 aboard, reported", "--after "+testPackGUID)
+	wantIcelandText(t, out, "OVERDUE", "UNKNOWN who is aboard (7 in the last report", "0 aboard, reported", "--after "+testPackGUID)
 	if strings.Contains(out, "Jón") {
 		t.Error("crew names do not belong in the table")
 	}
@@ -423,14 +424,14 @@ func TestVesselPackReadsShowWhatIsUnknown(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantText(t, out, "NOT verified", "people-on-machine, watch-display, emergency-cards", "2027-02-08T00:00:00Z", "abc123")
+	wantIcelandText(t, out, "NOT verified", "people-on-machine, watch-display, emergency-cards", "2027-02-08T00:00:00Z", "abc123")
 
 	out, _, err = runIceland(t, "login", "table", always(200, `{"maxReturnAt":"2027-02-20T00:00:00Z","items":[{"workorderGuid":"`+testWorkGUID+`","name":"Dæla","status":1}],"truncated":true}`),
 		"vessel", "pack", "candidates", "--connector-guid", testConnectorGUID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantText(t, out, "2027-02-20T00:00:00Z", "Dæla", "More work matches")
+	wantIcelandText(t, out, "2027-02-20T00:00:00Z", "Dæla", "More work matches")
 }
 
 func TestVesselPackContentKeepsTheExactBytes(t *testing.T) {
@@ -469,7 +470,7 @@ func TestAssociationLeakCommandsFollowTheBackendRoutes(t *testing.T) {
 	if err != nil || requests[0].Method != "GET" || requests[0].Path != "/api/association/reports/"+testReportGUID+"/leak-progress" {
 		t.Errorf("progress = %+v, %v", requests, err)
 	}
-	wantText(t, out, "approved_in_progress", "InProgress")
+	wantIcelandText(t, out, "approved_in_progress", "InProgress")
 }
 
 func TestAssetImportCheckNeverShowsTheReviewToken(t *testing.T) {
@@ -489,7 +490,7 @@ func TestAssetImportCheckNeverShowsTheReviewToken(t *testing.T) {
 		if strings.Contains(out, "secret-review") || strings.Contains(out, "reviewToken") {
 			t.Errorf("%s output shows the review token:\n%s", format, out)
 		}
-		wantText(t, out, "Fiix", "Name is missing.")
+		wantIcelandText(t, out, "Fiix", "Name is missing.")
 	}
 }
 
@@ -511,6 +512,82 @@ func TestIcelandHelpSaysPreviewAndLimits(t *testing.T) {
 		if err := command.Execute(); err != nil {
 			t.Fatal(err)
 		}
-		wantText(t, out.String(), parts...)
+		wantIcelandText(t, out.String(), parts...)
 	}
+}
+
+// A 503 is a clear answer, so it is asked once, and neither kind may look like a departure.
+func TestVesselPackNeverRepeatsServiceUnavailable(t *testing.T) {
+	create := append(append([]string{}, createArgs...), "--operation-guid", testDepartureGUID)
+	send := []string{"vessel", "pack", "return", testPackGUID, "--operations-file", changesFile(t, 1)}
+	for body, reason := range map[string]string{
+		`{"code":"vessel-pack.unavailable"}`:         "database has not been updated",
+		`{"code":"vessel-pack.signing-unavailable"}`: "no signing key",
+		`{}`: "503",
+	} {
+		for _, args := range [][]string{create, send} {
+			out, requests, err := runIceland(t, "login", "table", always(503, body), args...)
+			if err == nil || len(requests) != 1 || out != "" {
+				t.Fatalf("%s: err = %v, requests = %d, out = %q", body, err, len(requests), out)
+			}
+			wantIcelandText(t, err.Error(), reason)
+		}
+		_, _, err := runIceland(t, "login", "table", always(503, body), create...)
+		wantIcelandText(t, err.Error(), "must not depart", testDepartureGUID)
+	}
+}
+
+func TestVesselPackReadsDoNotRetryADeliberate503(t *testing.T) {
+	for body, want := range map[string]bool{
+		`{"code":"vessel-pack.unavailable"}`:         false,
+		`{"code":"vessel-pack.signing-unavailable"}`: false,
+		`{}`: true,
+	} {
+		if got := client.IsRetryable(clierrors.NewAPIError(503, "503", body)); got != want {
+			t.Errorf("IsRetryable(%s) = %v, want %v", body, got, want)
+		}
+	}
+}
+
+func TestVesselPackPreviewOffStopsDeparturesButNotTheVoyageHome(t *testing.T) {
+	// The Preview goes off while the pack is being prepared: its work stays locked until it is released.
+	out, requests, err := runIceland(t, "login", "table", func(n int, _ icelandRequest) (int, string) {
+		if n == 1 {
+			return 200, packJSON("Preparing", 1)
+		}
+		return 403, ``
+	}, createArgs...)
+	if err == nil || len(requests) != 2 {
+		t.Fatalf("err = %v, requests = %d", err, len(requests))
+	}
+	wantIcelandText(t, err.Error(), "vessel pack release "+testPackGUID, "A new departure needs the Preview")
+	wantIcelandText(t, out, "NOT ready for departure", "locked ashore")
+
+	// A command for an existing pack is always sent, and a refusal does not blame the Preview.
+	for _, args := range [][]string{
+		{"vessel", "pack", "return", testPackGUID, "--final", "--declared-operation-count", "0"},
+		{"vessel", "pack", "receipt", testPackGUID},
+		{"vessel", "pack", "release", testPackGUID, "--reason", "Cannot be finished", "--confirm"},
+	} {
+		_, requests, err := runIceland(t, "login", "table", always(403, ``), args...)
+		if err == nil || len(requests) != 1 {
+			t.Fatalf("%v: err = %v, requests = %d", args, err, len(requests))
+		}
+		wantIcelandText(t, err.Error(), "stay available when the Preview is switched off")
+	}
+	_, requests, err = runIceland(t, "login", "json", always(200, packJSON("Released", 1)),
+		"vessel", "pack", "release", testPackGUID, "--reason", "Cannot be finished", "--confirm")
+	if err != nil || requests[0].Path != "/api/v1/vessel-packs/"+testPackGUID+"/release" ||
+		!reflect.DeepEqual(requests[0].Body, map[string]any{"reason": "Cannot be finished"}) {
+		t.Errorf("release = %+v, %v", requests, err)
+	}
+}
+
+func TestVesselPackExpiredStaysLockedAndReturnable(t *testing.T) {
+	pack := strings.Replace(packJSON("Aboard", 2), `"workorderCount"`, `"expiresAt":"2020-01-01T00:00:00Z","workorderCount"`, 1)
+	out, _, err := runIceland(t, "login", "table", always(200, pack), "vessel", "pack", "get", testPackGUID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantIcelandText(t, out, "EXPIRED aboard", "can still be returned", "The lock does not expire")
 }

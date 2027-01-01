@@ -119,6 +119,12 @@ func TestEveryRegisteredActionPreservesPermissionDenial(t *testing.T) {
 						}
 						return
 					}
+					if method == "apikey" && action.HumanOnly {
+						if runErr == nil || !strings.Contains(runErr.Error(), "needs a signed-in person") || requests.Load() != before || stdout != "" {
+							t.Fatalf("person-only action did not fail closed for an API key: %v", runErr)
+						}
+						return
+					}
 					wantBody := body
 					switch action.ToolName {
 					case "UteamupWorkorderClipPrepareHuman", "UteamupWorkorderClipReceiptHuman", "UteamupWorkorderClipAttachHuman":
@@ -201,6 +207,10 @@ func rbacSampleFlags(toolName, guid string) map[string]string {
 		return map[string]string{"lines-file": "[" + manualApprovedLine() + "]"}
 	case "UteamupWorkorderBulkPreview":
 		return map[string]string{"target-date": "2026-01-02", "workorder-guid": guid}
+	case "VesselPackIssue":
+		return map[string]string{"planned-return-at": "2027-02-01T08:00:00Z"}
+	case "VesselPackReturn":
+		return map[string]string{"final": "true", "declared-operation-count": "1"}
 	default:
 		return nil
 	}
