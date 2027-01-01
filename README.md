@@ -248,6 +248,37 @@ excluded. A missing delivery date cannot establish a delay. See the next 50 sour
 orders with `--page 2`. The summary covers all pages. Choose a shorter period if
 the full result exceeds the limit of 10,000 lines.
 
+## Network devices (Preview)
+
+Monitor switches, storage, UPS units and other devices that cannot run an agent.
+UteamUP never contacts a device itself. An approved server agent does, read-only,
+after someone turns on its `network` read. You need the IT Management feature, its
+Preview, and a server version with these routes.
+
+```sh
+ut it device discover 192.168.1.0/24 --reader-guid "$READER_GUID" --wait
+ut it device discovery "$JOB_GUID"
+ut it device add --name "Office NAS" --host 192.168.1.20 --reader-guid "$READER_GUID" --protocol https
+ut it device test "$DEVICE_GUID" --wait
+ut it device list
+ut it device status "$DEVICE_GUID"
+```
+
+`list` and `status` need `ITManagement.View`. The others need
+`ITManagement.Connection.Manage`. You also need access to the systems of every
+reader involved.
+
+- **Discover** only asks the reader which devices it already knows on one private
+  network, /24 or smaller. It adds nothing. A request expires after 15 minutes.
+- **Test** shows the previous status until the reader answers. Pass `--wait` to see
+  the fresh one.
+- **Unknown** means there is no fresh reading, and `statusReason` says why. It does
+  not mean that the device is healthy or down.
+- **SNMP** uses v3 with authPriv unless you choose another protocol. v1 is refused.
+  v2c sends data in plaintext and needs `--acknowledge-plaintext` and an end time in
+  `--plaintext-until`.
+- Never put a password or community in any field. No command takes one.
+
 ## Image Analysis
 
 AI-powered image analysis for bulk CMMS inventory onboarding. The CLI sends

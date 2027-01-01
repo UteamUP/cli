@@ -231,6 +231,9 @@ type Action struct {
 	PollIdentifierField  string
 	PollStatusField      string
 	PollTerminalStatuses []string
+	// pollDone replaces PollStatusField when no single status says the work is finished.
+	// It gets the action's own response and the latest read.
+	pollDone func(first, latest map[string]any) (bool, error)
 }
 
 // Domain represents an entity domain with its available actions.
@@ -904,6 +907,9 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 	if err := prepareCalendarMove(action, toolArgs); err != nil {
 		return err
 	}
+	if err := validateITDevice(action, toolArgs, time.Now()); err != nil {
+		return err
+	}
 	if err := validateSisterQuery(action, toolArgs, queryParams); err != nil {
 		return err
 	}
@@ -1191,7 +1197,13 @@ func pollUntilTerminal(
 			autobug.ReportUnmarshalError(domain.Name+"/"+action.Name+"/poll-status", err)
 			return nil, fmt.Errorf("reading polled response: %w", err)
 		}
-		if isTerminalStatus(polled[action.PollStatusField], action.PollTerminalStatuses) {
+		if action.pollDone != nil {
+			if done, err := action.pollDone(payload, polled); err != nil {
+				return nil, err
+			} else if done {
+				return next, nil
+			}
+		} else if isTerminalStatus(polled[action.PollStatusField], action.PollTerminalStatuses) {
 			return next, nil
 		}
 		logger.Debug("waiting for %s: status %v", identifier, polled[action.PollStatusField])
