@@ -228,6 +228,45 @@ override. Missing rows, unavailable references and mixed currencies prevent
 ranking. A tie returns every lowest estimate. The input row numbers start at 1.
 The result creates no budget, claim or purchase order.
 
+## Fewer IT alerts and quiet nights
+
+See which alerts disturbed most, apply suggestions in one batch and undo them,
+mute for a limited time, and decide when alerts may disturb people. You need the
+IT Management feature and a server version with these routes.
+
+```sh
+ut it noise --days 30 --top 10
+ut it noise -o json > noise.json
+ut it noise approve --summary-file noise.json --suggestion-guid "$SUGGESTION_GUID" --confirm -o json > approval.json
+ut it noise undo --approval-file approval.json --confirm
+
+ut it mute --alert-guid "$ALERT_GUID" --until 2027-02-01T08:00:00Z --confirm
+ut it oncall --schedule-guid "$SCHEDULE_GUID" --fallback-user-guid "$USER_GUID"
+
+ut it noise policy -o json > policy.json
+ut it noise policy-preview --policy-file policy.json --severity warning
+ut it noise policy-save --policy-file policy.json --confirm
+```
+
+| Command | Permissions |
+|---------|-------------|
+| `it noise`, `it noise policy-preview` | `ITManagement.View` |
+| `it noise approve`, `it noise undo` | `ITManagement.Rule.Manage` and `ITManagement.Alert.Update` |
+| `it mute` | `ITManagement.Alert.Update` |
+| `it oncall`, `it noise policy` | `ITManagement.View` and `OnCall.View` |
+| `it noise policy-save` | `ITManagement.View`, `OnCall.View` and `ITManagement.Rule.Manage` |
+
+- **Approve** takes up to 15 suggestions, or `--all`. The server checks them again
+  and skips any that no longer match, so compare `appliedCount` with what you chose.
+- **Undo** needs the token from the approval, and only the person who approved can
+  use it. Rules and alerts that were changed after the approval are left alone.
+- **Mute** takes one of `--alert-guid`, `--rule-guid` or `--fingerprint`, and always
+  ends: `--until` needs a timezone and can be at most 90 days ahead. Muted alerts
+  stay in the history and in `it noise`. Fingerprints are in the JSON output.
+- **Policy** is replaced as a whole, so edit a saved copy. Times are local to
+  `timeZoneId`, and at night only `critical` may disturb. The preview uses the
+  current time and saves nothing.
+
 ## Purchase questions (Preview)
 
 With the private preview enabled, ask a defined question using the active company.
