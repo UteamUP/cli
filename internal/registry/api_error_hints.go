@@ -1,0 +1,66 @@
+package registry
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+
+	clierrors "github.com/uteamup/cli/internal/errors"
+)
+
+// apiErrorHints says what to do about refusals whose response is only a stable code.
+// workorder.at-sea can answer any command that changes a work order.
+var apiErrorHints = map[string]string{
+	"workorder.at-sea":                    "the work order is aboard a ship and locked ashore until the pack is returned or released; see vessel pack get <packGuid>",
+	"vessel-pack.changed":                 "the pack or its work changed at the same time; run the same command again",
+	"vessel-pack.closed":                  "the pack is already returned, released or cancelled",
+	"vessel-pack.cancelled":               "this departure was cancelled and nothing is locked; correct the work orders and start again with a new --operation-guid",
+	"vessel-pack.not-aboard":              "the pack is not signed yet, or it was cancelled",
+	"vessel-pack.timer-running":           "stop the running timer on the work orders before departure",
+	"vessel-pack.workorder-not-available": "a work order is outside the vessel's scope or you may not change it; see vessel pack candidates",
+	"vessel-pack.workorder-closed":        "a work order is no longer open; see vessel pack candidates",
+	"vessel-pack.workorder-incomplete":    "a work order could not be prepared in full; open it once in the app and try again",
+	"vessel-pack.too-large":               "the work is too large for one pack; take fewer work orders",
+	"vessel-pack.return-in-past":          "the planned return must be in the future",
+	"vessel-pack.return-beyond-policy":    "the planned return is later than the company's offline limit; vessel pack candidates shows the latest date",
+	"vessel-pack.offline-disabled":        "the company has not enabled offline work",
+	"vessel-pack.signing-unavailable":     "the server cannot sign packs right now",
+	"vessel-pack.operations-missing":      "the server does not hold the declared number of changes; send the remaining changes before --final",
+	"vessel-pack.operations-unsettled":    "some changes are still being entered; run the same command again",
+	"vessel-pack.review-required":         "some changes need a person; see vessel pack receipt, then name each one you accept with --accept-unapplied",
+	"vessel-pack.too-many-operations":     "a pack holds at most 5000 changes",
+}
+
+// explainAPIError keeps the original error and appends what the caller can do about it.
+func explainAPIError(action Action, err error) error {
+	var apiErr *clierrors.APIError
+	if !errors.As(err, &apiErr) {
+		return err
+	}
+	var refusal struct {
+		Code string `json:"code"`
+	}
+	_ = json.Unmarshal([]byte(apiErr.Body), &refusal)
+	if hint := apiErrorHints[refusal.Code]; hint != "" {
+		return fmt.Errorf("%w\n%s", err, hint)
+	}
+	if refusal.Code == "" && action.DeniedHint != "" &&
+		(apiErr.StatusCode == http.StatusForbidden || apiErr.StatusCode == http.StatusNotFound) {
+		return fmt.Errorf("%w\n%s", err, action.DeniedHint)
+	}
+	return err
+}
+
+// omitResponseFields removes root fields from an object response without touching the other values.
+func omitResponseFields(data json.RawMessage, fields []string) (json.RawMessage, error) {
+	var object map[string]json.RawMessage
+	if err := json.Unmarshal(data, &object); err != nil {
+		// Never fall back to the original: it may hold what must be left out.
+		return nil, fmt.Errorf("reading response: %w", err)
+	}
+	for _, field := range fields {
+		delete(object, field)
+	}
+	return json.Marshal(object)
+}
