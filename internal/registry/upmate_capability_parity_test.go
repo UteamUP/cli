@@ -10,6 +10,7 @@ func TestEnabledUpmateCapabilitiesHaveCLIRegistrations(t *testing.T) {
 		"UteamupIoTTelemetryPoints",
 		"UteamupIoTRulesList",
 		"UteamupITManagementDashboard",
+		"UteamupITManagementUpcoming",
 		"UteamupITManagementAlertsList",
 		"UteamupITManagementAlertGet",
 		"UteamupITManagementAlertAcknowledge",

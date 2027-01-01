@@ -69,6 +69,19 @@ func init() {
 				RESTPath:    "dashboard",
 			},
 			{
+				Name:        "upcoming",
+				Description: "List disks that fill up, certificates and keys that expire, backups that fail and systems that lose support, soonest first",
+				ToolName:    itUpcomingTool,
+				HTTPMethod:  "GET",
+				RESTPath:    "upcoming",
+				Flags: []FlagDef{
+					{Name: "group", Description: "disks, certificates (also keys) or backups (also support); default: everything", Type: "string", AllowedValues: []string{"disks", "certificates", "backups"}},
+					{Name: "from", BodyName: "fromUtc", Description: "Only what falls due from this UTC date or time; problems that exist now count as due now", Type: "string"},
+					{Name: "to", BodyName: "toUtc", Description: "Only what falls due before this UTC date or time", Type: "string"},
+				},
+				renderTable: renderITUpcoming,
+			},
+			{
 				Name:        "alerts",
 				Description: "List IT alerts with state, severity, source, asset and time filters",
 				ToolName:    "UteamupITManagementAlertsList",
