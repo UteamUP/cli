@@ -94,6 +94,9 @@ func TestEveryRegisteredActionPreservesPermissionDenial(t *testing.T) {
 						if action.ToolName == "UteamupStockDemandDraftsHuman" && flag.Name == "review" {
 							value = strings.Repeat("a1", 32)
 						}
+						if flag.Timestamp {
+							value = "2027-01-10T08:00:00Z"
+						}
 						if flag.StrongETag {
 							value = `"rbac-version"`
 						}
