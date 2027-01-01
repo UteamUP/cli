@@ -125,6 +125,32 @@ always belongs to the asset. On `ut manual receipt "$REVIEW_GUID"`, read
 `emptyStock.maturity` and `knowledgeHistoryMaturity` separately from the
 direct import. A stock receipt requires the human reviewer's access.
 
+## Place a folder of documents (Preview)
+
+The `DocumentPlacementPreview` switch starts off. Run the command with
+`--dry-run` first. It shows which files would be uploaded and changes nothing.
+
+```sh
+ut document place ./manuals --dry-run
+ut document place ./manuals
+```
+
+The second command uploads the files and lists a suggested asset for each one,
+with the reason. Files with content that is already stored are not uploaded
+again. Supported files are PDF, JPEG, PNG and WebP up to 25 MB, and DOCX, XLSX,
+CSV and TXT up to 15 MB, at most 100 at a time. Use `--recursive` for
+subfolders. If an upload is not confirmed, run the same command again. For
+large files on a slow connection, raise `requestTimeout` in the profile.
+
+AI reads a first page only when you set a limit, for example
+`--max-credits-per-file 10`. The price is shown before the request. If it is
+above your limit, nothing is uploaded or read. Only files without a match and
+without an earlier read are sent.
+
+The command cannot approve. A signed-in person reviews the suggestions at
+`/documents/pending` in the web app. A `validUntil` date is a suggestion until
+that person confirms it.
+
 ## Sister machines (Preview)
 
 `ut asset sisters "$ASSET_GUID"` returns up to 20 active machines with
