@@ -397,7 +397,7 @@ func TestStockDeskUndo(t *testing.T) {
 	undone := deskReply{body: strings.Replace(deskRecorded(deskApplied).body, `"lines"`, `"undoneAtUtc":"2026-12-31T12:05:00Z","lines"`, 1)}
 
 	f := newDeskFixture(t, undone)
-	if err := f.run("y\n", "undo"); err != nil || f.routes() != "undo" || len(f.calls[0].body) != 0 || !strings.HasPrefix(f.out.String(), "Undone.") {
+	if err := f.run("y\n", "undo"); err != nil || f.routes() != "undo" || f.calls[0].body == nil || f.calls[0].body["operationGuid"] != nil || !strings.HasPrefix(f.out.String(), "Undone.") {
 		t.Errorf("latest: %v, %+v, %s", err, f.calls, f.out.String())
 	}
 
