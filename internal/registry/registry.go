@@ -220,6 +220,9 @@ type Action struct {
 	// DisableResponseExport prevents the profile-level JSON export feature
 	// from persisting secret-bearing responses such as transfer challenges.
 	DisableResponseExport bool
+	// renderTable replaces the generic table for responses whose nested lists or null
+	// values it would cut short or leave blank. JSON and YAML output stay as received.
+	renderTable func(io.Writer, json.RawMessage) error
 	// PollWaitFlag names a LocalOnly boolean flag that turns an action which queues
 	// background work into a blocking one. After the action's own call returns, the CLI
 	// re-reads the queued record until PollStatusField holds one of
@@ -904,6 +907,9 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 	if err := prepareCalendarMove(action, toolArgs); err != nil {
 		return err
 	}
+	if err := prepareITUpcoming(action, toolArgs); err != nil {
+		return err
+	}
 	if err := validateSisterQuery(action, toolArgs, queryParams); err != nil {
 		return err
 	}
@@ -1109,6 +1115,9 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 	}
 
 	format := output.ParseFormat(*outputFormat)
+	if action.renderTable != nil && format == output.FormatTable {
+		return action.renderTable(os.Stdout, result)
+	}
 	return output.Print(format, result)
 }
 
