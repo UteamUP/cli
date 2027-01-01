@@ -173,8 +173,8 @@ func TestWorkorderCompleteUsesGuidOnlyStatusFreeContract(t *testing.T) {
 		if len(action.Args) != 1 || action.Args[0].Name != "workorderGuid" || action.Args[0].Type != "uuid" {
 			t.Fatalf("complete args = %+v, want one workorderGuid uuid", action.Args)
 		}
-		if len(action.Flags) != 4 {
-			t.Fatalf("complete flags = %+v, want exactly idempotency-key, completed-at, report-json and from-json", action.Flags)
+		if len(action.Flags) != 5 {
+			t.Fatalf("complete flags = %+v, want exactly idempotency-key, completed-at, report-json, resolve-linked-alert and from-json", action.Flags)
 		}
 		for _, flag := range action.Flags {
 			if flag.Name == "status" || flag.BodyName == "status" || flag.QueryName != "" {
@@ -195,6 +195,10 @@ func TestWorkorderCompleteUsesGuidOnlyStatusFreeContract(t *testing.T) {
 			case "report-json":
 				if !flag.JSONFile || flag.Type != "string" || flag.BodyName != "report" || flag.HeaderName != "" {
 					t.Fatalf("report-json = %+v, want a JSON file sent as the report body field", flag)
+				}
+			case "resolve-linked-alert":
+				if flag.BodyName != "resolveLinkedAlert" || flag.Type != "bool" || flag.Default != nil {
+					t.Fatalf("resolve-linked-alert = %+v, want an opt-in body field that is absent by default", flag)
 				}
 			case "from-json":
 				if !flag.RootJSONObjectFile || flag.Type != "string" || flag.BodyName != "" || flag.HeaderName != "" {
@@ -313,20 +317,7 @@ func TestWorkorderDomainHasQuickCloseAction(t *testing.T) {
 // so `ut workorder list --asset-guid <guid>` scopes to one asset's work orders —
 // the watch NFC → asset → its workorders flow.
 func TestWorkorderListHasAssetGuidFlag(t *testing.T) {
-	d := findDomain("workorder")
-	if d == nil {
-		t.Fatal("expected workorder domain to be registered")
-	}
-	var list *Action
-	for i := range d.Actions {
-		if d.Actions[i].Name == "list" {
-			list = &d.Actions[i]
-			break
-		}
-	}
-	if list == nil {
-		t.Fatal("expected list action on the workorder domain")
-	}
+	list := findDomainAction(t, "workorder", "list")
 
 	var f *FlagDef
 	for i := range list.Flags {

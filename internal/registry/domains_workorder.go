@@ -7,6 +7,11 @@ func init() {
 		Description: "Manage work orders",
 		Actions: append([]Action{
 			workorderRepeatCheck(),
+			workorderWaitingList(),
+			workorderWaitingSet(),
+			workorderWaitingResolve(),
+			workorderPack(),
+			workorderReadiness(),
 			workorderMovePreview(),
 			workorderMoveConfirmation("apply", "UteamupWorkorderBulkApplyHuman", "Apply only the unchanged work orders from your preview"),
 			workorderMoveConfirmation("undo", "UteamupWorkorderBulkUndoHuman", "Restore only unchanged work orders from your applied batch"),
@@ -127,6 +132,9 @@ func init() {
 					{Name: "report-json", BodyName: "report", JSONFile: true, Type: "string",
 						Description: "JSON file with the close-out report filed in the same step: description (required), closeOutNotes, reportDate, " +
 							"timeSpent, costIncurred, additionalWorkerGuids, externalWorkerEmails (at most 10), notifyExternalWorkers, meterReadingSkipReason"},
+					{Name: "resolve-linked-alert", BodyName: "resolveLinkedAlert", Type: "bool",
+						Description: "Also ask to resolve the IoT alert the workorder came from. Needs IOT.Update. The completion stands even if the alert stays open; " +
+							"the alert is read again and its actual status is printed"},
 					jsonFlag(),
 				},
 			},
@@ -155,6 +163,8 @@ func init() {
 				ToolName:    "UteamupWorkorderCreate",
 				MCPOnly:     true,
 				Flags: []FlagDef{
+					{Name: planPreviewFlag, Description: "Preview only: maintenance plan line GUID to read list minutes and earlier job times for; requires --dry-run", Type: "non-empty-uuid", LocalOnly: true},
+					{Name: planPreviewDryRunFlag, Description: "Preview the --from-plan line without creating anything; combines only with --check-list-guids and --task-list-guids", Type: "bool", LocalOnly: true},
 					{Name: "check-list-guids", BodyName: "checkListGuids", Description: "Selected checklist GUIDs", Type: "stringSlice"},
 					{Name: "task-list-guids", BodyName: "taskListGuids", Description: "Selected task list GUIDs", Type: "stringSlice"},
 					{Name: "estimated-minutes", BodyName: "estimatedMinutes", Description: "Whole minutes from 1 to 525600", Type: "int"},
