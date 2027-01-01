@@ -1274,6 +1274,27 @@ func (c *APIClient) SelectedTenantGUID() (string, error) {
 	return c.tenantGUID(token), nil
 }
 
+// UserSessionOrigin returns the API origin of a signed-in person with a selected tenant. Personal
+// endpoints accept nobody else, so an API key or MCP token is refused here without a request.
+func (c *APIClient) UserSessionOrigin() (string, error) {
+	token, err := auth.LoadTokenForOrigin(c.baseURL, c.profile)
+	if err != nil {
+		return "", clierrors.NewAuthError("loading token", err)
+	}
+	if token == nil || !token.IsValid() {
+		return "", &clierrors.NotAuthenticatedError{}
+	}
+	if !token.IsUserSession() || auth.IsAPIKeyPrincipal(token) {
+		return "", clierrors.NewAuthError("this command is personal and does not accept an API key, sign in as yourself with ut login", nil)
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.tenantGUID(token) == "" {
+		return "", clierrors.NewAuthError("no company is selected, choose one with ut tenant select", nil)
+	}
+	return token.APIOrigin, nil
+}
+
 func (c *APIClient) tenantGUID(token *auth.TokenData) string {
 	if c.tenant != "" {
 		return c.tenant
