@@ -345,6 +345,10 @@ func validateITQuietPolicy(args map[string]any) error {
 	return nil
 }
 
+func sortedKeys[V any](values map[string]V) []string {
+	return slices.Sorted(maps.Keys(values))
+}
+
 func wholeNumber(value any) (int, bool) {
 	number, ok := value.(json.Number)
 	if !ok {
