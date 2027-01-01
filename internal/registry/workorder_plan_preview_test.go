@@ -101,6 +101,18 @@ func TestWorkorderCreateRefusesUnsafePlanCombinations(t *testing.T) {
 	}
 }
 
+// A rejected definition stops every `workorder create`, not only the preview.
+func TestWorkorderCreateDefinitionStaysValidWithPlanPreview(t *testing.T) {
+	_, create := domainAction(t, "workorder", "create")
+	if err := validateActionDefinition(create); err != nil {
+		t.Fatal(err)
+	}
+	other := Action{Name: "other", ToolName: "UteamupOther", Flags: []FlagDef{{Name: planPreviewFlag, Type: "non-empty-uuid", LocalOnly: true}}}
+	if validateActionDefinition(other) == nil {
+		t.Fatal("the local GUID flag must stay limited to work order create")
+	}
+}
+
 func TestPlanPreviewWithholdsDurations(t *testing.T) {
 	const figures = `"minMinutes":31,"averageMinutes":42,"maxMinutes":63,"durationMinutes":[31,42,63]`
 	for name, test := range map[string]struct {

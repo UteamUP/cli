@@ -55,6 +55,12 @@ func addWorkorderPlanDryRun(cmd *cobra.Command, domain *Domain, create Action, f
 	}
 }
 
+// isPlanPreviewLine admits the one GUID flag that stays local: it only feeds the preview
+// request and must never become a field on a created work order.
+func isPlanPreviewLine(action Action, flag FlagDef) bool {
+	return action.ToolName == "UteamupWorkorderCreate" && flag.Name == planPreviewFlag && flag.LocalOnly
+}
+
 func planPreviewRequested(cmd *cobra.Command, args []string, create Action) (bool, error) {
 	fromPlan := cmd.Flags().Changed(planPreviewFlag)
 	dryRun, _ := cmd.Flags().GetBool(planPreviewDryRunFlag)
