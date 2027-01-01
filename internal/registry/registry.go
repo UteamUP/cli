@@ -292,7 +292,11 @@ func buildDomainCommand(domain *Domain, apiClientFactory APIClientFactory, logge
 			}
 			parent = groups[action.Group]
 		}
-		parent.AddCommand(buildActionCommand(domain, action, apiClientFactory, logger, outputFormat, export))
+		command := buildActionCommand(domain, action, apiClientFactory, logger, outputFormat, export)
+		parent.AddCommand(command)
+		if action.Group == "" {
+			groups[action.Name] = command // A later action may nest under this one.
+		}
 	}
 
 	return cmd

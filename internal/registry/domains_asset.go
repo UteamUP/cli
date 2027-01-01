@@ -17,6 +17,8 @@ func init() {
 		Description: "Manage assets and equipment inventory",
 		Actions: []Action{
 			assetSisters(),
+			assetSettings(),
+			assetSettingsDiff(),
 			assetRepairReplace(),
 			assetRepairOptions(),
 			assetReplacementBudget(),
