@@ -147,3 +147,16 @@ func TestPlanPreviewWithholdsDurations(t *testing.T) {
 		t.Fatalf("missing time = %s, %v", shaped, err)
 	}
 }
+
+// The definition is checked when a command runs, so a refusal here would stop every create.
+func TestWorkorderCreateDefinitionAllowsThePlanPreviewFlag(t *testing.T) {
+	_, create := domainAction(t, "workorder", "create")
+	if err := validateActionDefinition(create); err != nil {
+		t.Fatalf("workorder create cannot run: %v", err)
+	}
+	other := create
+	other.Flags = []FlagDef{{Name: "other", Type: "non-empty-uuid", LocalOnly: true}}
+	if err := validateActionDefinition(other); err == nil {
+		t.Error("another local-only flag that is not a boolean was accepted")
+	}
+}
