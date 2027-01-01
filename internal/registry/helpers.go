@@ -6,8 +6,8 @@ import (
 	"fmt"
 )
 
-// newRequestGUID returns a random version-4 GUID string.
-func newRequestGUID() (string, error) {
+// NewRequestGUID returns a random version-4 GUID string.
+func NewRequestGUID() (string, error) {
 	bytes := make([]byte, 16)
 	if _, err := rand.Read(bytes); err != nil {
 		return "", err
