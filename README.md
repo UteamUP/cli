@@ -940,7 +940,16 @@ ut wo search "pump"
 ut wo update 123 --status Completed
 ```
 
-#### `uteamup safety`: machines, stops, alerts and entry watches
+#### Duplicate part cards (Preview)
+
+Use `ut part merge-preview --keep-guid GUID --duplicate-guid GUID` to check the direction and read blockers.
+Add `--include-stock` only to review links to untouched items in different stores. This needs
+`StockItem.Update` in addition to the catalog permissions. No balance, store, bin or ledger entry moves.
+Only a signed-in person can confirm with `ut part merge-apply --receipt-guid GUID --confirm` within
+15 minutes. To reverse an unchanged merge, use `ut part merge-undo --receipt-guid GUID --confirm`
+with the undo receipt. Repeat `--include-stock` on both commands if the review included those links.
+
+#### `uteamup safety` machines, stops, alerts and entry watches (Preview)
 
 | Action | Usage | Permission |
 |--------|-------|------------|
