@@ -138,6 +138,30 @@ inspection suggestion needs a visible serious failure and a confirmed
 pair. The command cannot approve a relationship or create work.
 A matching model does not establish a shared fault or cause.
 
+## A machine is stopped
+
+These commands cover an operational stop. They are not the safety stop and
+never confirm a shutdown, lockout or permit.
+
+```bash
+ut asset stop-work "$ASSET_GUID" --minutes 120
+ut asset stop-add "$ASSET_GUID" --workorder "$FIRST_GUID" --workorder "$SECOND_GUID"
+ut asset stop-overview --from 2026-01-01 --to 2027-01-01
+ut workorder options "$WORKORDER_GUID" --own-stock-hours 6 --own-stock-price 0 --express-hours 3 --express-price 45000
+```
+
+`stop-work` lists work on the machine and the machines that stop with it.
+Without `--minutes` it uses the recorded expected end. Only `ready` means
+ready. `stop-add` adds nothing when the work makes the stop longer. A person
+must accept a longer stop in UteamUP. `stop-overview` starts at `--from` and
+ends before `--to`. It keeps each currency separate.
+
+`options` has an hours flag and a price flag for each of `own-stock`,
+`other-site`, `substitute`, `express` and `temporary`. Leave out what you do
+not know. Tables show missing values as `unknown`; JSON and YAML keep `null`.
+There is no command for the price of a stopped hour. A signed-in person
+records it in UteamUP.
+
 ## Last reported mobile work order counts (Preview)
 
 Run `ut sync workorder-queues` without arguments. The separate
