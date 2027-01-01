@@ -63,6 +63,8 @@ func itEventActions() []Action {
 			Group:           "events",
 			Name:            "sources-set",
 			Description:     "Replace a server's log sources at a cost you accept (needs ITManagement.Connection.Manage and an active IoT plan)",
+			// REST-only: no MCP tool changes log collection, so this ToolName is metadata.
+			ToolName:        "UteamupITManagementEventsSourcesSet",
 			HTTPMethod:      "PUT",
 			RESTPath:        "events/{agentGuid}/sources",
 			Args:            agent,
@@ -79,6 +81,8 @@ func itEventActions() []Action {
 			Group:           "events",
 			Name:            "sources-off",
 			Description:     "Stop collecting logs from a server (needs ITManagement.Connection.Manage)",
+			// REST-only, like sources-set.
+			ToolName:        "UteamupITManagementEventsSourcesOff",
 			HTTPMethod:      "PUT",
 			RESTPath:        "events/{agentGuid}/sources",
 			Args:            agent,
