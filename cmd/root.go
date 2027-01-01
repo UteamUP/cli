@@ -166,6 +166,16 @@ func registerDomainCommands() {
 		if cmd.Name() == "workorder" {
 			cmd.AddCommand(newWorkorderSheetCmd(clientFactory, &outputFormat))
 		}
+		if cmd.Name() == "project" {
+			cmd.AddCommand(newProjectHandoverCommand(clientFactory, &outputFormat, stdinIsTerminal))
+			for _, action := range cmd.Commands() {
+				// The first name keeps working and shows the same view.
+				if action.Name() == "handover-check" {
+					action.Args = cobra.ExactArgs(1)
+					action.RunE = handoverCheckRun(clientFactory, &outputFormat)
+				}
+			}
+		}
 		if cmd.Name() == "tenant" {
 			for _, action := range cmd.Commands() {
 				// Keep the existing membership list and interactive setup test.

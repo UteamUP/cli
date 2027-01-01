@@ -229,6 +229,22 @@ ut changeset propose --from-json changes.json
 
 Commands that save or ask for something are never repeated automatically. After
 a timeout or a conflict, read the group again before another attempt.
+## Hand a project over to operations (Preview)
+
+```sh
+ut project handover check <project-guid>
+ut project handover apply <project-guid>
+ut project handover apply <project-guid> --no-serial <deliverable-guid> --warranty-months 24
+```
+
+`check` changes nothing. It shows serial numbers, planned maintenance and what is
+left to settle. `project handover-check` still works and shows the same view.
+
+`apply` lists each machine with its delivery date and serial number, and sends
+nothing until you type `yes`. Machines go in groups of up to 25. A stopped machine
+is left as it was, with the reason, and running the command again is safe. Sign in
+as a person in a terminal: an API key, pipe or script cannot hand over machines.
+The handover is finished only when the command says `Handover complete.`
 
 ## Browse attached manuals
 
