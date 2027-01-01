@@ -102,7 +102,7 @@ type FlagDef struct {
 	// It is stronger than Required, which only proves that the flag was passed.
 	MustBeTrue bool
 	// LocalOnly keeps a parsed flag entirely inside the CLI. It is used for
-	// explicit safety confirmations that must never become API request fields.
+	// safety confirmations and evidence paths that must never become API request fields.
 	LocalOnly bool
 	// StrongETag accepts the opaque token returned by an API response and sends
 	// it as one validated, quoted strong ETag header value.
@@ -542,7 +542,7 @@ func validateActionDefinition(action Action) error {
 				)
 			}
 		}
-		if flag.LocalOnly && (flag.Type != "bool" || flag.BodyName != "" ||
+		if flag.LocalOnly && ((flag.Type != "bool" && !isEvidencePath(action, flag)) || flag.BodyName != "" ||
 			flag.HeaderName != "" || flag.QueryName != "" || flag.JSONFile ||
 			flag.RootJSONObjectFile || flag.UploadFile || flag.MirrorHeaderInBody ||
 			flag.StrongETag) {
@@ -904,14 +904,24 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 	if err := prepareCalendarMove(action, toolArgs); err != nil {
 		return err
 	}
+	if err := validateSisterQuery(action, toolArgs, queryParams); err != nil {
+		return err
+	}
 	if err := validateRepairReview(action, toolArgs); err != nil {
 		return err
+	}
+	bundle, bundleErr := prepareWarrantyBundle(cmd, action, args, apiClient)
+	if bundleErr != nil {
+		return bundleErr
 	}
 	if err := validateCreditRequestAnswer(action, toolArgs); err != nil {
 		return err
 	}
 	if action.ToolName == "UteamupPartSubstitutes" && queryParams["reviewGuid"] != nil && queryParams["assetGuid"] == nil {
 		return fmt.Errorf("--manual-review-guid requires --asset-guid")
+	}
+	if action.ToolName == "UteamupPartMergePreview" && strings.EqualFold(fmt.Sprint(toolArgs["keepGuid"]), fmt.Sprint(toolArgs["duplicateGuid"])) {
+		return fmt.Errorf("choose two different part GUIDs for --keep-guid and --duplicate-guid")
 	}
 	if err := validateWorkorderMoveAction(action, toolArgs); err != nil {
 		return err
@@ -921,6 +931,13 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 	}
 	if err := validateStockDemandRequest(action, toolArgs); err != nil {
 		return err
+	}
+	if domain.Name == "camera" {
+		payload, clipErr := cameraPayload(action, toolArgs, queryParams)
+		if clipErr != nil {
+			return clipErr
+		}
+		toolArgs = payload
 	}
 	if err := validateManualRequest(action, toolArgs); err != nil {
 		return err
@@ -1004,7 +1021,9 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 			summary, _ := json.Marshal(map[string]any{"path": downloadOutputPath, "bytes": written})
 			return output.Print(output.ParseFormat(*outputFormat), summary)
 		}
-		if domain.Name == "vendor" && uploadPath != "" && uploadField == "logoFile" {
+		if domain.Name == "camera" && httpMethod == "POST" {
+			result, err = apiClient.CallWorkorderClipStep(ctx, restPath, toolArgs, uploadPath)
+		} else if domain.Name == "vendor" && uploadPath != "" && uploadField == "logoFile" {
 			fields, formErr := vendorLogoFields(toolArgs)
 			if formErr != nil {
 				return formErr
@@ -1024,6 +1043,15 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 		if err != nil {
 			return err
 		}
+	}
+
+	if bundle != nil {
+		written, bundleErr := bundle.write(result)
+		if bundleErr != nil {
+			return bundleErr
+		}
+		summary, _ := json.Marshal(map[string]any{"path": bundle.output, "bytes": written, "reviewRequired": true, "submitted": false, "maturity": "Preview"})
+		return output.Print(output.ParseFormat(*outputFormat), summary)
 	}
 
 	if action.PollWaitFlag != "" {

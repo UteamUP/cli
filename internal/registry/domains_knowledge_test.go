@@ -26,19 +26,24 @@ func TestKnowledgeDomainWired(t *testing.T) {
 
 	// Every action maps to the exact backend MCP tool method name.
 	expected := map[string]string{
-		"move-relative": "UteamupKnowledgeArticleMoveRelative",
-		"publish":       "UteamupKnowledgeArticlePublish",
-		"submit-review": "UteamupKnowledgeArticleSubmitReview",
-		"list":          "UteamupKnowledgeArticleList",
-		"get":           "UteamupKnowledgeArticleGet",
-		"create":        "UteamupKnowledgeArticleCreate",
-		"update":        "UteamupKnowledgeArticleUpdate",
-		"delete":        "UteamupKnowledgeArticleDelete",
-		"search":        "UteamupKnowledgeArticleSearch",
-		"search-misses": "UteamupKnowledgeArticleSearchMisses",
-		"linked":        "UteamupKnowledgeArticleGetLinked",
-		"link":          "UteamupKnowledgeArticleLinkEntity",
-		"unlink":        "UteamupKnowledgeArticleUnlinkEntity",
+		"it":              "UteamupKnowledgeArticleIt",
+		"it-links":        "UteamupKnowledgeArticleItLinks",
+		"it-link-preview": "UteamupKnowledgeArticleItLinkPreview",
+		"it-link":         "UteamupKnowledgeArticleItLink",
+		"it-unlink":       "UteamupKnowledgeArticleItUnlink",
+		"move-relative":   "UteamupKnowledgeArticleMoveRelative",
+		"publish":         "UteamupKnowledgeArticlePublish",
+		"submit-review":   "UteamupKnowledgeArticleSubmitReview",
+		"list":            "UteamupKnowledgeArticleList",
+		"get":             "UteamupKnowledgeArticleGet",
+		"create":          "UteamupKnowledgeArticleCreate",
+		"update":          "UteamupKnowledgeArticleUpdate",
+		"delete":          "UteamupKnowledgeArticleDelete",
+		"search":          "UteamupKnowledgeArticleSearch",
+		"search-misses":   "UteamupKnowledgeArticleSearchMisses",
+		"linked":          "UteamupKnowledgeArticleGetLinked",
+		"link":            "UteamupKnowledgeArticleLinkEntity",
+		"unlink":          "UteamupKnowledgeArticleUnlinkEntity",
 		// Reviewed Location relations (domains_location_knowledge.go).
 		"location-link":   "UteamupLocationKnowledgeLink",
 		"location-unlink": "UteamupLocationKnowledgeUnlink",
@@ -53,6 +58,24 @@ func TestKnowledgeDomainWired(t *testing.T) {
 	for name, tool := range expected {
 		if got[name] != tool {
 			t.Errorf("action %q tool = %q, want %q", name, got[name], tool)
+		}
+	}
+}
+
+func TestKnowledgeITUsesOneExplicitTarget(t *testing.T) {
+	const id = "f9fb3680-f327-43da-a182-00672149a1ec"
+	for _, kind := range []string{"resource", "alert", "account", "workorder"} {
+		requests, err := runRegisteredDomainCommand(t, "knowledge", "it", kind, id)
+		if err != nil || len(requests) != 1 || requests[0].method != "GET" ||
+			requests[0].path != "/api/itmanagement/knowledge/"+kind+"/"+id ||
+			len(requests[0].query) != 0 || len(requests[0].body) != 0 {
+			t.Fatal("wrong IT target", kind, err)
+		}
+	}
+	for _, args := range [][]string{{"all", id}, {"alert", "12"}, {"alert", emptyUUIDValue}, {"resource", id, "more"}, {"workorder", emptyUUIDValue}, {"workorder", "WO-124"}} {
+		requests, err := runRegisteredDomainCommand(t, "knowledge", append([]string{"it"}, args...)...)
+		if err == nil || len(requests) != 0 {
+			t.Fatal("invalid IT query was sent")
 		}
 	}
 }

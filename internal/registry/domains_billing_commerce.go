@@ -4,9 +4,21 @@ func init() {
 	Register(&Domain{
 		Name:        "billing",
 		Aliases:     []string{"commerce", "tenant-billing"},
-		Description: "Read the provider-neutral tenant billing context, catalog, agreements, orders, and legal invoices",
+		Description: "Read tenant billing records or review time omitted from a service billing draft",
 		APIPath:     "/api/billing",
 		Actions: []Action{
+			{
+				Name:         "missing",
+				Description:  "Preview: check a draft service billing run for unapproved or non-billable time and completed jobs without time. Read only. Check warranty and existing charges before acting.",
+				ToolName:     "UteamupServiceBillingMissing",
+				HTTPMethod:   "GET",
+				RESTBasePath: "/api/service-billing-runs",
+				RESTPath:     "{runGuid}/missing",
+				Args: []ArgDef{
+					{Name: "runGuid", Description: "Draft run GUID from service-billing list", Required: true, Type: "non-empty-uuid"},
+				},
+				RejectExtraArgs: true,
+			},
 			{
 				Name:        "context",
 				Description: "Get billing availability, currency, payment methods, and allowed actions",

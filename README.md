@@ -97,6 +97,137 @@ UPMate decisions stay on their original pages. After a timeout or a conflict,
 open the original record and refresh the queue before taking any further action.
 Never automate decisions or send a review version to an assistant.
 
+## Browse attached manuals
+
+When direct manual import is enabled, choose the asset and inspect the
+current versions. This lookup costs no credits. Only accessible files on
+the selected asset are listed, in pages of up to 100.
+
+```sh
+ut manual sources --asset "$ASSET_GUID" --include-recent-sources
+ut manual sources --asset "$ASSET_GUID" --after-document-guid "$NEXT_AFTER_DOCUMENT_GUID"
+```
+
+Copy `nextAfterDocumentGuid` from the preceding response. Stop when
+`truncated` is false. If the last document is no longer available, start
+again on the first page. Use `--include-recent-sources` to resume your own
+reviews with files on other pages. The extra `recentSources` references
+apply only to those reviews. Confirm each selected document and version
+before requesting a read. Price estimates and same-model reuse are separate
+Preview options.
+
+In `ut manual selection "$REVIEW_GUID"`, look for
+`emptyStockMaturity: "Preview"` and a permitted location in `stockLocations`.
+Only a signed-in reviewer can choose that extra step. Use the chosen
+`stockGuid`, `initialQuantity: 0` and `confirmed: true` in the product line's
+`emptyStock` object. Omit the object for a direct import. The manual quantity
+always belongs to the asset. On `ut manual receipt "$REVIEW_GUID"`, read
+`emptyStock.maturity` and `knowledgeHistoryMaturity` separately from the
+direct import. A stock receipt requires the human reviewer's access.
+
+## Sister machines (Preview)
+
+`ut asset sisters "$ASSET_GUID"` returns up to 20 active machines with
+the same recorded manufacturer and model. To compare a single machine,
+supply `--candidate-guid`. For another page, use `--after` with nextAfter
+and the original filters. Do not combine these two selectors.
+
+Only Confirmed indicates a pair reviewed by a person. The optional
+`--failure-guid` is a specific failure on the source machine. An
+inspection suggestion needs a visible serious failure and a confirmed
+pair. The command cannot approve a relationship or create work.
+A matching model does not establish a shared fault or cause.
+
+## Last reported mobile work order counts (Preview)
+
+Run `ut sync workorder-queues` without arguments. The separate
+`OfflineSyncCounts` switch starts off. The result is limited to your own
+last reports from the past 24 hours. Check `observedAtUtc` and
+`receivedAtUtc` for each login. Two logins can describe the same phone
+or work order. Keep them separate. An empty list means unknown.
+`changes` already includes `conflicts` and `failed`. A reported zero
+applies to that observation only. The command cannot start a sync,
+change a queue or establish whether a device is online.
+
+## Recordings on work orders (Preview)
+
+The optional `WorkorderClips` switch starts off. The camera commands handle
+existing silent recordings. They never start a remote camera or use AI.
+
+```sh
+ut camera list --workorder-guid "$WORKORDER_GUID" --asset-guid "$ASSET_GUID"
+```
+
+Provide at least one of those filters. For more than 25 entries, repeat the
+same filters with `--after` and the preceding `nextAfter`. The list returns
+metadata without downloading any video.
+
+Keep a private `capture.json` for each recording. Include exactly
+`operationGuid` (a new UUID), `tenantGuid`, `actorGuid`, `workorderGuid`,
+`assetGuid`, `capturedAtUtc` (an ISO UTC timestamp), `wasRunning` (the
+operator's true or false observation), `sourceSha256` (64 lowercase hex
+digits for the original file) and `confirmed` (true after review).
+Keep the file and operation ID unchanged during recovery.
+
+Use a streamable MP4 of up to ten seconds and 24 MiB, with one H.264 or
+HEVC video track. Record with audio disabled. This first confirmation saves
+a document under normal tenant document permissions.
+
+```sh
+ut camera clip-prepare --capture-file capture.json --video silent.mp4 --confirm
+```
+
+After a timeout, check the original operation before doing anything else.
+
+```sh
+ut camera clip-receipt --capture-file capture.json
+```
+
+An `Uploaded` response means the document exists. Review the returned
+document and version GUIDs, the work order and the asset before linking.
+
+```sh
+ut camera clip-add --capture-file capture.json --document-guid "$DOCUMENT_GUID" \
+  --version-guid "$VERSION_GUID" --confirm
+```
+
+Only a `Linked` receipt confirms both links. Do not resend the file, choose
+a new key or reattach the document automatically after an uncertain result.
+
+## Repair, overhaul or replace (Preview)
+
+With WarrantyRecovery enabled, use `ut asset repair-replace ASSET_GUID --years 5`
+to inspect recorded repairs and the current replacement plan. To calculate
+a comparison without saving a decision, run
+
+```sh
+ut asset repair-options "$ASSET_GUID" --years 5 --rows-file options.json
+```
+
+The same period of 1–10 years applies to past records and future estimates.
+This example deliberately leaves some costs unknown.
+
+```json
+[
+  {"option":"Repair","cost":"Repairs","source":"History"},
+  {"option":"Overhaul","cost":"Initial","source":"Estimate","amount":520000,"currency":"ISK"},
+  {"option":"Replace","cost":"Initial","source":"Plan","planGuid":"b5d58021-8a76-4911-88e3-b5c103f8a907"}
+]
+```
+
+Use the plan GUID returned for this asset. Include one row for each known
+cost for each of `Repair`, `Overhaul` and `Replace`. Use `Initial` for the
+purchase and labour, `Repairs` for later maintenance excluding the initial
+job, `Energy` and `Downtime` for running costs, and `Disposal` only for
+replacement. Each estimate covers the entire period in one active currency.
+Enter zero only when you know that the cost is zero.
+
+`History` is optional and projects prior recorded repairs once for the repair
+option. `Plan` uses the active replacement estimate. Neither accepts an amount
+override. Missing rows, unavailable references and mixed currencies prevent
+ranking. A tie returns every lowest estimate. The input row numbers start at 1.
+The result creates no budget, claim or purchase order.
+
 ## Purchase questions (Preview)
 
 With the private preview enabled, ask a defined question using the active company.

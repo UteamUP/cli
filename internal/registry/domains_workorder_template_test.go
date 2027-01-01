@@ -99,6 +99,21 @@ func TestWorkorderTemplateDomainHasApprovedActiveRead(t *testing.T) {
 	}
 }
 
+func TestWorkorderTemplateListWorkerPickerIsExplicit(t *testing.T) {
+	action := findDomainAction(t, "workorder-template", "list")
+	picker := findFlag(action, "worker-picker")
+	if picker == nil || picker.BodyName != "workerPicker" || picker.Type != "bool" || picker.Default != nil || picker.Required {
+		t.Fatalf("worker picker must be opt-in: %+v", picker)
+	}
+	filter := findFlag(action, "name-filter")
+	if filter == nil || filter.BodyName != "nameFilter" || filter.Type != "string" || filter.Default != nil || filter.Required {
+		t.Fatalf("invalid name filter: %+v", filter)
+	}
+	if action.ToolName != "UteamupWorkorderTemplateList" || action.MCPOnly {
+		t.Fatalf("must use the existing paginated REST collection, got %+v", action)
+	}
+}
+
 // The list action filters by project ownership. Without --project-guid the
 // general library is listed, which excludes workorder templates owned by a
 // project template; with it, only that project's or project template's own

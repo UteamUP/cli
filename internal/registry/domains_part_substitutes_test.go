@@ -28,7 +28,8 @@ func TestPartSubstitutesDoesNotChangeCatalogOrStock(t *testing.T) {
 		t.Fatal("expected explicit review on one asset", err)
 	}
 	for _, args := range [][]string{{"12"}, {emptyUUIDValue}, {part, "--asset-guid", emptyUUIDValue}, {part, asset},
-		{part, "--manual-review-guid", review}, {part, "--asset-guid", asset, "--manual-review-guid", emptyUUIDValue}} {
+		{part, "--manual-review-guid", review}, {part, "--asset-guid", asset, "--manual-review-guid", emptyUUIDValue},
+		{part, "--asset-guid", asset, "--approve"}, {part, "--asset-guid", asset, "--withdraw"}} {
 		req, err := runRegisteredDomainCommand(t, "part", append([]string{"substitutes"}, args...)...)
 		if err == nil || len(req) != 0 {
 			t.Error("invalid selection reached the server")

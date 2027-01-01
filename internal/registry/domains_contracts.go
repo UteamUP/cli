@@ -271,7 +271,7 @@ func init() {
 		Aliases:     []string{"warranties"},
 		APIPath:     "/api/warranties",
 		Description: "Manage warranties",
-		Actions: append(withRecordArchive(crudActions("Warranty"), "warranty", "warranties", "Warranty.Delete"), warrantyFindMoney(), Action{
+		Actions: append(withRecordArchive(crudActions("Warranty"), "warranty", "warranties", "Warranty.Delete"), warrantyFindMoney(), warrantyEvidence(), Action{
 			Name:        "list-for-entity",
 			Description: "List warranties linked to an inventory entity public GUID",
 			ToolName:    "UteamupWarrantyListForEntity",

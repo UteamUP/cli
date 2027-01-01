@@ -3,7 +3,19 @@ package registry
 import (
 	"encoding/hex"
 	"fmt"
+	"time"
 )
+
+func stockLastBuyAction() Action {
+	return Action{Name: "last-buy", Description: "Preview. Compare part order deadlines with stock needs. A signed-in person may compare one hypothetical date. No draft or order",
+		HTTPMethod: "GET", RESTPath: "last-buy", ToolName: "UteamupStockLastBuy",
+		RejectExtraArgs: true, DisableResponseExport: true,
+		Flags: []FlagDef{
+			{Name: "months", Type: "int", Default: 6, Description: "Calendar months of known demand, 1 to 6"},
+			{Name: "part-guid", BodyName: "partGuid", Type: "non-empty-uuid", Description: "Public GUID of a single part"},
+			{Name: "scenario-last-order-by", BodyName: "scenarioLastOrderBy", Type: "string", Description: "Personal scenario only, YYYY-MM-DD in UTC. Requires --part-guid. Never saved"},
+		}}
+}
 
 func stockDemandAction(draft bool) Action {
 	months := FlagDef{Name: "months", Type: "int", Default: 6, Description: "Calendar months ahead, 1 to 6"}
@@ -23,12 +35,21 @@ func stockDemandAction(draft bool) Action {
 }
 
 func validateStockDemandRequest(action Action, args map[string]any) error {
-	if action.ToolName != "UteamupStockGetDemand" && action.ToolName != "UteamupStockDemandDraftsHuman" {
+	if action.ToolName != "UteamupStockGetDemand" && action.ToolName != "UteamupStockDemandDraftsHuman" && action.ToolName != "UteamupStockLastBuy" {
 		return nil
 	}
 	months, ok := args["months"].(int)
 	if !ok || months < 1 || months > 6 {
 		return fmt.Errorf("stock demand requires --months from 1 to 6")
+	}
+	if action.ToolName == "UteamupStockLastBuy" {
+		if value, present := args["scenarioLastOrderBy"]; present {
+			date, _ := value.(string)
+			day, err := time.Parse("2006-01-02", date)
+			if err != nil || day.Year() < 2000 || day.Year() > 9998 || args["partGuid"] == nil {
+				return fmt.Errorf("use --part-guid with --scenario-last-order-by YYYY-MM-DD (2000-9998)")
+			}
+		}
 	}
 	if action.ToolName == "UteamupStockDemandDraftsHuman" {
 		review, _ := args["review"].(string)

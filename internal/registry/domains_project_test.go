@@ -37,6 +37,7 @@ func TestProjectDomainActions(t *testing.T) {
 	// The CRUD set (list/get/create/update/delete) is covered by registry_test.go.
 	expected := map[string]string{
 		"search":                           "UteamupProjectSearch",
+		"handover-check":                   "UteamupProjectHandoverCheck",
 		"my-projects":                      "UteamupProjectMyProjects",
 		"set-status":                       "UteamupProjectSetStatus",
 		"set-priority":                     "UteamupProjectSetPriority",
@@ -305,5 +306,20 @@ func TestProjectTemplateAddWorkorderTemplatesUsesModelFile(t *testing.T) {
 	if model.Name != "from-json" || model.BodyName != "model" || model.Type != "string" ||
 		!model.Required || !model.JSONFile || model.RootJSONObjectFile {
 		t.Errorf("model flag = %+v, want required --from-json JSON file sent as model", model)
+	}
+}
+
+func TestProjectHandoverCheckDoesNotCommission(t *testing.T) {
+	const project = "d981fe84-2612-4821-8040-6080205b0efe"
+	req, err := runRegisteredDomainCommand(t, "project", "handover-check", project)
+	if err != nil || len(req) != 1 || req[0].method != "GET" || len(req[0].query) != 0 || len(req[0].body) != 0 ||
+		req[0].path != "/api/projects/"+project+"/service-readiness/handover/check" {
+		t.Fatal("expected one scoped handover check", err)
+	}
+	for _, args := range [][]string{{"21"}, {emptyUUIDValue}, {project, project}, {project, "--apply"}, {project, "--warranty-months", "24"}} {
+		req, err := runRegisteredDomainCommand(t, "project", append([]string{"handover-check"}, args...)...)
+		if err == nil || len(req) != 0 {
+			t.Error("invalid selection or write flag reached the server")
+		}
 	}
 }

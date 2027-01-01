@@ -29,6 +29,13 @@ func init() {
 		// survive reseeds. list/create carry no identifier so they stay on the
 		// base path.
 		Actions: append([]Action{
+			{Name: "it", Description: "Preview published articles and match reasons for an IT resource, alert, work order or cloud billing account you can view. Check sourceLimitReached separately from hasMore",
+				ToolName: "UteamupKnowledgeArticleIt", HTTPMethod: "GET", RESTBasePath: "/api/itmanagement/knowledge",
+				RESTPath: "{kind}/{targetGuid}", RejectExtraArgs: true, DisableResponseExport: true,
+				Args: []ArgDef{
+					{Name: "kind", Type: "string", AllowedValues: []string{"resource", "alert", "account", "workorder"}, Required: true, Description: "resource, alert, account or workorder"},
+					{Name: "target-guid", BodyName: "targetGuid", Type: "non-empty-uuid", Required: true, Description: "UteamUP resource, alert, work order or billing account GUID"},
+				}},
 			// The backend lists and searches articles only through POST search (GET answers 405).
 			{Name: "list", Description: "List records", ToolName: "UteamupKnowledgeArticleList", HTTPMethod: "POST", RESTPath: "search",
 				Flags: knowledgeSearchPageFlags()},
@@ -80,7 +87,7 @@ func init() {
 					{Name: "entityGuid", Description: "Entity GUID", Required: true, Type: "string"},
 					{Name: "articleGuid", Description: "Knowledge article GUID", Required: true, Type: "string"},
 				}},
-		}, locationKnowledgeActions()...),
+		}, append(locationKnowledgeActions(), knowledgeITLinkActions()...)...),
 	})
 
 	Register(&Domain{
@@ -91,6 +98,13 @@ func init() {
 		// GUID. Integer keys remain private to EF joins in the backend.
 		Actions: append([]Action{
 			{Name: "list", Description: "List records", ToolName: "UteamupDocumentList", Flags: paginationFlags()},
+			{Name: "place", Description: "Preview exact asset matches for current document uploads or pending assignments without attaching or spending credits",
+				ToolName: "UteamupDocumentPlacePreview", HTTPMethod: "POST", RESTBasePath: "/api/documentplacement", RESTPath: "asset-preview",
+				JSONBody: true, RejectExtraArgs: true, DisableResponseExport: true,
+				Flags: []FlagDef{
+					{Name: "sources-file", BodyName: "sources", Type: "string", JSONFile: true, Required: true, Description: "Local JSON array of one to forty documentGuid and version pairs. No file content"},
+					{Name: "dry-run", Type: "bool", Required: true, MustBeTrue: true, LocalOnly: true, Description: "Review suggestions only. Nothing is placed"},
+				}},
 			{Name: "get", Description: "Get a document by GUID", ToolName: "UteamupDocumentGet", RESTPath: "by-guid/{documentGuid}", Args: documentGUIDArg()},
 			// Content dedup: resolve a stored document by the SHA-256 of its bytes so
 			// identical content is attached rather than uploaded a second time.

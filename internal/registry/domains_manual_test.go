@@ -200,7 +200,7 @@ func TestManualApprovalAndUndoRequireHumanRestAndConfirm(t *testing.T) {
 		if action.MCPOnly {
 			t.Fatal("MCP must not issue human decisions")
 		}
-		logged, _ := redactSensitiveActionValues(action, map[string]any{"assetModel": "LP-02", "idempotencyKey": manualKey, "lines": "private", "manufacturers": "private", "receiptGuid": manualAsset}, nil)
+		logged, _ := redactSensitiveActionValues(action, map[string]any{"assetModel": "LP-02", "idempotencyKey": manualKey, "lines": "private", "manufacturers": "private", "knowledgeHistory": "private", "receiptGuid": manualAsset}, nil)
 		for _, name := range action.SensitiveBodyFields {
 			if logged[name] != "[REDACTED]" {
 				t.Fatal("diagnostics disclosed decision data")
@@ -300,6 +300,24 @@ func TestManualSourceBindsBothGuidsAndReference(t *testing.T) {
 func emptyManualProductRow() string {
 	return strings.Replace(manualApprovedLine(), `"stopRequired":false`,
 		`"checkedIdentity":true,"emptyStock":{"stockGuid":"`+manualAsset+`","initialQuantity":0,"confirmed":true}`, 1)
+}
+
+func TestManualHelpSeparatesOptionalPreviewSteps(t *testing.T) {
+	domain := findDomain("manual")
+	selection := findAction(domain, "selection")
+	approve := findAction(domain, "approve")
+	receipt := findAction(domain, "receipt")
+	if selection == nil || approve == nil || receipt == nil {
+		t.Fatal("missing manual selection, approval or receipt")
+	}
+	flags := flagsToMap(approve.Flags)
+	if !strings.Contains(selection.Description, "ManualEmptyStock Preview") ||
+		!strings.Contains(flags["lines-file"].Description, "emptyStockMaturity=Preview") ||
+		!strings.Contains(flags["history-file"].Description, "Preview") ||
+		!strings.Contains(receipt.Description, "knowledgeHistoryMaturity") ||
+		!strings.Contains(receipt.Description, "emptyStock.maturity") {
+		t.Fatal("manual help must distinguish optional Preview steps from direct import")
+	}
 }
 
 func TestManualOptionalStockAndPrivateLinks(t *testing.T) {

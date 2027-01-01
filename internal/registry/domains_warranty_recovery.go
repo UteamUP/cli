@@ -38,6 +38,11 @@ func validateRepairReview(action Action, args map[string]any) error {
 	switch action.ToolName {
 	case "UteamupWarrantyFindMoney":
 		unit, max = "months", 60
+	case "UteamupAssetRepairOptions":
+		if err := validateRepairOptionInputs(args); err != nil {
+			return err
+		}
+		max = 10
 	case "UteamupAssetRepairReplace":
 		max = 10
 	case "UteamupAssetReplacementBudget":
