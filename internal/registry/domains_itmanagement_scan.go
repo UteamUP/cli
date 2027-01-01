@@ -35,6 +35,8 @@ func itScanActions() []Action {
 			SensitiveBodyFields: []string{"wrappedKey", "nonce", "ciphertext", "tag"},
 			Flags: []FlagDef{
 				{Name: "file", Short: "f", Description: "Sealed inventory file (JSON with keyGuid, wrappedKey, nonce, ciphertext and tag)", Type: "string", Required: true, RootJSONObjectFile: true},
+				// The CLI cannot see inside a sealed file, so consent is only ever what the user states here.
+				{Name: "confirm-network-authorization", QueryName: "confirmNetworkAuthorization", Description: "For a file with a network scan: you confirm that the company owns the scanned networks or has permission to scan them. Leave it out for a single server", Type: "bool", MustBeTrue: true},
 			},
 		},
 		{
@@ -76,7 +78,7 @@ func itScanActions() []Action {
 		},
 		{
 			Group: "scan", Name: "explain", RejectExtraArgs: true,
-			Description: "Ask UPMate about an unknown service; without --approved-credits it only shows the price",
+			Description: "Ask UPMate about an unknown service; without --approved-credits it only shows the price (needs the AI Assistant feature)",
 			ToolName:    "UteamupITManagementScanExplain",
 			HTTPMethod:  "POST",
 			RESTPath:    "scans/{scanGuid}/explain",
