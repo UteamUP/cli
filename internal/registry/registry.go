@@ -1074,6 +1074,9 @@ func runAction(cmd *cobra.Command, args []string, domain *Domain, action Action,
 	if err := validateStockLotAction(action, toolArgs, queryParams); err != nil {
 		return err
 	}
+	if err := prepareITScan(action, toolArgs); err != nil {
+		return err
+	}
 	if err := validateStockDemandRequest(action, toolArgs); err != nil {
 		return err
 	}
