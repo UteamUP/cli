@@ -176,6 +176,8 @@ func rbacSampleFlags(toolName, guid string) map[string]string {
 		`","workorderGuid":"` + guid + `","assetGuid":"` + guid + `","capturedAtUtc":"` + rbacRevision +
 		`","wasRunning":false,"sourceSha256":"` + hex.EncodeToString(clipSum[:]) + `","confirmed":true}`
 	switch toolName {
+	case "UteamupWorkorderCloseoutDraft":
+		return map[string]string{"note": "Completed the inspection"}
 	case "UteamupAiCreditRequestAnswer":
 		return map[string]string{"other": "true"}
 	case "UteamupAssetRepairOptions":

@@ -117,9 +117,9 @@ func TestWorkorderCloseoutDraftSendsAFormAndOnlyTheGivenFields(t *testing.T) {
 		fields map[string][]string
 		files  int
 	}{
-		"note": {[]string{"--note", "Skipti um reim, 1,5 klst"}, map[string][]string{"note": {"Skipti um reim, 1,5 klst"}}, 0},
+		"note": {[]string{"--note", "Skipti um reim, 1,5 klst"}, map[string][]string{"Note": {"Skipti um reim, 1,5 klst"}}, 0},
 		"photo": {[]string{"--photo", photo, "--credit-tenant-guid", tenant, "--maximum-credits", "30"},
-			map[string][]string{"creditTenantGuid": {tenant}, "maximumCredits": {"30"}}, 1},
+			map[string][]string{"CreditTenantGuid": {tenant}, "MaximumCredits": {"30"}}, 1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Setenv("HOME", t.TempDir())
