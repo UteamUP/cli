@@ -905,6 +905,18 @@ Manage work orders.
 | `update` | `ut wo update <id> [flags]` | Update a work order |
 | `delete` | `ut wo delete <id>` | Delete a work order |
 | `search` | `ut wo search <query> [flags]` | Search work orders |
+| `closeout-draft` | `ut wo closeout-draft <workorderGuid> --note "1 hour 10 minutes"` | Preview. Extract fields for review without closing the order. |
+| `handovers` | `ut wo handovers <workorderGuid> --page 1` | Preview. Read pending and previous handovers, newest first. |
+| `handover-send` | `ut wo handover-send <workorderGuid> --operation-guid <guid> --recipient-guid <guid> --machine-state "Stopped" --minutes 70` | Preview. Offer responsibility to a colleague. |
+| `handover-accept` | `ut wo handover-accept <workorderGuid> <handoverGuid> --confirm` | Preview. Acknowledge the summary and take responsibility. |
+
+WorkorderCloseout Preview is off by default. Use `--note` or `--transcript` to draft from existing text at no charge.
+To submit a photo, pass `--photo`, `--credit-tenant-guid` for the current company and a positive `--maximum-credits`.
+Check extracted time and meter readings against their sources. The draft saves no values.
+
+Only the assigned person can offer a handover. Use a fresh operation GUID for each offer and reuse it when
+retrying that same offer. Repeat `--open-step`, `--lock` and `--photo-guid` as needed. The sender stays responsible
+until the named recipient reads the summary and accepts. A handover does not operate any lock.
 
 **Flags for `list`:**
 

@@ -5,7 +5,7 @@ func init() {
 		Name:        "workorder",
 		Aliases:     []string{"wo", "workorders"},
 		Description: "Manage work orders",
-		Actions: []Action{
+		Actions: append([]Action{
 			workorderRepeatCheck(),
 			workorderMovePreview(),
 			workorderMoveConfirmation("apply", "UteamupWorkorderBulkApplyHuman", "Apply only the unchanged work orders from your preview"),
@@ -290,6 +290,6 @@ func init() {
 					{Name: "performed-at", BodyName: "performedAt", Description: "Optional UTC timestamp of when the work was performed (ISO 8601). Must be within the last 30 days and not in the future.", Type: "string"},
 				},
 			},
-		},
+		}, workorderHandoverActions()...),
 	})
 }
