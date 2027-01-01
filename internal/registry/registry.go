@@ -807,7 +807,7 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 				}
 			}
 			if headerValue == "" && flag.GenerateGUIDIfEmpty {
-				generated, err := NewRequestGUID()
+				generated, err := newRequestGUID()
 				if err != nil {
 					return fmt.Errorf("generate --%s: %w", flag.Name, err)
 				}
