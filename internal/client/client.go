@@ -90,6 +90,7 @@ type APIClient struct {
 	autoDiscover       bool
 	mu                 sync.Mutex
 	resolvedRoute      *cachedDedicatedRoute
+	stepUpPrompt       StepUpPrompt
 }
 
 // NewAPIClient creates a new APIClient.
@@ -107,8 +108,14 @@ func (c *APIClient) httpClient() *http.Client {
 	return c.httpClientForOrigin(c.baseURL)
 }
 
-// CallTool sends a JSON-RPC 2.0 tools/call request to the /mcp endpoint.
+// CallTool sends a JSON-RPC 2.0 tools/call request to the /mcp endpoint. A refused approval keeps
+// the link where a signed-in person finishes.
 func (c *APIClient) CallTool(ctx context.Context, toolName string, args map[string]any) (json.RawMessage, error) {
+	result, err := c.callTool(ctx, toolName, args)
+	return result, c.withPersonLink(err)
+}
+
+func (c *APIClient) callTool(ctx context.Context, toolName string, args map[string]any) (json.RawMessage, error) {
 	token, err := auth.LoadTokenForOrigin(c.baseURL, c.profile)
 	if err != nil {
 		return nil, clierrors.NewAuthError("loading token", err)
@@ -565,9 +572,9 @@ func pascalCase(key string) string {
 	return strings.ToUpper(key[:1]) + key[1:]
 }
 
-// sendREST performs one REST request with retries, auth, tenant and CSRF headers.
-func (c *APIClient) sendREST(ctx context.Context, method, path, query string, bodyBytes []byte, contentType string, token *auth.TokenData, extraHeaders map[string]string) (json.RawMessage, error) {
-	if err := ensureRESTTokenAllowed(token, path); err != nil {
+// sendRESTOnce performs one REST request with retries, auth, tenant and CSRF headers.
+func (c *APIClient) sendRESTOnce(ctx context.Context, method, path, query string, bodyBytes []byte, contentType string, token *auth.TokenData, extraHeaders map[string]string) (json.RawMessage, error) {
+	if err := ensureRESTTokenAllowed(token, redactSecretPath(path)); err != nil {
 		return nil, err
 	}
 	target, err := c.resolveRequestTarget(ctx, token, path)
@@ -575,13 +582,16 @@ func (c *APIClient) sendREST(ctx context.Context, method, path, query string, bo
 		return nil, err
 	}
 
+	// Sensor export paths carry a bearer-like token: keep it out of logs, errors and bug reports.
+	logPath := redactSecretPath(path)
+
 	execute := func(t requestTarget) (json.RawMessage, error) {
 		var result json.RawMessage
 		endpointURL := security.JoinAPIEndpoint(t.baseURL, path)
 		fullURL := appendQueryString(endpointURL, query)
 		httpClient := c.httpClientForOrigin(t.origin)
 
-		err := RetryWithBackoff(ctx, c.logger, fmt.Sprintf("REST %s %s", method, path), c.retryOptionsForRequest(method), func() error {
+		err := RetryWithBackoff(ctx, c.logger, fmt.Sprintf("REST %s %s", method, logPath), c.retryOptionsForRequest(method), func() error {
 			// Each attempt must start at byte zero. Reusing a consumed reader turns
 			// an otherwise idempotent retry into an empty or truncated request.
 			var bodyReader io.Reader
@@ -627,11 +637,11 @@ func (c *APIClient) sendREST(ctx context.Context, method, path, query string, bo
 				req.Header.Set(k, v)
 			}
 
-			c.logger.Debug("%s %s tenant=%s", method, endpointURL, c.tenantGUID(token))
+			c.logger.Debug("%s %s tenant=%s", method, security.JoinAPIEndpoint(t.baseURL, logPath), c.tenantGUID(token))
 
 			resp, err := httpClient.Do(req)
 			if err != nil {
-				return fmt.Errorf("request failed: %w", err)
+				return fmt.Errorf("request failed: %w", redactTransportError(path, err))
 			}
 			defer resp.Body.Close()
 
@@ -641,7 +651,7 @@ func (c *APIClient) sendREST(ctx context.Context, method, path, query string, bo
 			}
 
 			if resp.StatusCode >= 400 {
-				return clierrors.NewAPIError(resp.StatusCode, resp.Status, string(respBody))
+				return clierrors.NewAPIError(resp.StatusCode, resp.Status, redactSecretText(path, string(respBody)))
 			}
 
 			result = json.RawMessage(respBody)
@@ -654,12 +664,12 @@ func (c *APIClient) sendREST(ctx context.Context, method, path, query string, bo
 	if err != nil {
 		retryTarget, handledErr := c.handleDedicatedFailure(ctx, token, target, method, path, extraHeaders, err)
 		if handledErr != nil {
-			reportServerAPIError(method, path, err)
+			reportServerAPIError(method, logPath, err)
 			return nil, handledErr
 		}
 		result, err = execute(*retryTarget)
 		if err != nil {
-			reportServerAPIError(method, path, err)
+			reportServerAPIError(method, logPath, err)
 			return nil, err
 		}
 	}
@@ -1250,6 +1260,12 @@ func (c *APIClient) WithTrustedBlobOrigins(origins []string) *APIClient {
 	return c
 }
 
+// WithTimeout replaces the request timeout, for the few calls that outlast the profile default.
+func (c *APIClient) WithTimeout(timeout time.Duration) *APIClient {
+	c.timeout = timeout
+	return c
+}
+
 // WithTenant pins the tenant a request names, overriding the one saved with the login: the profile's
 // tenantGuid or UTEAMUP_TENANT_GUID. The backend still refuses a tenant the caller is not a member of.
 func (c *APIClient) WithTenant(tenantGUID string) *APIClient {
@@ -1263,6 +1279,12 @@ func (c *APIClient) WithTenant(tenantGUID string) *APIClient {
 	return c
 }
 
+// WithMinimumTimeout raises a shorter configured timeout for a slow request. A longer one is kept.
+func (c *APIClient) WithMinimumTimeout(minimum time.Duration) *APIClient {
+	c.timeout = max(c.timeout, minimum)
+	return c
+}
+
 // SelectedTenantGUID resolves the same profile and tenant override as a REST read.
 func (c *APIClient) SelectedTenantGUID() (string, error) {
 	token, err := auth.LoadTokenForOrigin(c.baseURL, c.profile)
@@ -1272,6 +1294,20 @@ func (c *APIClient) SelectedTenantGUID() (string, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.tenantGUID(token), nil
+}
+
+// SessionPrincipal reports whether the current session is a signed-in person or an API key.
+// Both are false when the saved session does not prove either one.
+func (c *APIClient) SessionPrincipal() (person, apiKey bool, err error) {
+	token, err := auth.LoadTokenForOrigin(c.baseURL, c.profile)
+	if err != nil {
+		return false, false, clierrors.NewAuthError("loading token", err)
+	}
+	if token == nil || !token.IsValid() {
+		return false, false, &clierrors.NotAuthenticatedError{}
+	}
+	apiKey = auth.IsAPIKeyPrincipal(token)
+	return !apiKey && token.IsUserSession(), apiKey, nil
 }
 
 func (c *APIClient) tenantGUID(token *auth.TokenData) string {
