@@ -1233,14 +1233,6 @@ func appendQueryString(rawURL, query string) string {
 	return rawURL + "?" + query
 }
 
-// WithMinimumTimeout gives slow server work more time. A longer configured timeout is kept.
-func (c *APIClient) WithMinimumTimeout(timeout time.Duration) *APIClient {
-	if c.timeout < timeout {
-		c.timeout = timeout
-	}
-	return c
-}
-
 func (c *APIClient) WithProfile(profile string) *APIClient {
 	c.mu.Lock()
 	if c.profile != profile {
@@ -1268,6 +1260,12 @@ func (c *APIClient) WithTenant(tenantGUID string) *APIClient {
 	}
 	c.tenant = next
 	c.mu.Unlock()
+	return c
+}
+
+// WithMinimumTimeout raises a shorter configured timeout for a slow request. A longer one is kept.
+func (c *APIClient) WithMinimumTimeout(minimum time.Duration) *APIClient {
+	c.timeout = max(c.timeout, minimum)
 	return c
 }
 
