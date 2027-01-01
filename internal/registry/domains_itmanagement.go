@@ -79,6 +79,23 @@ func init() {
 				Args: []ArgDef{{Name: "server-guid", BodyName: "serverGuid", Description: "Server GUID from it channel list", Type: "non-empty-uuid", Required: true}}},
 			{Group: "channel", Name: "coverage", Description: "Count reachable servers and gaps", ToolName: "UteamupITManagementChannelCoverage", HTTPMethod: "GET", RESTPath: "channels/coverage"},
 			{
+				Name:        "changes",
+				Description: "Rank changes before an alert or on one system. Choose --alert-guid, --resource-guid or --name. Check warnings and prior examples before acting.",
+				ToolName:    "UteamupITManagementChanges",
+				HTTPMethod:  "GET",
+				RESTPath:    "changes",
+				Flags: []FlagDef{
+					{Name: "alert-guid", BodyName: "alertGuid", Description: "Alert GUID, including a problem's causeAlertGuid", Type: "non-empty-uuid"},
+					{Name: "resource-guid", BodyName: "resourceGuid", Description: "Discovered resource GUID", Type: "non-empty-uuid"},
+					{Name: "name", BodyName: "resourceName", Description: "Exact server name, e.g. LAUN-01", Type: "string"},
+					{Name: "to", BodyName: "failedAtUtc", Description: "Exclusive UTC end for a system search (ISO-8601, default now)", Type: "string"},
+					{Name: "window-hours", BodyName: "windowHours", Description: "Hours before the end (1-168)", Type: "int", Default: 24},
+					{Name: "include-dependencies", BodyName: "includeDependencies", Description: "Include upstream systems", Type: "bool", Default: true},
+					{Name: "include-window-counts", BodyName: "includeWindowCounts", Description: "Also count changes over an hour, day and week", Type: "bool", Default: true},
+					{Name: "limit", BodyName: "maxEntries", Description: "Maximum ranked changes (1-200)", Type: "int", Default: 100},
+				},
+			},
+			{
 				Name:        "dashboard",
 				Description: "Show connection health, open alerts by severity, servers, patching and unmapped resources",
 				ToolName:    "UteamupITManagementDashboard",

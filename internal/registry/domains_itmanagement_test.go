@@ -82,6 +82,19 @@ func TestITManagementDomainMirrorsMCPTools(t *testing.T) {
 	}
 }
 
+func TestITManagementChangesKeepsTheAlertInTheQuery(t *testing.T) {
+	action := itManagementAction(t, "changes")
+	if action.ToolName != "UteamupITManagementChanges" || action.MCPOnly {
+		t.Fatalf("unexpected changes tool or transport: %s, MCP only: %t", action.ToolName, action.MCPOnly)
+	}
+	path, consumed := buildRESTPath(findDomain("itmanagement"), action, map[string]any{
+		"alertGuid": "11111111-2222-4333-8444-555555555555",
+	})
+	if path != "/api/itmanagement/changes" || len(consumed) != 0 {
+		t.Errorf("changes path = %q, consumed = %v, want alertGuid left for the query", path, consumed)
+	}
+}
+
 // Every action must land on a real controller route. The released 2.26.0 derived
 // GET /api/itmanagement for all of them, which is not a route, so each command returned 404.
 func TestITManagementActionsRouteToTheBackendControllers(t *testing.T) {
@@ -94,6 +107,7 @@ func TestITManagementActionsRouteToTheBackendControllers(t *testing.T) {
 		args   map[string]any
 	}{
 		{"dashboard", "GET", "/api/itmanagement/dashboard", map[string]any{}},
+		{"changes", "GET", "/api/itmanagement/changes", map[string]any{"resourceName": "LAUN-01", "windowHours": 24}},
 		{"alerts", "GET", "/api/itmanagement/alerts", map[string]any{"state": "open"}},
 		{"alert", "GET", "/api/itmanagement/alerts/" + guid, map[string]any{"alertGuid": guid}},
 		{"alert-ack", "POST", "/api/itmanagement/alerts/" + guid + "/acknowledge", map[string]any{"alertGuid": guid, "reasonCode": "fixed"}},
@@ -140,6 +154,7 @@ func TestITManagementQueryFlagsUseTheBackendParameterNames(t *testing.T) {
 		"resources": {"include-stale": "includeStale", "type": "resourceType", "asset-guid": "assetGuid", "limit": "pageSize"},
 		"flows":     {"asset-guid": "assetGuid", "window-hours": "windowHours", "denied-only": "deniedOnly", "limit": "pageSize"},
 		"activity":  {"from": "fromUtc", "to": "toUtc", "failed-only": "failedOnly", "search": "textContains", "resource-group": "resourceGroup", "subscription-id": "subscriptionId", "limit": "rowLimit"},
+		"changes":   {"alert-guid": "alertGuid", "resource-guid": "resourceGuid", "name": "resourceName", "to": "failedAtUtc", "window-hours": "windowHours", "include-dependencies": "includeDependencies", "include-window-counts": "includeWindowCounts", "limit": "maxEntries"},
 	}
 	for actionName, flags := range want {
 		action := itManagementAction(t, actionName)
