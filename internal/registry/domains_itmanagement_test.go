@@ -31,6 +31,7 @@ func TestITManagementDomainMirrorsMCPTools(t *testing.T) {
 	}
 	expected := map[string]string{
 		"dashboard":          "UteamupITManagementDashboard",
+		"changes":            "UteamupITManagementChanges",
 		"alerts":             "UteamupITManagementAlertsList",
 		"alert":              "UteamupITManagementAlertGet",
 		"alert-ack":          "UteamupITManagementAlertAcknowledge",
@@ -89,6 +90,7 @@ func TestITManagementActionsRouteToTheBackendControllers(t *testing.T) {
 		args   map[string]any
 	}{
 		{"dashboard", "GET", "/api/itmanagement/dashboard", map[string]any{}},
+		{"changes", "GET", "/api/itmanagement/changes", map[string]any{"resourceName": "LAUN-01", "windowHours": 24}},
 		{"alerts", "GET", "/api/itmanagement/alerts", map[string]any{"state": "open"}},
 		{"alert", "GET", "/api/itmanagement/alerts/" + guid, map[string]any{"alertGuid": guid}},
 		{"alert-ack", "POST", "/api/itmanagement/alerts/" + guid + "/acknowledge", map[string]any{"alertGuid": guid, "reasonCode": "fixed"}},
@@ -135,6 +137,7 @@ func TestITManagementQueryFlagsUseTheBackendParameterNames(t *testing.T) {
 		"resources": {"include-stale": "includeStale", "type": "resourceType", "asset-guid": "assetGuid", "limit": "pageSize"},
 		"flows":     {"asset-guid": "assetGuid", "window-hours": "windowHours", "denied-only": "deniedOnly", "limit": "pageSize"},
 		"activity":  {"from": "fromUtc", "to": "toUtc", "failed-only": "failedOnly", "search": "textContains", "resource-group": "resourceGroup", "subscription-id": "subscriptionId", "limit": "rowLimit"},
+		"changes":   {"alert-guid": "alertGuid", "resource-guid": "resourceGuid", "name": "resourceName", "to": "failedAtUtc", "window-hours": "windowHours", "include-dependencies": "includeDependencies", "include-window-counts": "includeWindowCounts", "limit": "maxEntries"},
 	}
 	for actionName, flags := range want {
 		action := itManagementAction(t, actionName)
