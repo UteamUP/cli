@@ -1068,6 +1068,50 @@ service has that GUID.
 `recovering`, `noAccess`, `removed` or `unknown`. Use `--include-removed` with
 `removed`. With `-o json` you get these keys and the whole response.
 
+## Articles for IT services (Preview)
+
+Each IT service has a list of what can go wrong, with one article per incident. An
+article shows how to fix it by hand, automatically and with UPMate. You need the IT
+Management and Knowledge Management features, `ITManagement.View` and
+`KnowledgeArticle.View`.
+
+```sh
+ut it knowledge services
+ut it knowledge service <service-guid>
+ut it knowledge show incident <incident-guid>
+ut it knowledge show alert <alert-guid>
+```
+
+An incident without an article is `Missing`. A step is `Not tested` until a completed
+job or a resolved alert confirms it. Names and text come from logs: the CLI shows them
+and never runs them.
+
+UPMate can write a draft. The first command is free and shows what UPMate would read
+and the highest price. The second one starts the draft with the same version and price:
+
+```sh
+ut it knowledge draft <incident-guid>
+ut it knowledge draft <incident-guid> --draft-version <guid> --max-credits 5 --confirm
+```
+
+A draft can take up to three minutes. It is never published by itself, and an article
+that a person edited or approved only gets a suggested change. The command fails if no
+draft was written, also with `-o json`.
+
+Read the article and the suggestion before you decide. Use the review version you got:
+
+```sh
+ut it knowledge review <incident-guid>
+ut it knowledge accept-change <incident-guid> --review-version <guid> --confirm
+ut it knowledge dismiss-change <incident-guid> --review-version <guid> --confirm
+ut it knowledge publish <incident-guid> --review-version <guid> --confirm
+```
+
+Drafts and decisions need `KnowledgeArticle.Update`, and a new article also needs
+`KnowledgeArticle.Create`. To publish, or to change a published article, you need
+`KnowledgeArticle.Publish`. If something changed after you read it, nothing is decided
+and you are asked to review it again.
+
 ## Purchase questions (Preview)
 
 With the private preview enabled, ask a defined question using the active company.

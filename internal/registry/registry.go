@@ -272,6 +272,10 @@ type Action struct {
 	renderTable func(io.Writer, json.RawMessage) error
 	// explainError adds the meaning of a known refusal to a failed REST call.
 	explainError func(error) error
+	// checkOutcome fails the command after its output when a 200 answer says that the work was not done.
+	checkOutcome func(json.RawMessage) error
+	// minimumTimeout lets a slow request outlast a shorter configured timeout.
+	minimumTimeout time.Duration
 	// PollWaitFlag names a LocalOnly boolean flag that turns an action which queues
 	// background work into a blocking one. After the action's own call returns, the CLI
 	// re-reads the queued record until PollStatusField holds one of
@@ -1028,6 +1032,10 @@ func runAction(cmd *cobra.Command, args []string, domain *Domain, action Action,
 	if err := prepareITNoise(action, toolArgs); err != nil {
 		return err
 	}
+	action, knowledgeErr := prepareITKnowledge(cmd, action, toolArgs)
+	if knowledgeErr != nil {
+		return knowledgeErr
+	}
 	if err := validateSisterQuery(action, toolArgs, queryParams); err != nil {
 		return err
 	}
@@ -1175,7 +1183,10 @@ func runAction(cmd *cobra.Command, args []string, domain *Domain, action Action,
 		return true, runAction(cmd, args, domain, action, apiClient, logger, outputFormat, export, &quote.Credits)
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	if action.minimumTimeout > 0 {
+		apiClient = apiClient.WithMinimumTimeout(action.minimumTimeout)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), max(60*time.Second, action.minimumTimeout))
 	defer cancel()
 	if err := prepareITCloud(ctx, action, toolArgs, apiClient); err != nil {
 		return err
@@ -1455,13 +1466,18 @@ func runAction(cmd *cobra.Command, args []string, domain *Domain, action Action,
 		result = presentVisitInvitation(cmd.ErrOrStderr(), format, result)
 	}
 	if action.renderTable != nil && format == output.FormatTable {
-		return action.renderTable(os.Stdout, result)
+		err = action.renderTable(os.Stdout, result)
+	} else {
+		shown := showUnknownValues(action, result, format)
+		err = printActionResult(action, format, presentWaitingRows(action, format, shown))
+		if err == nil && format == output.FormatTable {
+			err = printFilingDeadlines(os.Stdout, action, shown)
+		}
 	}
-	result = showUnknownValues(action, result, format)
-	if err := printActionResult(action, format, presentWaitingRows(action, format, result)); err != nil || format != output.FormatTable {
-		return err
+	if err == nil && action.checkOutcome != nil {
+		return action.checkOutcome(result)
 	}
-	return printFilingDeadlines(os.Stdout, action, result)
+	return err
 }
 
 func withFailureHint(action Action, err error) error {

@@ -73,7 +73,7 @@ func init() {
 		// Routes mirror the IT Management controllers. Without explicit paths every action fell back
 		// to GET /api/itmanagement, which is not a route, so each command answered 404.
 		APIPath: "/api/itmanagement",
-		Actions: append(append(append(append(append(append(append(append([]Action{
+		Actions: append(append(append(append(append(append(append(append(append([]Action{
 			{Group: "channel", Name: "list", Description: "List servers with the latest reading and its source", ToolName: "UteamupITManagementChannelList", HTTPMethod: "GET", RESTPath: "channels"},
 			{Group: "channel", Name: "show", Description: "Read software, status and updates on a server", ToolName: "UteamupITManagementChannelShow", HTTPMethod: "GET", RESTPath: "channels/{serverGuid}",
 				Args: []ArgDef{{Name: "server-guid", BodyName: "serverGuid", Description: "Server GUID from it channel list", Type: "non-empty-uuid", Required: true}}},
@@ -450,6 +450,6 @@ func init() {
 					{Name: "resource-guid", BodyName: "resourceGuid", Description: "Server resource GUID from server list; wins over the name", Type: "non-empty-uuid"},
 				},
 			},
-		}, itConnectActions()...), itProblemActions()...), itEventActions()...), itPackActions()...), itUsageActions()...), itAutopilotActions()...), itScanActions()...), itNoiseActions()...),
+		}, itConnectActions()...), itProblemActions()...), itEventActions()...), itPackActions()...), itUsageActions()...), itAutopilotActions()...), itScanActions()...), itNoiseActions()...), itKnowledgeActions()...),
 	})
 }
