@@ -40,8 +40,15 @@ var handoverAdvice = map[string]string{
 	"CheckWarrantyDates":    "The recorded warranty starts on another day than the delivery",
 	"ReviewWarranty":        "Several warranties, or an asset without one. Use the warranty pages",
 	"CommissioningRefused":  "The server refused to create the asset",
-	"NotAllowed":            "You do not have access",
+	"NotAllowed":            "You do not have access. If a warranty is already recorded, Warranty.Update is needed too",
 	"MachineUnavailable":    "Not a machine in this project",
+}
+
+// Findings of a check that need more than their own words. Apply adds these links to an asset
+// that already exists, so the person sends the machine again.
+var handoverFindingAdvice = map[string]string{
+	"SpareNotLinked":    "Spare part is not linked to its asset. Run apply again to add it",
+	"DocumentNotLinked": "Document is not linked to its asset. Run apply again to add it",
 }
 
 type handoverMachine struct {
@@ -117,7 +124,10 @@ is left as it was, with the reason. Running the command again is safe.
 
 Sign in as a person and run it in a terminal. An API key, pipe or script cannot
 hand over machines. Needs Project.Update and Asset.Create, MaintenancePlan.Create
-unless --skip-maintenance-plans is used, and Warranty.Create with --warranty-months.`,
+unless --skip-maintenance-plans is used, and Warranty.Create with --warranty-months.
+A machine with a recorded warranty that does not cover its asset yet also needs
+Warranty.Update. Machines that already have an asset are sent too, so that missing
+spare parts, documents and plans are added.`,
 		Example: `  ut project handover apply <project-guid>
   ut project handover apply <project-guid> --machine <deliverable-guid>
   ut project handover apply <project-guid> --no-serial <deliverable-guid> --warranty-months 24`,
@@ -457,7 +467,11 @@ func writeHandoverCheck(dst io.Writer, check handoverCheck) error {
 			if finding.Blocking {
 				blocks = "yes"
 			}
-			_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", handoverSection(finding.Section), handoverWords(finding.Reason), blocks, handoverOr(finding.RecordGuid, "-"))
+			reason := handoverFindingAdvice[finding.Reason]
+			if reason == "" {
+				reason = handoverWords(finding.Reason)
+			}
+			_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", handoverSection(finding.Section), reason, blocks, handoverOr(finding.RecordGuid, "-"))
 		}
 	}
 	return w.Flush()

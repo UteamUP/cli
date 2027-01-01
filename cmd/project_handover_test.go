@@ -128,6 +128,36 @@ func TestHandoverCheckShowsSerialPlannedMaintenanceAndComplete(t *testing.T) {
 	}
 }
 
+func TestHandoverMissingLinksAreExplainedAndSentAgain(t *testing.T) {
+	server := &handoverServer{check: handoverTestCheck(1)}
+	server.check["machines"].([]any)[0].(map[string]any)["assetGuid"] = handoverTestID(500)
+	server.check["findings"] = []any{
+		map[string]any{"section": "SpareParts", "reason": "SpareNotLinked", "recordGuid": handoverTestID(7)},
+		map[string]any{"section": "Documents", "reason": "DocumentNotLinked", "recordGuid": handoverTestID(8)},
+		map[string]any{"section": "Documents", "reason": "SomethingNew", "recordGuid": handoverTestID(9)},
+	}
+	out, _, err := runHandover(t, server, "login", "", true, "check", handoverTestProject)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"Spare part is not linked to its asset. Run apply again", "Document is not linked to its asset. Run apply again", "Something new"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in\n%s", want, out)
+		}
+	}
+
+	server.reply = func(_ int, group []any) (int, map[string]any) {
+		return 200, handoverTestReply(group, true, "alreadyApplied", "")
+	}
+	out, review, err := runHandover(t, server, "login", "yes\n", true, "apply", handoverTestProject)
+	if err != nil || len(server.bodies) != 1 {
+		t.Fatalf("existing asset was not sent: %v", err)
+	}
+	if !strings.Contains(review, "adds missing links") || !strings.Contains(out, "Already there") {
+		t.Errorf("review = %s\nout = %s", review, out)
+	}
+}
+
 func TestHandoverApplyNeedsAPersonAndTheirConfirmation(t *testing.T) {
 	for _, tc := range []struct {
 		name, method, answer, want string
