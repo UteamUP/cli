@@ -146,7 +146,7 @@ func TestAssistantUndoReportsRefusalsOnceAndNeverRepeats(t *testing.T) {
 		{"denied", "login", `{}`, "403", 403},
 		{"other company", "login", `{}`, "404", 404},
 		{"uncertain", "login", `{}`, "503", 503},
-		{"tool refusal", "apikey", "assistant_version_changed: Read it again.", "assistant_version_changed", 200},
+		{"tool refusal", "apikey", `{"code":"assistant_changeset_conflict","saved":false,"saveStatus":"not_saved","details":{"conflicts":[{"recordType":"Asset","field":"name","reason":"changed_since"}]}}`, "changed_since", 200},
 		{"wrong group", "login", strings.ReplaceAll(assistantUndoAnswer("applied"), assistantTestGUID, assistantTestOther), "does not match", 200},
 		{"rejected", "login", assistantUndoAnswer("rejected"), "does not match", 200},
 	} {
