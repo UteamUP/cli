@@ -957,8 +957,17 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 		return err
 	}
 
+	if err := validateSafetyNumbers(action, toolArgs, queryParams); err != nil {
+		return err
+	}
+	safety := safetyAnswerFor(action, toolArgs, queryParams)
+
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
+
+	if err := confirmSafetyStop(ctx, cmd, action, toolArgs, headers, apiClient); err != nil {
+		return err
+	}
 
 	var result json.RawMessage
 	var err error
@@ -1041,8 +1050,15 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 			result, err = apiClient.CallREST(ctx, httpMethod, restPath, toolArgs, headers, action.Name)
 		}
 		if err != nil {
+			if safety != nil {
+				return safety.failed(err)
+			}
 			return err
 		}
+	}
+
+	if safety != nil {
+		return safety.print(output.ParseFormat(*outputFormat), result)
 	}
 
 	if bundle != nil {

@@ -4,9 +4,19 @@ func init() {
 	Register(&Domain{
 		Name:        "safety",
 		Aliases:     []string{"osha", "incident", "ita"},
-		Description: "Work order gaps (Preview), OSHA safety incidents and ITA 300A/300/301 CSV. UteamUP generates; the employer files.",
+		Description: "Who is registered on a machine, stops, your own alert, entry watches, work order gaps (Preview), OSHA safety incidents and ITA 300A/300/301 CSV. UteamUP generates; the employer files.",
 		APIPath:     "/api/safetyincident",
 		Actions: []Action{
+			safetyPeopleOn(),
+			safetyBlockers(),
+			safetyStops(),
+			safetyStopShow(),
+			safetyStopHere(),
+			safetySupervisor(),
+			safetyMyAlert(),
+			safetyEntryWatch(),
+			safetyEntryWatches(),
+			safetyEntryLimitsSet(),
 			{
 				Name:        "gaps",
 				Description: "Preview: unresolved safety data on open work starting or due this UTC week and ongoing work. Follow nextSkip even for an empty page. Use workorder get for current records.",

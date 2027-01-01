@@ -940,6 +940,54 @@ ut wo search "pump"
 ut wo update 123 --status Completed
 ```
 
+#### `uteamup safety`: machines, stops, alerts and entry watches
+
+| Action | Usage | Permission |
+|--------|-------|------------|
+| `people-on` | `ut safety people-on --asset GUID` | `Asset.View` |
+| `blockers` | `ut safety blockers --asset GUID` | `Asset.View` |
+| `stops` | `ut safety stops [--location GUID]` | `SafetyStop.View` |
+| `stop-show` | `ut safety stop-show --stop GUID` | `SafetyStop.View` |
+| `stop-here` | `ut safety stop-here --location GUID --confirm [--idempotency-key GUID]` | `SafetyStop.Create` (`Location.View` to show the name) |
+| `supervisor` | `ut safety supervisor --location GUID` | `Location.View` |
+| `my-alert` | `ut safety my-alert` | Signed-in member |
+| `entry-watch` | `ut safety entry-watch --permit GUID` | `WorkPermit.Read` or `WorkPermit.Attend` |
+| `entry-watches` | `ut safety entry-watches [--page N]` | `WorkPermit.Read` or `WorkPermit.Attend` |
+| `entry-limits-set` | `ut safety entry-limits-set --permit GUID --check-minutes N --air-minutes N [--revision GUID]` | `WorkPermit.Update` |
+
+- `people-on` lists who registered, when, and what is unknown. `blockers` lists the same open
+  entries as names and gaps to resolve before the machine is started or its work is closed.
+- An empty list means no one has registered. Check on site.
+- `stops` lists open stops. `stop-show` also shows a stop for 24 hours after it was lifted.
+- `stop-here` shows the place first. Without `--confirm` it records and sends nothing and exits with
+  an error. With it the stop is raised although the name of the place cannot be read, because the
+  server checks the place. An answer about another place raises nothing.
+- The stop is sent with an `Idempotency-Key`, which is made and shown if you leave it out. A place has
+  one open stop at a time. Repeat with the same key if the answer is lost: you get the stop that this
+  request raised. If it was lifted in the meantime, the command says so and exits with an error. If
+  another stop was already open, a repeat after that one is lifted can raise a new stop. A new stop
+  needs a new key.
+- A stop holds work back. It does not stop machines and does not call for help. In an emergency call 112.
+- If `stop-here` says that it is not known whether the stop was recorded, tell the people there
+  yourself and look with `ut safety stops --location GUID`.
+- `supervisor` shows who may allow work again at a place after a stop. If nobody is chosen, that is
+  the company owner.
+- `my-alert` shows only your own open call for help or check-in deadline. "Handed on" means that a
+  message left UteamUP. It never means that it arrived.
+- `entry-watch` and `entry-watches` give the last recorded number inside with the time of the last
+  event. It is not a count from now, and no answer is a permission to go in.
+- `entry-limits-set` saves the longest time between contacts and the greatest age of an air reading,
+  both 1–1440 minutes. Take them from the site's own procedure. Pass the revision that `entry-watch`
+  shows when the permit already has limits. A watch that is open keeps the limits it started with.
+- These are done by the person in the app or on the web and have no command: lifting or answering a
+  stop, answering or ending an alert, adding or removing a name, counting in or out, taking over a
+  watch, choosing a supervisor and confirming a phone number.
+- Exit code 0 only means that the answer was read, or that the stop or the limits were saved. Do not
+  use it as permission to start a machine or to go in.
+- An empty list never means that nobody is there. If an answer cannot be read or is inconsistent, the
+  command fails and the situation is unknown. Check on site.
+- Names are never written to the automatic JSON export.
+
 #### `uteamup user` (aliases: `users`)
 
 Manage users.
