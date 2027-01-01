@@ -956,6 +956,10 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 	if err := validateLocationNodeOriginal(action, toolArgs); err != nil {
 		return err
 	}
+	permitGUID := toolArgs["workPermitGuid"]
+	if err := confirmPermitRevoke(cmd, action, toolArgs); err != nil {
+		return err
+	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
@@ -1039,6 +1043,7 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 			result, err = apiClient.CallRESTJSON(ctx, httpMethod, restPath, toolArgs, headers)
 		} else {
 			result, err = apiClient.CallREST(ctx, httpMethod, restPath, toolArgs, headers, action.Name)
+			err = explainPermitRevokeError(action, permitGUID, err)
 		}
 		if err != nil {
 			return err
@@ -1099,6 +1104,10 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 		}
 		// The body is a file, not JSON, so the profile JSON export is skipped.
 		return output.Print(output.ParseFormat(*outputFormat), summary)
+	}
+
+	if err := checkPermitResult(cmd, action, result); err != nil {
+		return err
 	}
 
 	// Export JSON to file if enabled
