@@ -657,6 +657,7 @@ them with `ut asset-state history`.
 ut vessel pack candidates --connector-guid <guid> --return-at 2027-02-01T08:00:00Z
 ut vessel pack create --connector-guid <guid> --planned-return-at 2027-02-01T08:00:00Z --workorder-guid <guid>,<guid>
 ut vessel pack get <packGuid>
+ut vessel pack verify <packGuid> --output-dir <folder>
 ut vessel pack signed <packGuid> -o json
 ut vessel pack content <packGuid> <workorderGuid>
 ut vessel pack contact <packGuid> --crew-user-guid <guid>,<guid>
@@ -665,11 +666,16 @@ ut vessel pack receipt <packGuid>
 ut vessel pack release <packGuid> --reason "Device lost" --confirm
 ```
 
-`create` locks the work orders ashore and repeats the same request until the pack is
-`Aboard`. It prints its `--operation-guid` first; if it stops, run it again with that GUID and
-the same values. It asks only once when the server answers 503. Neither that nor `Aboard` in the
-CLI is clearance to leave port. The CLI does not verify the signature of a pack. Compare the SHA-256 of a
-saved `content` file with `contentSha256` in the signed manifest. An `UNKNOWN` crew never
+`create` locks the work orders ashore and prints its `--operation-guid` first. The server waits
+15 minutes before it signs, so the first run stops and says when to continue. Run it again after
+that with the same GUID and the same values, until the pack is `Aboard`. It asks only once when
+the server answers 503.
+
+`Aboard` alone is not clearance to leave port. Run `verify` before departure. It gets the public
+keys from the API, and checks the signature, company, vessel, signed-in person, expiry and every
+content file. It fails unless everything is right, and it never accepts a key from you or from a
+file. `--output-dir` saves the content that was checked. It needs contact with the
+server, so it cannot check the pack again at sea. Returning work never depends on it. An `UNKNOWN` crew never
 means an empty ship; use `--nobody-aboard` to say so.
 
 If the Preview is switched off, no new ship can depart, but packs already taken can still be

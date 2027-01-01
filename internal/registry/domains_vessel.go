@@ -27,6 +27,7 @@ const (
 // Only a new departure needs the Preview. Packs already taken stay manageable after it is switched off.
 const (
 	vesselDepartureHint = "A new departure needs the Preview to be on for your company and your user, and the right permissions. " +
+		"When the Preview was just turned on, keep the --operation-guid and try again later. " +
 		"A pack that is already Preparing stays locked: find it with vessel pack list, and free it with vessel pack release"
 	vesselPackHint = "Packs already taken stay available when the Preview is switched off. Check that the pack belongs to the selected company, " +
 		"that you have the permission, and for signed and content that you took the pack and it is still Aboard"
@@ -61,7 +62,7 @@ func init() {
 			Table:   output.PrintVesselCandidates,
 		},
 		{
-			Name: "create", Description: "Preview: take a signed work pack to sea and lock its work orders ashore. Repeats the same request until the pack is Aboard (EdgeConnector.Operate)",
+			Name: "create", Description: "Preview: take a signed work pack to sea and lock its work orders ashore. The server waits 15 minutes before it signs; run it again with the same --operation-guid after that, until the pack is Aboard (EdgeConnector.Operate)",
 			ToolName: "VesselPackIssue", HTTPMethod: "POST", UseDomainBasePath: true, HumanOnly: true, MinimumTimeout: vesselPackTimeout,
 			Flags: []FlagDef{connector(true, ""),
 				{Name: "planned-return-at", BodyName: "plannedReturnAt", Description: "Planned return with time zone, e.g. 2027-02-01T08:00:00Z", Required: true, Type: "string"},
@@ -72,8 +73,14 @@ func init() {
 			Prepare: prepareVesselPackCreate, Send: sendVesselPackCreate, Table: output.PrintVesselPack,
 		},
 		{
-			Name: "signed", Description: "Preview: the signed manifest of a pack you took, with its expiry and what it leaves out. This command does not verify the signature (EdgeConnector.Operate)",
+			Name: "signed", Description: "Preview: the signed manifest of a pack you took, with its expiry and what it leaves out. This command does not verify the signature; use verify (EdgeConnector.Operate)",
 			ToolName: "VesselPackSigned", HTTPMethod: "GET", RESTPath: "{packGuid}/signed", Args: pack, HumanOnly: true, Table: output.PrintVesselSigned,
+		},
+		{
+			Name: "verify", Description: "Preview: check the signature, company, vessel, person, expiry and every content file of a pack you took. Run it before departure; it fails unless every check passes (EdgeConnector.Operate)",
+			ToolName: "VesselPackVerify", HTTPMethod: "GET", RESTPath: "{packGuid}/signed", Args: pack, HumanOnly: true, MinimumTimeout: vesselPackTimeout,
+			Flags:   []FlagDef{{Name: "output-dir", Description: "Existing folder to save the verified content files in, after every check has passed", Type: "string"}},
+			Collect: verifyVesselPack, Table: output.PrintVesselVerified,
 		},
 		{
 			Name: "content", Description: "Preview: save the exact prepared content of one work order; compare its SHA-256 with contentSha256 in the signed manifest (EdgeConnector.Operate)",
@@ -154,6 +161,7 @@ func prepareVesselPackCreate(cmd *cobra.Command, body map[string]any) error {
 }
 
 // sendVesselPackCreate repeats one unchanged request while the server is still preparing the pack.
+// It stops at once when the server says it cannot sign yet, instead of blocking for 15 minutes.
 func sendVesselPackCreate(cmd *cobra.Command, body map[string]any, send requestSender) (json.RawMessage, error) {
 	var last json.RawMessage
 	packGUID, prepared, idle := "", -1, 0
@@ -164,7 +172,7 @@ func sendVesselPackCreate(cmd *cobra.Command, body map[string]any, send requestS
 			var refusal *clierrors.APIError
 			if errors.As(err, &refusal) && refusal.StatusCode < 500 && !client.IsRetryable(err) {
 				if last != nil {
-					return last, fmt.Errorf("the pack can no longer be prepared here and its work may still be locked; check it with vessel pack get %s and free it with vessel pack release %s --reason \"...\" --confirm: %w", packGUID, packGUID, err)
+					return last, fmt.Errorf("the pack was not prepared and its work may still be locked; try again later with --operation-guid %s and the same values, or check it with vessel pack get %s and free it with vessel pack release %s --reason \"...\" --confirm: %w", body["operationGuid"], packGUID, packGUID, err)
 				}
 				return nil, err
 			}
@@ -175,10 +183,11 @@ func sendVesselPackCreate(cmd *cobra.Command, body map[string]any, send requestS
 			continue
 		}
 		var pack struct {
-			PackGUID       string `json:"packGuid"`
-			State          string `json:"state"`
-			WorkorderCount int    `json:"workorderCount"`
-			PreparedCount  int    `json:"preparedCount"`
+			PackGUID         string     `json:"packGuid"`
+			State            string     `json:"state"`
+			WorkorderCount   int        `json:"workorderCount"`
+			PreparedCount    int        `json:"preparedCount"`
+			SigningNotBefore *time.Time `json:"signingNotBefore"`
 		}
 		if err := json.Unmarshal(result, &pack); err != nil {
 			return nil, fmt.Errorf("reading the pack: %w", err)
@@ -189,6 +198,10 @@ func sendVesselPackCreate(cmd *cobra.Command, body map[string]any, send requestS
 		}
 		if pack.State != "Preparing" {
 			return result, fmt.Errorf("the pack is %s, not aboard", pack.State)
+		}
+		if pack.SigningNotBefore != nil && time.Now().Before(*pack.SigningNotBefore) {
+			return result, fmt.Errorf("the work is locked, but the pack cannot be signed before %s and the ship must not depart yet; run the command again after that with --operation-guid %s and the same values",
+				pack.SigningNotBefore.UTC().Format(time.RFC3339), body["operationGuid"])
 		}
 		if pack.PreparedCount > prepared {
 			prepared, idle = pack.PreparedCount, 0
