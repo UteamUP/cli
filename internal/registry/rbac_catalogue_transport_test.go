@@ -223,6 +223,14 @@ func rbacReviewedInputs(toolName, guid string) map[string]string {
 			`","ciphertext":"` + sealed(1) + `","tag":"` + sealed(16) + `"}`}
 	case "UteamupITManagementScanChoose":
 		return map[string]string{"file": `{"selections":[{"hostGuid":"` + guid + `","serviceName":"DNS","selected":true}]}`}
+	case itNoiseApproveTool:
+		return map[string]string{"summary-file": `{"days":30,"suggestions":[{"suggestionGuid":"` + guid + `"}]}`, "suggestion-guid": guid}
+	case itNoiseUndoTool:
+		return map[string]string{"undo-token": "rbac-test"}
+	case itNoisePolicySaveTool, itNoisePolicyPreviewTool:
+		return map[string]string{"policy-file": itPolicyJSON}
+	case itAlertMuteTool:
+		return map[string]string{"alert-guid": guid, "until": time.Now().Add(24 * time.Hour).UTC().Format(time.RFC3339)}
 	case visitCreateTool:
 		return map[string]string{"email": "contractor@example.com"}
 	default:

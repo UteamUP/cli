@@ -1025,6 +1025,9 @@ func runAction(cmd *cobra.Command, args []string, domain *Domain, action Action,
 	if err := prepareITUpcoming(action, toolArgs); err != nil {
 		return err
 	}
+	if err := prepareITNoise(action, toolArgs); err != nil {
+		return err
+	}
 	if err := validateSisterQuery(action, toolArgs, queryParams); err != nil {
 		return err
 	}
