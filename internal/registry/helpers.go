@@ -6,6 +6,9 @@ import (
 	"fmt"
 )
 
+// NewRequestGUID returns a random GUID that identifies one request across retries.
+func NewRequestGUID() (string, error) { return newRequestGUID() }
+
 // newRequestGUID returns a random version-4 GUID string.
 func newRequestGUID() (string, error) {
 	bytes := make([]byte, 16)
