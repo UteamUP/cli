@@ -31,7 +31,6 @@ func TestITManagementDomainMirrorsMCPTools(t *testing.T) {
 	}
 	expected := map[string]string{
 		"dashboard":          "UteamupITManagementDashboard",
-		"changes":            "UteamupITManagementChanges",
 		"alerts":             "UteamupITManagementAlertsList",
 		"alert":              "UteamupITManagementAlertGet",
 		"alert-ack":          "UteamupITManagementAlertAcknowledge",
@@ -75,6 +74,19 @@ func TestITManagementDomainMirrorsMCPTools(t *testing.T) {
 		if !found {
 			t.Errorf("alias %q should be declared on the itmanagement domain", alias)
 		}
+	}
+}
+
+func TestITManagementChangesKeepsTheAlertInTheQuery(t *testing.T) {
+	action := itManagementAction(t, "changes")
+	if action.ToolName != "UteamupITManagementChanges" || action.MCPOnly {
+		t.Fatalf("unexpected changes tool or transport: %s, MCP only: %t", action.ToolName, action.MCPOnly)
+	}
+	path, consumed := buildRESTPath(findDomain("itmanagement"), action, map[string]any{
+		"alertGuid": "11111111-2222-4333-8444-555555555555",
+	})
+	if path != "/api/itmanagement/changes" || len(consumed) != 0 {
+		t.Errorf("changes path = %q, consumed = %v, want alertGuid left for the query", path, consumed)
 	}
 }
 
