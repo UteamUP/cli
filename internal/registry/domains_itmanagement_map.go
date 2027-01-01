@@ -363,7 +363,7 @@ func printITMapLinks(w io.Writer, response json.RawMessage, args map[string]any)
 	slices.Sort(neighbourRows)
 	if err = errors.Join(
 		itMapTable(w, "Neighbours", "NAME\tASSET GUID", neighbourRows),
-		itMapTable(w, "Links (if the first fails, the second is affected)", "FAILS\tAFFECTED\tPORTS\tEVIDENCE\tUSED FOR IMPACT", links),
+		itMapTable(w, "Links", "SOURCE\tTARGET\tPORTS\tEVIDENCE\tUSED FOR IMPACT", links),
 		itMapTable(w, "Seen traffic without a link", "FROM\tTO\tPORTS\tEVIDENCE", traffic),
 		itMapTable(w, "Waiting for your review", "FROM\tTO\tPORTS\tEVIDENCE\tPROPOSAL GUID", review),
 		itMapTable(w, "Possible links? (guesses, never used for impact)", "FROM\tTO\tPORTS\tEVIDENCE", guesses),
