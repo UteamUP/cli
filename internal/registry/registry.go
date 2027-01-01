@@ -220,6 +220,15 @@ type Action struct {
 	// DisableResponseExport prevents the profile-level JSON export feature
 	// from persisting secret-bearing responses such as transfer challenges.
 	DisableResponseExport bool
+	// renderTable replaces the generic table for responses whose nested lists or null
+	// values it would cut short or leave blank. JSON and YAML output stay as received.
+	renderTable func(io.Writer, json.RawMessage) error
+	// explainError adds the meaning of a known refusal to a failed REST call.
+	explainError func(error) error
+	// checkOutcome fails the command after its output when a 200 answer says that the work was not done.
+	checkOutcome func(json.RawMessage) error
+	// minimumTimeout lets a slow request outlast a shorter configured timeout.
+	minimumTimeout time.Duration
 	// PollWaitFlag names a LocalOnly boolean flag that turns an action which queues
 	// background work into a blocking one. After the action's own call returns, the CLI
 	// re-reads the queued record until PollStatusField holds one of
@@ -904,6 +913,10 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 	if err := prepareCalendarMove(action, toolArgs); err != nil {
 		return err
 	}
+	action, knowledgeErr := prepareITKnowledge(cmd, action, toolArgs)
+	if knowledgeErr != nil {
+		return knowledgeErr
+	}
 	if err := validateSisterQuery(action, toolArgs, queryParams); err != nil {
 		return err
 	}
@@ -957,7 +970,10 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 		return err
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	if action.minimumTimeout > 0 {
+		apiClient = apiClient.WithMinimumTimeout(action.minimumTimeout)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), max(60*time.Second, action.minimumTimeout))
 	defer cancel()
 
 	var result json.RawMessage
@@ -1041,6 +1057,9 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 			result, err = apiClient.CallREST(ctx, httpMethod, restPath, toolArgs, headers, action.Name)
 		}
 		if err != nil {
+			if action.explainError != nil {
+				return action.explainError(err)
+			}
 			return err
 		}
 	}
@@ -1109,7 +1128,16 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 	}
 
 	format := output.ParseFormat(*outputFormat)
-	return output.Print(format, result)
+	var printErr error
+	if action.renderTable != nil && format == output.FormatTable {
+		printErr = action.renderTable(os.Stdout, result)
+	} else {
+		printErr = output.Print(format, result)
+	}
+	if printErr == nil && action.checkOutcome != nil {
+		return action.checkOutcome(result)
+	}
+	return printErr
 }
 
 // pollWaitInterval and pollWaitTimeout bound a --wait run. The interval is long enough
