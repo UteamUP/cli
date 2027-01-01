@@ -109,6 +109,9 @@ func TestEveryRegisteredActionPreservesPermissionDenial(t *testing.T) {
 						logging.New(logging.LevelError), &format, &ExportConfig{})
 					command.SilenceErrors, command.SilenceUsage = true, true
 					command.SetArgs(args)
+					if action.ToolName == permitRevokeTool {
+						command.SetIn(strings.NewReader("y\n")) // A person confirms before the request is sent.
+					}
 					before := requests.Load()
 					var runErr error
 					stdout := captureRegistryStdout(t, func() { runErr = command.Execute() })
