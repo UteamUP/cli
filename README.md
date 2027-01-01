@@ -197,6 +197,39 @@ ut upmate undo WD-ABCDE123-4567
 Commands fail with a non-zero exit code when nothing was prepared or saved. With `-o json` the server's
 answer, including its `code`, is still printed.
 
+## Assistant changes, mandates and undo
+
+See what a linked AI assistant changed and why. You can read assistants you
+linked yourself. Other assistants need `Tenant.Update`.
+
+```sh
+ut mcpconnections mine
+ut assistant changes <grant-guid> --page 2
+ut why <entry-guid>
+ut changeset show <changeset-guid>
+ut changeset undo <changeset-guid> --reviewed-version 1 --confirm
+```
+
+Read the group first and pass the version you saw. The server checks it again.
+If anything in the group was edited since, nothing is put back and the answer
+lists the conflicts. What undo does depends on how you signed in:
+
+- **As a person** with `Tenant.Update`: the earlier values are saved at once.
+- **With an API key**: only a request is made. A different person approves it in
+  UteamUP, and nothing is put back until then.
+
+An API key can also ask for a mandate or propose changes. Both stay pending
+until a different person approves them in UteamUP. The CLI cannot approve.
+
+```sh
+ut assistant mandate-request --areas workorders,purchasing \
+  --amount-limit 50000 --currency ISK --expires-at 2027-01-31T17:00:00Z
+ut changeset propose --from-json changes.json
+```
+
+Commands that save or ask for something are never repeated automatically. After
+a timeout or a conflict, read the group again before another attempt.
+
 ## Browse attached manuals
 
 When direct manual import is enabled, choose the asset and inspect the
