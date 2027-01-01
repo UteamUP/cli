@@ -60,7 +60,7 @@ func init() {
 		// Routes mirror the IT Management controllers. Without explicit paths every action fell back
 		// to GET /api/itmanagement, which is not a route, so each command answered 404.
 		APIPath: "/api/itmanagement",
-		Actions: []Action{
+		Actions: append(itDeviceActions(), []Action{
 			{
 				Name:        "dashboard",
 				Description: "Show connection health, open alerts by severity, servers, patching and unmapped resources",
@@ -306,6 +306,6 @@ func init() {
 					{Name: "limit", BodyName: "rowLimit", Description: "Maximum rows (1-500)", Type: "int", Default: 200},
 				},
 			},
-		},
+		}...),
 	})
 }
