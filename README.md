@@ -264,6 +264,10 @@ ut it scan explain "$SCAN_GUID" --host-guid "$HOST_GUID" --service-name acme-syn
 ut it scan import "$SCAN_GUID"
 ```
 
+For a file with a network scan, add `--confirm-network-authorization` to
+`upload`. With it you confirm that the company owns the networks or has
+permission to scan them. Leave it out for a single server.
+
 An unsealed inventory is refused before anything is sent. The choices
 file is `{"selections":[{"hostGuid":"...","serviceName":"...","selected":true}]}`.
 `explain` shows the price first. Repeat it with `--approved-credits` and

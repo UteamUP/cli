@@ -59,6 +59,7 @@ func TestITScanCommandsSendTheContractRequests(t *testing.T) {
 	}{
 		{"key", http.MethodPost, "key", "", []string{"scan", "key"}, nil},
 		{"upload", http.MethodPost, "upload", "", []string{"scan", "upload", "--file", itScanTestFile(t, sealed)}, sealed},
+		{"upload network", http.MethodPost, "upload", "confirmNetworkAuthorization=true", []string{"scan", "upload", "--file", itScanTestFile(t, sealed), "--confirm-network-authorization"}, sealed},
 		{"cloud", http.MethodPost, "cloud", "", []string{"scan", "cloud"}, nil},
 		{"show", http.MethodGet, itScanTestGUID, "", []string{"scan", "show", itScanTestGUID}, nil},
 		{"show changes", http.MethodGet, itScanTestGUID, "changesOnly=true", []string{"scan", "show", itScanTestGUID, "--changes-only"}, nil},
@@ -160,6 +161,7 @@ func TestITScanCommandsRejectInvalidInputBeforeSending(t *testing.T) {
 		{"scan", "key", "extra"},
 		{"scan", "cloud", "10.0.0.0/8"},
 		{"scan", "upload"},
+		{"scan", "upload", "--file", itScanTestFile(t, itScanSealedFile()), "--confirm-network-authorization=false"},
 		{"scan", "upload", "--file", filepath.Join(t.TempDir(), "missing.json")},
 		{"scan", "show"},
 		{"scan", "show", "not-a-guid"},
