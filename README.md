@@ -229,6 +229,7 @@ ut changeset propose --from-json changes.json
 
 Commands that save or ask for something are never repeated automatically. After
 a timeout or a conflict, read the group again before another attempt.
+
 ## Hand a project over to operations (Preview)
 
 ```sh
