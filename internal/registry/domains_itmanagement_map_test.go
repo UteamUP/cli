@@ -185,6 +185,26 @@ func TestITMapLinksSeparatesMeasuredLinksFromGuesses(t *testing.T) {
 	}
 }
 
+func TestITMapLinksDoesNotClaimImpactForIneligibleLinks(t *testing.T) {
+	reply := `{"nodes":[{"assetGuid":"` + mapWeb + `","name":"web-01"},{"assetGuid":"` + mapDB + `","name":"db-01"},{"assetGuid":"` + mapDNS + `","name":"files-01"}],
+"edges":[
+ {"sourceAssetGuid":"` + mapDB + `","targetAssetGuid":"` + mapWeb + `","ports":["tcp/5432"],"evidence":{"kind":"recorded","source":"cloud","impactEligible":false}},
+ {"sourceAssetGuid":"` + mapDNS + `","targetAssetGuid":"` + mapWeb + `","ports":["tcp/445"],"evidence":{"kind":"measured","source":"flow","dormant":true,"impactEligible":false}}]}`
+	out, _, err := runITMap(t, "table", reply, "links", mapWeb)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantText(t, out,
+		"SOURCE TARGET PORTS EVIDENCE USED FOR IMPACT",
+		"db-01 web-01 tcp/5432 Recorded (cloud) no",
+		"files-01 web-01 tcp/445 Measured (flow), dormant no")
+	for _, claim := range []string{"FAILS", "AFFECTED", "is affected"} {
+		if strings.Contains(out, claim) {
+			t.Errorf("a link that is not used for impact was shown with %q:\n%s", claim, out)
+		}
+	}
+}
+
 func TestITMapLinksExplainsAnAssetOutsideTheVisibleMap(t *testing.T) {
 	if _, _, err := runITMap(t, "table", `{"nodes":[]}`, "links", mapWeb); err == nil || !strings.Contains(err.Error(), "not on the map you can see") {
 		t.Errorf("err = %v", err)
