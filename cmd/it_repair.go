@@ -89,7 +89,8 @@ func newITRepairCommand(newClient func() (*client.APIClient, error)) *cobra.Comm
 		Use:   "repair",
 		Short: "See, ask for, answer and stop server repairs",
 		Long: `See, ask for, answer and stop server repairs. Repairs are set up and turned on by a person in UteamUP.
-"run" and "approve" show the consequence and ask yes or no, so they need a terminal.`,
+"run" and "approve" show the consequence and ask yes or no, so they need a terminal.
+"from-problem" shows if what worked last time can become a repair, and lets UPMate draft it for a price you accept.`,
 	}
 	root.PersistentFlags().BoolVar(&asJSON, "json", false, "Print JSON, the same as --output json")
 	write := func(cmd *cobra.Command, raw json.RawMessage, table func(io.Writer)) error {
@@ -291,7 +292,7 @@ A person turns repairs on again in UteamUP.`,
 		},
 	}
 
-	root.AddCommand(list, get, run, approve, stop)
+	root.AddCommand(list, get, run, approve, stop, newITRepairFromProblemCommand(newClient, write))
 	return root
 }
 

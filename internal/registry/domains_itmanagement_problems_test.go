@@ -21,6 +21,7 @@ func TestITProblemCommandsSendTheContractRequest(t *testing.T) {
 		{[]string{"list"}, http.MethodGet, base, "page=1&pageSize=50", nil},
 		{[]string{"list", "--include-resolved", "--limit", "10", "--page", "2"}, http.MethodGet, base, "includeResolved=true&page=2&pageSize=10", nil},
 		{[]string{"show", codingTestGUID}, http.MethodGet, one, "", nil},
+		{[]string{"history", codingTestGUID}, http.MethodGet, one + "/history", "", nil},
 		{[]string{"take", codingTestGUID}, http.MethodPost, one + "/take", "", nil},
 		// The URL names the problem that is kept; the body names the one that closes.
 		{[]string{"merge", codingTestGUID, "--source-problem-guid", other}, http.MethodPost, one + "/merge", "", map[string]any{"sourceProblemGuid": other}},
@@ -58,6 +59,9 @@ func TestITProblemCommandsRejectInvalidInputBeforeSending(t *testing.T) {
 		{"show"},
 		{"show", "not-a-guid"},
 		{"show", emptyUUIDValue},
+		{"history"},
+		{"history", "not-a-guid"},
+		{"history", codingTestGUID, "extra"},
 		{"take"},
 		{"take", codingTestGUID, "extra"},
 		{"merge", codingTestGUID},
@@ -88,7 +92,7 @@ func TestITProblemCommandsRejectInvalidInputBeforeSending(t *testing.T) {
 }
 
 func TestITProblemCommandsShowHelp(t *testing.T) {
-	for _, name := range []string{"list", "show", "take", "merge", "split", "snooze", "confirm"} {
+	for _, name := range []string{"list", "show", "history", "take", "merge", "split", "snooze", "confirm"} {
 		request, err := runCodingCommand(t, "itmanagement", "problem", name, "--help")
 		if err != nil || request != nil {
 			t.Errorf("problem %s --help: request %v, err %v", name, request, err)
