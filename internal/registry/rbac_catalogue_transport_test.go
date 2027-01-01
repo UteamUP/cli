@@ -1,6 +1,9 @@
 package registry
 
 import (
+	"crypto/sha256"
+	"encoding/binary"
+	"encoding/hex"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -50,6 +53,7 @@ func TestEveryRegisteredActionPreservesPermissionDenial(t *testing.T) {
 			for _, action := range domain.Actions {
 				t.Run(method+"/"+domain.Name+"/"+action.Name, func(t *testing.T) {
 					args := []string{}
+					sample := rbacSampleFlags(action.ToolName, guid)
 					for _, argument := range action.Args {
 						value := rbacInputValue(argument.Type, guid)
 						if len(argument.AllowedValues) > 0 {
@@ -58,7 +62,8 @@ func TestEveryRegisteredActionPreservesPermissionDenial(t *testing.T) {
 						args = append(args, value)
 					}
 					for _, flag := range action.Flags {
-						if !flag.Required && !flag.MustBeTrue {
+						override, sampled := sample[flag.Name]
+						if !flag.Required && !flag.MustBeTrue && !sampled {
 							continue
 						}
 						value := rbacInputValue(flag.Type, guid)
@@ -79,6 +84,15 @@ func TestEveryRegisteredActionPreservesPermissionDenial(t *testing.T) {
 						}
 						if flag.StrongETag {
 							value = `"rbac-version"`
+						}
+						if sampled {
+							value = override
+							if flag.JSONFile || flag.RootJSONObjectFile || flag.UploadFile {
+								value = filepath.Join(t.TempDir(), "sample.json")
+								if err := os.WriteFile(value, []byte(override), 0600); err != nil {
+									t.Fatal(err)
+								}
+							}
 						}
 						if flag.Sensitive {
 							protected := filepath.Join(t.TempDir(), "protected-input")
@@ -105,8 +119,14 @@ func TestEveryRegisteredActionPreservesPermissionDenial(t *testing.T) {
 						}
 						return
 					}
+					wantBody := body
+					switch action.ToolName {
+					case "UteamupWorkorderClipPrepareHuman", "UteamupWorkorderClipReceiptHuman", "UteamupWorkorderClipAttachHuman":
+						// Clip commands withhold the server's text and always give this recovery step.
+						wantBody = "check camera clip-receipt using the original capture file before another attempt"
+					}
 					var apiErr *clierrors.APIError
-					if !errors.As(runErr, &apiErr) || apiErr.StatusCode != http.StatusForbidden || apiErr.Body != body {
+					if !errors.As(runErr, &apiErr) || apiErr.StatusCode != http.StatusForbidden || apiErr.Body != wantBody {
 						t.Fatalf("permission denial was not preserved: %v", runErr)
 					}
 					if requests.Load()-before != 1 || stdout != "" {
@@ -141,6 +161,66 @@ func reviewedOriginalFixture(toolName, guid string) string {
 	default:
 		return ""
 	}
+}
+
+// rbacSampleFlags returns valid flag values, by flag name, for actions whose client-side validators
+// need more than a value of the right type. Without them the request never reaches the server and
+// its 403 is not observed. JSON and upload file flags hold the file content.
+func rbacSampleFlags(toolName, guid string) map[string]string {
+	const other = "22222222-2222-4222-8222-222222222222"
+	sources := `[{"documentGuid":"` + guid + `","version":1}]`
+	digest := strings.Repeat("a", 64)
+	clip := rbacSilentClip()
+	clipSum := sha256.Sum256([]byte(clip))
+	capture := `{"operationGuid":"` + guid + `","tenantGuid":"` + guid + `","actorGuid":"` + guid +
+		`","workorderGuid":"` + guid + `","assetGuid":"` + guid + `","capturedAtUtc":"` + rbacRevision +
+		`","wasRunning":false,"sourceSha256":"` + hex.EncodeToString(clipSum[:]) + `","confirmed":true}`
+	switch toolName {
+	case "UteamupAiCreditRequestAnswer":
+		return map[string]string{"other": "true"}
+	case "UteamupAssetRepairOptions":
+		return map[string]string{"rows-file": `[]`}
+	case "UteamupMaintenanceCoverageMoveHuman":
+		return map[string]string{"start-at": "2026-01-02T03:04:05Z", "revision": digest}
+	case "UteamupWorkorderClips":
+		return map[string]string{"asset-guid": guid}
+	case "UteamupWorkorderClipPrepareHuman", "UteamupWorkorderClipReceiptHuman", "UteamupWorkorderClipAttachHuman":
+		return map[string]string{"capture-file": capture, "video": clip}
+	case "UteamupStockTransferLotHuman":
+		return map[string]string{"expected-source-catalog-sha256": strings.ToUpper(digest),
+			"expected-lot-updated-at": rbacRevision, "expected-destination-stock-updated-at": rbacRevision}
+	case "UteamupStockDemandDraftsHuman":
+		return map[string]string{"review": digest}
+	case "UteamupPartMergePreview":
+		return map[string]string{"duplicate-guid": other}
+	case "UteamupManualEstimate", "UteamupManualRead", "UteamupDocumentPlacePreview":
+		return map[string]string{"sources-file": sources}
+	case "UteamupManualRevise":
+		return map[string]string{"action": "exclude", "proposal-guid": guid}
+	case "UteamupManualApproveHuman":
+		return map[string]string{"lines-file": "[" + manualApprovedLine() + "]"}
+	case "UteamupWorkorderBulkPreview":
+		return map[string]string{"target-date": "2026-01-02", "workorder-guid": guid}
+	default:
+		return nil
+	}
+}
+
+// rbacSilentClip returns the smallest one-second, single-track H.264 MP4 structure that the local
+// clip check accepts. It holds no recording.
+func rbacSilentClip() string {
+	box := func(name, payload string) string {
+		size := make([]byte, 4)
+		binary.BigEndian.PutUint32(size, uint32(8+len(payload)))
+		return string(size) + name + payload
+	}
+	clock := make([]byte, 20)
+	binary.BigEndian.PutUint32(clock[12:], 1000)
+	binary.BigEndian.PutUint32(clock[16:], 1000)
+	header := string(clock)
+	table := box("stbl", box("stsd", "\x00\x00\x00\x00\x00\x00\x00\x01"+box("avc1", "")))
+	media := box("mdia", box("mdhd", header)+box("hdlr", strings.Repeat("\x00", 8)+"vide")+box("minf", table))
+	return box("ftyp", "isom\x00\x00\x00\x00") + box("moov", box("mvhd", header)+box("trak", media)) + box("mdat", "\x01")
 }
 
 func rbacInputValue(kind, guid string) string {

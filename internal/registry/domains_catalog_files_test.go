@@ -72,7 +72,11 @@ func TestCatalogGuidAdditionsRetainLegacyActions(t *testing.T) {
 	for _, kind := range []string{"part", "vendor"} {
 		_, legacy := catalogAction(t, kind, "get")
 		_, public := catalogAction(t, kind, "get-by-guid")
-		if legacy.Args[0].Name != "id" || public.Args[0].Name != kind+"Guid" || public.Args[0].Type != "non-empty-uuid" || public.HTTPMethod != "GET" {
+		legacyArg := "id"
+		if kind == "vendor" {
+			legacyArg = "vendorGuid" // vendor get has sent the public GUID since the supplier profile fix
+		}
+		if legacy.Args[0].Name != legacyArg || public.Args[0].Name != kind+"Guid" || public.Args[0].Type != "non-empty-uuid" || public.HTTPMethod != "GET" {
 			t.Fatalf("GUID migration must be additive: legacy %+v public %+v", legacy, public)
 		}
 	}
