@@ -450,6 +450,9 @@ func validateActionInput(cmd *cobra.Command, args []string, action Action) error
 	if err := validateBugsAndFeaturesStatusChange(cmd, args, action); err != nil {
 		return err
 	}
+	if err := validateWorkorderHandover(cmd, action); err != nil {
+		return err
+	}
 	if _, err := exactDecimalFlags(cmd, action); err != nil {
 		return err
 	}
