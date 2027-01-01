@@ -15,8 +15,9 @@ func init() {
 				RESTBasePath: "/api/service-billing-runs",
 				RESTPath:     "{runGuid}/missing",
 				Args: []ArgDef{
-					{Name: "runGuid", Description: "Draft run GUID from service-billing list", Required: true, Type: "uuid"},
+					{Name: "runGuid", Description: "Draft run GUID from service-billing list", Required: true, Type: "non-empty-uuid"},
 				},
+				RejectExtraArgs: true,
 			},
 			{
 				Name:        "context",
