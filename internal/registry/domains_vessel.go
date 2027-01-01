@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 	"time"
 
@@ -21,6 +22,14 @@ const (
 	vesselPackMaxIdleRepeats = 5
 	// The server prepares for up to 60 seconds before it answers.
 	vesselPackTimeout = 150 * time.Second
+)
+
+// Only a new departure needs the Preview. Packs already taken stay manageable after it is switched off.
+const (
+	vesselDepartureHint = "A new departure needs the Preview to be on for your company and your user, and the right permissions. " +
+		"A pack that is already Preparing stays locked: find it with vessel pack list, and free it with vessel pack release"
+	vesselPackHint = "Packs already taken stay available when the Preview is switched off. Check that the pack belongs to the selected company, " +
+		"that you have the permission, and for signed and content that you took the pack and it is still Aboard"
 )
 
 // vesselPackRepeatDelay is the pause between repeats of one request. Tests shorten it.
@@ -98,7 +107,7 @@ func init() {
 			ToolName: "VesselPackReceipt", HTTPMethod: "GET", RESTPath: "{packGuid}/receipt", Args: pack, Table: output.PrintVesselReceipt,
 		},
 		{
-			Name: "release", Description: "Preview: unlock the work ashore without a return, for example after the ship's device was lost (EdgeConnector.Manage)",
+			Name: "release", Description: "Preview: unlock the work ashore without a return, for example after the ship's device was lost or when a Preparing pack cannot be finished (EdgeConnector.Manage)",
 			ToolName: "VesselPackRelease", HTTPMethod: "POST", RESTPath: "{packGuid}/release", Args: pack, HumanOnly: true,
 			Flags: []FlagDef{
 				{Name: "reason", BodyName: "reason", Description: "Why, kept on the pack (5 to 1000 characters)", Required: true, Type: "string"},
@@ -112,7 +121,10 @@ func init() {
 		actions[i].RejectExtraArgs = true
 		// Packs name the crew, so they are never copied to the automatic export folder.
 		actions[i].DisableResponseExport = true
-		actions[i].DeniedHint = icelandMarketHint
+		actions[i].DeniedHint = vesselPackHint
+		if actions[i].Name == "create" || actions[i].Name == "candidates" {
+			actions[i].DeniedHint = vesselDepartureHint
+		}
 	}
 	Register(&Domain{
 		Name:        "vessel",
@@ -144,22 +156,26 @@ func prepareVesselPackCreate(cmd *cobra.Command, body map[string]any) error {
 // sendVesselPackCreate repeats one unchanged request while the server is still preparing the pack.
 func sendVesselPackCreate(cmd *cobra.Command, body map[string]any, send requestSender) (json.RawMessage, error) {
 	var last json.RawMessage
-	prepared, idle := -1, 0
+	packGUID, prepared, idle := "", -1, 0
 	for {
 		result, err := send(body)
 		if err != nil {
 			idle++
 			var refusal *clierrors.APIError
-			if errors.As(err, &refusal) && !client.IsRetryable(err) {
-				return last, err
+			if errors.As(err, &refusal) && refusal.StatusCode < 500 && !client.IsRetryable(err) {
+				if last != nil {
+					return last, fmt.Errorf("the pack can no longer be prepared here and its work may still be locked; check it with vessel pack get %s and free it with vessel pack release %s --reason \"...\" --confirm: %w", packGUID, packGUID, err)
+				}
+				return nil, err
 			}
-			if !client.IsRetryable(err) || idle >= vesselPackMaxIdleRepeats {
-				return last, fmt.Errorf("the pack is not confirmed aboard; continue with --operation-guid %s and the same values: %w", body["operationGuid"], err)
+			if !vesselRepeatable(err) || idle >= vesselPackMaxIdleRepeats {
+				return last, fmt.Errorf("the pack is not confirmed aboard, so the ship must not depart with it; continue later with --operation-guid %s and the same values: %w", body["operationGuid"], err)
 			}
 			time.Sleep(vesselPackRepeatDelay)
 			continue
 		}
 		var pack struct {
+			PackGUID       string `json:"packGuid"`
 			State          string `json:"state"`
 			WorkorderCount int    `json:"workorderCount"`
 			PreparedCount  int    `json:"preparedCount"`
@@ -167,7 +183,7 @@ func sendVesselPackCreate(cmd *cobra.Command, body map[string]any, send requestS
 		if err := json.Unmarshal(result, &pack); err != nil {
 			return nil, fmt.Errorf("reading the pack: %w", err)
 		}
-		last = result
+		last, packGUID = result, pack.PackGUID
 		if pack.State == "Aboard" {
 			return result, nil
 		}
@@ -180,7 +196,7 @@ func sendVesselPackCreate(cmd *cobra.Command, body map[string]any, send requestS
 			idle++
 		}
 		if idle >= vesselPackMaxIdleRepeats {
-			return result, fmt.Errorf("the pack is still being prepared and its work is locked; continue with --operation-guid %s and the same values", body["operationGuid"])
+			return result, fmt.Errorf("the pack is still being prepared and its work is locked; continue with --operation-guid %s and the same values, or free the work with vessel pack release %s --reason \"...\" --confirm", body["operationGuid"], packGUID)
 		}
 		fmt.Fprintf(cmd.ErrOrStderr(), "Preparing: %d of %d work orders ready.\n", pack.PreparedCount, pack.WorkorderCount)
 		time.Sleep(vesselPackRepeatDelay)
@@ -394,11 +410,20 @@ func sendVesselBatch(operations []any, send requestSender) (map[string]json.RawM
 	}
 }
 
+// vesselRepeatable leaves out every 503: the server asked for a pause, not for the same request again.
+func vesselRepeatable(err error) bool {
+	var refusal *clierrors.APIError
+	if errors.As(err, &refusal) && refusal.StatusCode == http.StatusServiceUnavailable {
+		return false
+	}
+	return client.IsRetryable(err)
+}
+
 // repeatVesselRequest is safe because the API recognises a repeated return.
 func repeatVesselRequest(body map[string]any, send requestSender) (json.RawMessage, error) {
 	for attempt := 1; ; attempt++ {
 		data, err := send(body)
-		if err == nil || !client.IsRetryable(err) || attempt >= vesselPackMaxIdleRepeats {
+		if err == nil || !vesselRepeatable(err) || attempt >= vesselPackMaxIdleRepeats {
 			return data, err
 		}
 		time.Sleep(vesselPackRepeatDelay)
