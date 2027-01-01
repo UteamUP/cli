@@ -56,11 +56,11 @@ func init() {
 	Register(&Domain{
 		Name:        "itmanagement",
 		Aliases:     []string{"it", "it-management"},
-		Description: "Inspect the selected tenant's IT Management connection, alerts, resources and network flows, and manage its alert rules",
+		Description: "Inspect the selected tenant's IT Management connection, alerts, resources and network flows, manage its alert rules, and review scanned servers",
 		// Routes mirror the IT Management controllers. Without explicit paths every action fell back
 		// to GET /api/itmanagement, which is not a route, so each command answered 404.
 		APIPath: "/api/itmanagement",
-		Actions: []Action{
+		Actions: append([]Action{
 			{
 				Name:        "dashboard",
 				Description: "Show connection health, open alerts by severity, servers, patching and unmapped resources",
@@ -306,6 +306,6 @@ func init() {
 					{Name: "limit", BodyName: "rowLimit", Description: "Maximum rows (1-500)", Type: "int", Default: 200},
 				},
 			},
-		},
+		}, itScanActions()...),
 	})
 }
