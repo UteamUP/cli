@@ -1310,6 +1310,22 @@ func (c *APIClient) SessionPrincipal() (person, apiKey bool, err error) {
 	return !apiKey && token.IsUserSession(), apiKey, nil
 }
 
+// IsAPIKeySession reports whether requests run as an API key instead of a signed-in person.
+func (c *APIClient) IsAPIKeySession() (bool, error) {
+	token, err := auth.LoadTokenForOrigin(c.baseURL, c.profile)
+	if err != nil || token == nil || !token.IsValid() {
+		return false, &clierrors.NotAuthenticatedError{}
+	}
+	return auth.IsAPIKeyPrincipal(token), nil
+}
+
+// EnsureTimeout raises the request timeout to at least the given value and never lowers it.
+func (c *APIClient) EnsureTimeout(minimum time.Duration) {
+	if c.timeout > 0 && c.timeout < minimum {
+		c.timeout = minimum
+	}
+}
+
 func (c *APIClient) tenantGUID(token *auth.TokenData) string {
 	if c.tenant != "" {
 		return c.tenant
