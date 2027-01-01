@@ -131,6 +131,9 @@ func registerDomainCommands() {
 	rootCmd.AddCommand(newSensorExportCmd(clientFactory))
 	rootCmd.AddCommand(newExportCommand(clientFactory, &outputFormat))
 	rootCmd.AddCommand(newImportCommand(clientFactory, &outputFormat))
+	rootCmd.AddCommand(newCheckinCommand(clientFactory, &outputFormat))
+	rootCmd.AddCommand(newMeCommand(clientFactory, &outputFormat))
+	rootCmd.AddCommand(newInterviewCommand(clientFactory, &outputFormat))
 	for _, cmd := range registry.DefaultRegistry.BuildCommands(clientFactory, logger, &outputFormat, exportCfg) {
 		if cmd.Name() == "asset" {
 			cmd.AddCommand(newAssetAskCmd(clientFactory, &outputFormat))

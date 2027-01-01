@@ -247,6 +247,33 @@ is left as it was, with the reason, and running the command again is safe. Sign 
 as a person in a terminal: an API key, pipe or script cannot hand over machines.
 The handover is finished only when the command says `Handover complete.`
 
+## Check-ins, knowledge interview and your own data
+
+These commands are personal. Sign in as yourself with `ut login`. API keys are
+refused. Everything is opt-in and stays in the active company.
+
+```sh
+ut checkin contacts --search anna
+ut checkin start --minutes 30 --primary <user-guid> --backup <user-guid> --consent
+ut checkin list
+ut checkin ok <checkin-guid>            # or cancel
+ut checkin acknowledge <checkin-guid>   # when an alert reached you
+ut me data
+ut interview start
+ut interview get <draft-guid>
+```
+
+The check-in timer runs on the server. When it is due you are asked if you are
+OK. After 5 minutes without an answer the primary contact is alerted, and after
+5 more the backup contact. It only alerts colleagues inside UteamUP. It does not
+promise rescue or call emergency services, and no location is recorded. If a
+start is not confirmed, repeat it with the `--checkin-guid` it printed so that
+only one timer starts.
+
+The interview asks for a title, steps, pitfalls and how to check the result, and
+saves a private draft. Nothing is published. Review and approve the draft
+yourself at the `/people?draft=<guid>` link. The CLI has no approve command.
+
 ## Browse attached manuals
 
 When direct manual import is enabled, choose the asset and inspect the
