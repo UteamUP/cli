@@ -651,7 +651,7 @@ func validateActionDefinition(action Action) error {
 				)
 			}
 		}
-		if flag.LocalOnly && ((flag.Type != "bool" && !isEvidencePath(action, flag)) || flag.BodyName != "" ||
+		if flag.LocalOnly && ((flag.Type != "bool" && flag.Name != planPreviewFlag && !isEvidencePath(action, flag)) || flag.BodyName != "" ||
 			flag.HeaderName != "" || flag.QueryName != "" || flag.JSONFile ||
 			flag.RootJSONObjectFile || flag.UploadFile || flag.MirrorHeaderInBody ||
 			flag.StrongETag) {
