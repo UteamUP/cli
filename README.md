@@ -637,6 +637,68 @@ the price. Photos can be JPEG, PNG or WebP, up to 5 MiB.
 You need `Asset.View` and `AI.Use`. Manuals also need `Document.View`, and repairs
 follow your work order access.
 
+## Outages, ship work packs and leaks (Preview)
+
+These commands are off until the Iceland Preview is enabled for your company and your user.
+A refusal without a reason usually means it is off or that you lack the permission.
+
+```sh
+ut outage report --year 2026 --month 11
+ut outage report --year 2026 --month 11 --after-guid <nextAfterGuid>
+```
+
+The report lists candidate outages as a draft. It cannot be submitted, because no utility
+template has been received. Figures the server does not have read `Missing`, never zero.
+Minutes cover the whole event, also when it reaches into another month. Each page stands
+alone and nothing is added up. Record outages with `ut asset-state set-operational` and see
+them with `ut asset-state history`.
+
+```sh
+ut vessel pack candidates --connector-guid <guid> --return-at 2027-02-01T08:00:00Z
+ut vessel pack create --connector-guid <guid> --planned-return-at 2027-02-01T08:00:00Z --workorder-guid <guid>,<guid>
+ut vessel pack get <packGuid>
+ut vessel pack signed <packGuid> -o json
+ut vessel pack content <packGuid> <workorderGuid>
+ut vessel pack contact <packGuid> --crew-user-guid <guid>,<guid>
+ut vessel pack return <packGuid> --operations-file changes.json --final --declared-operation-count 12
+ut vessel pack receipt <packGuid>
+ut vessel pack release <packGuid> --reason "Device lost" --confirm
+```
+
+`create` locks the work orders ashore and repeats the same request until the pack is
+`Aboard`. It prints its `--operation-guid` first; if it stops, run it again with that GUID and
+the same values. The CLI does not verify the signature of a pack. Compare the SHA-256 of a
+saved `content` file with `contentSha256` in the signed manifest. An `UNKNOWN` crew never
+means an empty ship; use `--nobody-aboard` to say so.
+
+`changes.json` is a list of at most 5000 changes in the order they were made. Each one has
+`operationGuid`, `workorderGuid`, `kind`, `capturedAt` and one part named after its kind
+(`task`, `checklist` or `completion`):
+
+```json
+[{ "operationGuid": "<guid>", "workorderGuid": "<guid>", "kind": "task",
+   "capturedAt": "2027-01-20T14:30:00Z",
+   "task": { "taskListGuid": "<guid>", "taskGuid": "<guid>", "status": "Completed" } }]
+```
+
+Upload photos as documents first. `return` sends 50 changes at a time and is safe to repeat
+with the same file. `--final` closes the pack only when every change is settled. A change
+marked `NeedsReview` stays open until you correct the cause or name it with
+`--accept-unapplied`. Only a signed-in person can use the commands that change a pack.
+
+```sh
+ut association leak-propose <alertGuid> --place "Basement"
+ut association leak-approve <reportGuid> --confirm
+ut association leak-progress <reportGuid>
+```
+
+A caretaker turns a sensor alert into one proposal. A board member who did not make the
+proposal approves it, which creates one work order. API keys cannot approve. Residents see
+only what `leak-progress` returns.
+
+`ut asset-import check --file assets.csv` checks a MaintainX or Fiix asset file without saving
+anything. This one is not part of the Preview. Import the reviewed file in the app.
+
 ## Image Analysis
 
 AI-powered image analysis for bulk CMMS inventory onboarding. The CLI sends

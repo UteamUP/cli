@@ -87,6 +87,9 @@ func TestAssociationCommandsMatchTheBackendRoutes(t *testing.T) {
 		{"budget-get", "GET", "uteamup_association_budget_get", map[string]any{"year": 2027}, base + "fund/budget/2027"},
 		{"budget-set", "PUT", "uteamup_association_budget_set", map[string]any{"year": 2027}, base + "fund/budget/2027"},
 		{"fund-summary", "GET", "uteamup_association_fund_summary", nil, base + "fund/summary"},
+		{"leak-propose", "POST", "uteamup_association_leak_proposal_create", map[string]any{"alertGuid": testVoteGUID}, base + "leak-alerts/" + testVoteGUID + "/proposal"},
+		{"leak-approve", "POST", "AssociationLeakApprove", report, base + "reports/" + testReportGUID + "/approve-leak-job"},
+		{"leak-progress", "GET", "uteamup_association_leak_progress_get", report, base + "reports/" + testReportGUID + "/leak-progress"},
 	}
 	if len(d.Actions) != len(cases) {
 		t.Errorf("association has %d actions, want %d", len(d.Actions), len(cases))
