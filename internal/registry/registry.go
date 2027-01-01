@@ -1177,6 +1177,9 @@ func runAction(cmd *cobra.Command, args []string, domain *Domain, action Action,
 
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
+	if err := prepareITCloud(ctx, action, toolArgs, apiClient); err != nil {
+		return err
+	}
 
 	var result json.RawMessage
 	viewArgs := toolArgs // the REST path below consumes some of toolArgs

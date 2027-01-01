@@ -1037,6 +1037,37 @@ ut it noise policy-save --policy-file policy.json --confirm
   `timeZoneId`, and at night only `critical` may disturb. The preview uses the
   current time and saves nothing.
 
+## Cloud services and outages (Preview)
+
+See one plain status for every cloud service, and whether a fault is at the cloud
+provider or on your side. You need the IT Management feature and
+`ITManagement.View`. The commands only read. Only Azure is read so far.
+
+```sh
+ut it cloud outages
+ut it cloud list --attention
+ut it cloud list --status providerOutage --search web
+ut it cloud show web-prod-01
+ut it cloud show 11111111-2222-3333-4444-555555555555 -o json
+```
+
+`outages` answers first: the cloud provider, your side, both, or that it cannot
+tell. The next line always says how many services are not known. Those may be
+broken too. Connections that are not fully read are named, also when no fault was
+found.
+
+`show` takes a GUID or the exact name. If several services have the name, nothing
+is shown and you get their GUIDs to choose from.
+
+A 404 from `list` or `outages` means that the preview is not turned on, not that
+you have no cloud services. From `show` with a GUID it can also mean that no
+service has that GUID.
+
+`--status` takes `healthy`, `failing`, `down`, `providerOutage`, `maintenance`,
+`off`, `offStillBilled`, `reclaimed`, `sleeping`, `startsItself`, `changing`,
+`recovering`, `noAccess`, `removed` or `unknown`. Use `--include-removed` with
+`removed`. With `-o json` you get these keys and the whole response.
+
 ## Purchase questions (Preview)
 
 With the private preview enabled, ask a defined question using the active company.
