@@ -220,6 +220,11 @@ type Action struct {
 	// DisableResponseExport prevents the profile-level JSON export feature
 	// from persisting secret-bearing responses such as transfer challenges.
 	DisableResponseExport bool
+	// renderTable replaces the generic table for responses whose nested lists or null
+	// values it would cut short or leave blank. JSON and YAML output stay as received.
+	renderTable func(io.Writer, json.RawMessage) error
+	// explainError adds the meaning of a known refusal to a failed REST call.
+	explainError func(error) error
 	// PollWaitFlag names a LocalOnly boolean flag that turns an action which queues
 	// background work into a blocking one. After the action's own call returns, the CLI
 	// re-reads the queued record until PollStatusField holds one of
@@ -959,6 +964,9 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
+	if err := prepareITCloud(ctx, action, toolArgs, apiClient); err != nil {
+		return err
+	}
 
 	var result json.RawMessage
 	var err error
@@ -1041,6 +1049,9 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 			result, err = apiClient.CallREST(ctx, httpMethod, restPath, toolArgs, headers, action.Name)
 		}
 		if err != nil {
+			if action.explainError != nil {
+				return action.explainError(err)
+			}
 			return err
 		}
 	}
@@ -1109,6 +1120,9 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 	}
 
 	format := output.ParseFormat(*outputFormat)
+	if action.renderTable != nil && format == output.FormatTable {
+		return action.renderTable(os.Stdout, result)
+	}
 	return output.Print(format, result)
 }
 
