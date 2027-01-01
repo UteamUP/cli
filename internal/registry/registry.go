@@ -161,6 +161,22 @@ type Action struct {
 	// transport. Use it only when the backend intentionally exposes no REST
 	// adapter for the governed tool.
 	MCPOnly bool
+	// APIKeyTool sends the action to ToolName over MCP for API-key sessions and to
+	// its REST route for signed-in people. Use it when the REST route refuses keys
+	// and both transports take the same argument names.
+	APIKeyTool bool
+	// TopLevel registers the action directly under the root command instead of
+	// under its domain, for example "ut why".
+	TopLevel bool
+	// PrepareArgs checks the arguments and returns the shape the server expects.
+	// It runs before anything is sent.
+	PrepareArgs func(map[string]any) (map[string]any, error)
+	// CheckResult rejects an answer that does not confirm what was asked. It gets
+	// the arguments as they were before route values were removed.
+	CheckResult func(args map[string]any, result json.RawMessage) error
+	// FailureHint leads the error when the call fails or its answer is rejected.
+	// Use it on writes whose outcome must be read again before another attempt.
+	FailureHint string
 	// RESTBasePath overrides the domain API path for a single action. Use it
 	// when one domain action is intentionally served by a cross-domain adapter.
 	RESTBasePath string
@@ -285,6 +301,11 @@ func (r *Registry) BuildCommands(apiClientFactory APIClientFactory, logger *logg
 	var commands []*cobra.Command
 	for _, domain := range r.domains {
 		commands = append(commands, buildDomainCommand(domain, apiClientFactory, logger, outputFormat, export))
+		for _, action := range domain.Actions {
+			if action.TopLevel {
+				commands = append(commands, buildActionCommand(domain, action, apiClientFactory, logger, outputFormat, export))
+			}
+		}
 	}
 	return commands
 }
@@ -298,6 +319,9 @@ func buildDomainCommand(domain *Domain, apiClientFactory APIClientFactory, logge
 
 	groups := map[string]*cobra.Command{}
 	for _, action := range domain.Actions {
+		if action.TopLevel {
+			continue
+		}
 		parent := cmd
 		if action.Group != "" {
 			if groups[action.Group] == nil {
@@ -997,6 +1021,15 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 		return err
 	}
 
+	if action.PrepareArgs != nil {
+		prepared, prepareErr := action.PrepareArgs(toolArgs)
+		if prepareErr != nil {
+			return prepareErr
+		}
+		toolArgs = prepared
+	}
+	sentArgs := maps.Clone(toolArgs)
+
 	secretPath, err := responseSecretPath(cmd, action)
 	if err != nil {
 		return err
@@ -1020,7 +1053,18 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 			return err
 		}
 	}
-	if action.MCPOnly {
+	useTool := action.MCPOnly
+	if action.APIKeyTool {
+		person, apiKey, sessionErr := apiClient.SessionPrincipal()
+		if sessionErr != nil {
+			return sessionErr
+		}
+		if !person && !apiKey {
+			return fmt.Errorf("sign in again with ut login before using %s", action.Name)
+		}
+		useTool = apiKey
+	}
+	if useTool {
 		if len(headers) > 0 || len(queryParams) > 0 || uploadPath != "" {
 			return fmt.Errorf("MCP-only action %s cannot use REST headers, query flags, or uploads", action.Name)
 		}
@@ -1028,7 +1072,7 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 		logger.Debug("calling MCP tool %s with args %v", toolName, loggedArgsForAction(action, toolArgs))
 		result, err = apiClient.CallTool(ctx, toolName, toolArgs)
 		if err != nil {
-			return err
+			return withFailureHint(action, err)
 		}
 	} else {
 		// Build REST endpoint path from domain and action. Path-template placeholders
@@ -1093,7 +1137,12 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 			if isSafetyRoster(action) {
 				return rosterUnavailable(err)
 			}
-			return explainReadinessError(action, err)
+			return withFailureHint(action, explainReadinessError(action, err))
+		}
+	}
+	if action.CheckResult != nil {
+		if err := action.CheckResult(sentArgs, result); err != nil {
+			return withFailureHint(action, err)
 		}
 	}
 
@@ -1194,6 +1243,13 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 		return action.TableView(cmd.OutOrStdout(), result, viewArgs)
 	}
 	return printActionResult(action, format, presentWaitingRows(action, format, result))
+}
+
+func withFailureHint(action Action, err error) error {
+	if action.FailureHint == "" {
+		return err
+	}
+	return fmt.Errorf("%s: %w", action.FailureHint, err)
 }
 
 // pollWaitInterval and pollWaitTimeout bound a --wait run. The interval is long enough

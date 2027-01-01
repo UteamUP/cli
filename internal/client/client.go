@@ -1296,6 +1296,20 @@ func (c *APIClient) SelectedTenantGUID() (string, error) {
 	return c.tenantGUID(token), nil
 }
 
+// SessionPrincipal reports whether the current session is a signed-in person or an API key.
+// Both are false when the saved session does not prove either one.
+func (c *APIClient) SessionPrincipal() (person, apiKey bool, err error) {
+	token, err := auth.LoadTokenForOrigin(c.baseURL, c.profile)
+	if err != nil {
+		return false, false, clierrors.NewAuthError("loading token", err)
+	}
+	if token == nil || !token.IsValid() {
+		return false, false, &clierrors.NotAuthenticatedError{}
+	}
+	apiKey = auth.IsAPIKeyPrincipal(token)
+	return !apiKey && token.IsUserSession(), apiKey, nil
+}
+
 func (c *APIClient) tenantGUID(token *auth.TokenData) string {
 	if c.tenant != "" {
 		return c.tenant
