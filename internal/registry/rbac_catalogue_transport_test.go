@@ -77,6 +77,9 @@ func TestEveryRegisteredActionPreservesPermissionDenial(t *testing.T) {
 						if flag.Type == "string" && strings.HasPrefix(flag.Name, "expected-updated-at") {
 							value = rbacRevision
 						}
+						if flag.Timestamp {
+							value = "2027-01-10T08:00:00Z"
+						}
 						if flag.StrongETag {
 							value = `"rbac-version"`
 						}
