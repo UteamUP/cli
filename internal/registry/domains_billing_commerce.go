@@ -13,10 +13,11 @@ func init() {
 				ToolName:     "UteamupServiceBillingMissing",
 				HTTPMethod:   "GET",
 				RESTBasePath: "/api/service-billing-runs",
-				RESTPath:     "{runGuid}/missing", RejectExtraArgs: true,
+				RESTPath:     "{runGuid}/missing",
 				Args: []ArgDef{
 					{Name: "runGuid", Description: "Draft run GUID from service-billing list", Required: true, Type: "non-empty-uuid"},
 				},
+				RejectExtraArgs: true,
 			},
 			{
 				Name:        "context",

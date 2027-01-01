@@ -44,9 +44,13 @@ func TestBillingCommerceDomainUsesOnlyPublicGuidArguments(t *testing.T) {
 
 	for _, action := range domain.Actions {
 		for _, argument := range action.Args {
-			if argument.Type != "uuid" && argument.Type != "non-empty-uuid" {
-				t.Fatalf("%s argument %s type = %q, want uuid",
-					action.Name, argument.Name, argument.Type)
+			want := "uuid"
+			if action.Name == "missing" {
+				want = "non-empty-uuid"
+			}
+			if argument.Type != want {
+				t.Fatalf("%s argument %s type = %q, want %s",
+					action.Name, argument.Name, argument.Type, want)
 			}
 			if argument.Name != "orderGuid" && argument.Name != "invoiceGuid" && !(action.Name == "missing" && argument.Name == "runGuid") {
 				t.Fatalf("%s exposes unsupported identity argument %q", action.Name, argument.Name)
