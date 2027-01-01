@@ -552,7 +552,7 @@ func init() {
 				HTTPMethod:   "GET",
 				RESTPath:     "monitoring",
 			},
-		}, iotComponentIdentityActions()...),
+		}, append(iotComponentIdentityActions(), iotRuleReplayAction())...),
 	})
 }
 
