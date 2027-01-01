@@ -1274,6 +1274,9 @@ asset with ports and evidence:
 | Recorded | Entered in UteamUP, not seen in traffic |
 | Guess | A question for you. Never used for impact |
 
+Where `USED FOR IMPACT` is `yes`, a failure of the source affects the target. Where it is
+`no`, the link says nothing about failures.
+
 `impact` shows what an outage could affect. It uses only measured links that a person
 has confirmed, so an empty result does not prove that nothing is affected. The command
 says when the result is cut short.
