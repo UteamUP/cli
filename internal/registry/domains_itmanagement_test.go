@@ -457,3 +457,18 @@ func TestITManagementRuleActionsRejectInvalidInputBeforeSending(t *testing.T) {
 		}
 	}
 }
+
+func TestITBaselineRoutes(t *testing.T) {
+	domain := findDomain("itmanagement")
+	for _, op := range []string{"show", "feedback", "reset", "preferences", "explain"} {
+		action := itManagementAction(t, op)
+		want, method := "/api/itmanagement/baseline/"+op, http.MethodPost
+		if op == "show" {
+			want, method = "/api/itmanagement/baseline", http.MethodGet
+		}
+		path, _ := buildRESTPath(domain, action, map[string]any{})
+		if action.Group != "baseline" || path != want || action.HTTPMethod != method || !strings.HasPrefix(action.ToolName, "UteamupITManagementBaseline") {
+			t.Errorf("it baseline %s has wrong route or tool: %s %s", op, path, action.ToolName)
+		}
+	}
+}

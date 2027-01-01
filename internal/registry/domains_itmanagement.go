@@ -52,6 +52,15 @@ func itRuleFlags() []FlagDef {
 	}
 }
 
+func baselineReadingFlags(extra ...FlagDef) []FlagDef {
+	return append([]FlagDef{
+		{Name: "resource-guid", BodyName: "resourceGuid", Type: "non-empty-uuid", Required: true, Description: "Server resource GUID returned by baseline show"},
+		{Name: "at", BodyName: "atUtc", Type: "string", Required: true, Description: "Reading time in UTC as shown"},
+		{Name: "metric", Type: "string", Required: true, AllowedValues: []string{"cpu", "memory", "disk", "traffic"}, Description: "Metric from the notice"},
+		{Name: "drive", Type: "string", Description: "Mount for a disk reading"},
+	}, extra...)
+}
+
 func init() {
 	Register(&Domain{
 		Name:        "itmanagement",
@@ -61,6 +70,16 @@ func init() {
 		// to GET /api/itmanagement, which is not a route, so each command answered 404.
 		APIPath: "/api/itmanagement",
 		Actions: []Action{
+			{Group: "baseline", Name: "show", Description: "Show unusual load, current readings, ranges and reasons. History requires IoT. Status and fixed alerts remain available without it.", ToolName: "UteamupITManagementBaselineShow", HTTPMethod: "GET", RESTPath: "baseline",
+				Flags: []FlagDef{{Name: "resource-guid", BodyName: "resourceGuid", Type: "non-empty-uuid", Description: "One server only"}}},
+			{Group: "baseline", Name: "feedback", Description: "Mark this load as correct (a problem), normal or planned", ToolName: "UteamupITManagementBaselineFeedback", HTTPMethod: "POST", RESTPath: "baseline/feedback",
+				Flags: baselineReadingFlags(FlagDef{Name: "answer", Type: "string", AllowedValues: []string{"correct", "normal", "planned"}, Required: true, Description: "Your assessment"})},
+			{Group: "baseline", Name: "reset", Description: "Start a new learning period without deleting observations", ToolName: "UteamupITManagementBaselineReset", HTTPMethod: "POST", RESTPath: "baseline/reset",
+				Flags: []FlagDef{{Name: "resource-guid", BodyName: "resourceGuid", Type: "non-empty-uuid", Required: true, Description: "Server resource GUID"}, {Name: "confirmed", Type: "bool", Required: true, Description: "Confirm the reset"}}},
+			{Group: "baseline", Name: "preferences", Description: "Set your daily limit of grouped notices. Safety alerts always apply.", ToolName: "UteamupITManagementBaselinePreferences", HTTPMethod: "POST", RESTPath: "baseline/preferences",
+				Flags: []FlagDef{{Name: "daily-limit", BodyName: "dailyLimit", Type: "int", Required: true, Description: "0 to 24"}}},
+			{Group: "baseline", Name: "explain", Description: "Quote UPMate first. Repeat with the approved credit price for an explanation.", ToolName: "UteamupITManagementBaselineExplain", HTTPMethod: "POST", RESTPath: "baseline/explain",
+				Flags: baselineReadingFlags(FlagDef{Name: "confirmed-credits", BodyName: "confirmedCredits", Type: "int", Description: "Exact price you accepted"}, FlagDef{Name: "language", Type: "string", Description: "Language code"})},
 			{
 				Name:        "dashboard",
 				Description: "Show connection health, open alerts by severity, servers, patching and unmapped resources",
