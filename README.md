@@ -248,6 +248,23 @@ excluded. A missing delivery date cannot establish a delay. See the next 50 sour
 orders with `--page 2`. The summary covers all pages. Choose a shorter period if
 the full result exceeds the limit of 10,000 lines.
 
+## Inspection signatures
+
+Ask a user to sign a work order inspection, then check whether they have signed:
+
+```sh
+ut signature request "$WORKORDER_GUID" --signer-guid "$USER_GUID"
+ut signature status "$WORKORDER_GUID" -o json
+```
+
+The signer completes the signature in the app with their own electronic ID. The CLI
+cannot sign for anyone, and it does not start or complete the work order. Both commands
+need an API-key session and access to the work order. `request` also needs
+`Signature.Update`, and `status` needs `Signature.View`. For each signature you see the
+requirement GUID and status, plus the time and type once it is signed. Names, national
+IDs and provider details are not returned. Each `request` adds a new requirement, so check
+`status` before you repeat one. The server must include the matching signature tools.
+
 ## Image Analysis
 
 AI-powered image analysis for bulk CMMS inventory onboarding. The CLI sends
