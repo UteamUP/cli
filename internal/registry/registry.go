@@ -992,6 +992,10 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 	if err := validateLocationNodeOriginal(action, toolArgs); err != nil {
 		return err
 	}
+	permitGUID := toolArgs["workPermitGuid"]
+	if err := confirmPermitRevoke(cmd, action, toolArgs); err != nil {
+		return err
+	}
 
 	secretPath, err := responseSecretPath(cmd, action)
 	if err != nil {
@@ -1083,6 +1087,7 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 			result, err = apiClient.CallRESTJSON(ctx, httpMethod, restPath, toolArgs, headers)
 		} else {
 			result, err = apiClient.CallREST(ctx, httpMethod, restPath, toolArgs, headers, action.Name)
+			err = explainPermitRevokeError(action, permitGUID, err)
 		}
 		if err != nil {
 			if isSafetyRoster(action) {
@@ -1165,6 +1170,10 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 		if result, err = action.shapeResult(result); err != nil {
 			return err
 		}
+	}
+
+	if err := checkPermitResult(cmd, action, result); err != nil {
+		return err
 	}
 
 	// Export JSON to file if enabled
