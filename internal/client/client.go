@@ -1243,6 +1243,12 @@ func (c *APIClient) WithProfile(profile string) *APIClient {
 	return c
 }
 
+// WithMinimumTimeout raises a shorter configured timeout for a slow request. A longer one is kept.
+func (c *APIClient) WithMinimumTimeout(minimum time.Duration) *APIClient {
+	c.timeout = max(c.timeout, minimum)
+	return c
+}
+
 // WithTrustedBlobOrigins allows downloads from custom Blob endpoints explicitly
 // trusted by the selected config profile. Entries are exact HTTPS origins.
 func (c *APIClient) WithTrustedBlobOrigins(origins []string) *APIClient {
