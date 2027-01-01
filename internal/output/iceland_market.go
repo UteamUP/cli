@@ -146,9 +146,11 @@ type vesselPack struct {
 	ExpiresAt       *string `json:"expiresAt"`
 	ClosedAt        *string `json:"closedAt"`
 	ReleaseReason   *string `json:"releaseReason"`
-	WorkorderCount  int     `json:"workorderCount"`
-	PreparedCount   int     `json:"preparedCount"`
-	Contact         struct {
+	// SigningNotBefore is set only while the pack is Preparing.
+	SigningNotBefore *string `json:"signingNotBefore"`
+	WorkorderCount   int     `json:"workorderCount"`
+	PreparedCount    int     `json:"preparedCount"`
+	Contact          struct {
 		State         string  `json:"state"`
 		LastContactAt *string `json:"lastContactAt"`
 	} `json:"contact"`
@@ -234,6 +236,9 @@ func PrintVesselPack(data json.RawMessage) error {
 		{"Contact:", pack.contact()}, {"Crew:", pack.crew()},
 		{"Work orders prepared:", fmt.Sprintf("%d of %d", pack.PreparedCount, pack.WorkorderCount)},
 	}
+	if pack.SigningNotBefore != nil {
+		rows = append(rows, []string{"Cannot be signed before:", *pack.SigningNotBefore})
+	}
 	if pack.ClosedAt != nil {
 		rows = append(rows, []string{"Closed:", *pack.ClosedAt})
 	}
@@ -248,10 +253,10 @@ func PrintVesselPack(data json.RawMessage) error {
 		fmt.Println("also when the pack does or the Preview is switched off.")
 	}
 	if pack.State == "Preparing" {
-		fmt.Println("NOT ready for departure. Repeat vessel pack create, or free the work with vessel pack release.")
+		fmt.Println("NOT ready for departure. Repeat vessel pack create with the same --operation-guid, or free the work with vessel pack release.")
 	}
 	if pack.State == "Aboard" {
-		fmt.Println("This is not clearance to leave port: the CLI has not verified the signature or the content.")
+		fmt.Println("This is not clearance to leave port: the signature and content are not verified here. Run vessel pack verify.")
 		if expires, err := time.Parse(time.RFC3339, textOr(pack.ExpiresAt, "")); err == nil && time.Now().After(expires) {
 			fmt.Println("EXPIRED aboard. The ship must stop using the pack, but its work can still be returned.")
 		}
@@ -330,7 +335,7 @@ func PrintVesselSigned(data json.RawMessage) error {
 	if err := decodeTable(json.RawMessage(signed.Manifest), &manifest); err != nil {
 		return err
 	}
-	fmt.Println("The signature was NOT verified here, so this is not clearance to leave port. Use -o json for the exact signed manifest.")
+	fmt.Println("The signature was NOT verified here, so this is not clearance to leave port. Run vessel pack verify. Use -o json for the exact signed manifest.")
 	rows := [][]string{
 		{"Pack:", manifest.PackGUID}, {"Vessel:", manifest.VesselName}, {"Issued:", manifest.IssuedAt},
 		{"Planned return:", manifest.PlannedReturnAt}, {"Readable aboard until:", manifest.ExpiresAt},
@@ -348,6 +353,41 @@ func PrintVesselSigned(data json.RawMessage) error {
 		rows = append(rows, []string{work.WorkorderGUID, strings.Join(work.AllowedActions, ", "), work.ContentSha256})
 	}
 	return writeRows(rows)
+}
+
+// PrintVesselVerified shows a pack that passed every check, and what the pack still leaves out.
+func PrintVesselVerified(data json.RawMessage) error {
+	var result struct {
+		PackGUID              string   `json:"packGuid"`
+		VesselName            string   `json:"vesselName"`
+		Environment           string   `json:"environment"`
+		ExpiresAt             string   `json:"expiresAt"`
+		VerifiedAt            string   `json:"verifiedAt"`
+		WorkorderCount        int      `json:"workorderCount"`
+		UnavailableComponents []string `json:"unavailableComponents"`
+		Files                 []string `json:"files"`
+	}
+	if err := decodeTable(data, &result); err != nil {
+		return err
+	}
+	fmt.Println("VERIFIED: the signature, company, vessel, person, expiry and every content file are right.")
+	rows := [][]string{
+		{"Pack:", result.PackGUID}, {"Vessel:", result.VesselName}, {"Environment:", result.Environment},
+		{"Work orders:", strconv.Itoa(result.WorkorderCount)}, {"Readable aboard until:", result.ExpiresAt}, {"Checked:", result.VerifiedAt},
+	}
+	if len(result.UnavailableComponents) > 0 {
+		rows = append(rows, []string{"NOT in the pack:", strings.Join(result.UnavailableComponents, ", ")})
+	}
+	for _, file := range result.Files {
+		rows = append(rows, []string{"Saved:", file})
+	}
+	if err := writeRows(rows); err != nil {
+		return err
+	}
+	if len(result.Files) == 0 {
+		fmt.Println("\nNo files were saved, and files saved earlier were not checked. Use --output-dir to save the verified content.")
+	}
+	return nil
 }
 
 // PrintVesselReceipt shows totals for the pack and each change in this answer.

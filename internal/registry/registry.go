@@ -272,6 +272,8 @@ type Action struct {
 	// Send replaces the single JSON request of an action that must repeat or split it. A
 	// result returned together with an error is printed before the error is reported.
 	Send func(cmd *cobra.Command, body map[string]any, send requestSender) (json.RawMessage, error)
+	// Collect replaces the single request of a read that needs several answers.
+	Collect func(cmd *cobra.Command, api *client.APIClient, args map[string]any, get pathReader) (json.RawMessage, error)
 	// Table replaces the generic table output. JSON and YAML output are not affected.
 	Table func(data json.RawMessage) error
 	// OmitResponseFields removes root response fields that must not reach the terminal or an export.
@@ -282,6 +284,9 @@ type Action struct {
 
 // requestSender sends one request body to the action's endpoint.
 type requestSender func(body map[string]any) (json.RawMessage, error)
+
+// pathReader reads one API path.
+type pathReader func(path string) (json.RawMessage, error)
 
 // Domain represents an entity domain with its available actions.
 type Domain struct {
@@ -1113,6 +1118,18 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 		result, err = apiClient.CallTool(ctx, toolName, toolArgs)
 		if err != nil {
 			return withFailureHint(action, err)
+		}
+	} else if action.Collect != nil {
+		if err := validateRouteValues(action, toolArgs); err != nil {
+			return err
+		}
+		result, err = action.Collect(cmd, apiClient, toolArgs, func(path string) (json.RawMessage, error) {
+			readCtx, readCancel := context.WithTimeout(context.Background(), requestTimeout)
+			defer readCancel()
+			return apiClient.CallREST(readCtx, "GET", path, nil, headers, action.Name)
+		})
+		if err != nil {
+			return explainAPIError(action, err)
 		}
 	} else {
 		// Build REST endpoint path from domain and action. Path-template placeholders

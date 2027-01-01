@@ -207,6 +207,7 @@ func TestHumanOnlyCommandsRefuseAPIKeys(t *testing.T) {
 		{"vessel", "pack", "contact", testPackGUID},
 		{"vessel", "pack", "release", testPackGUID, "--reason", "Device lost", "--confirm"},
 		{"vessel", "pack", "signed", testPackGUID},
+		{"vessel", "pack", "verify", testPackGUID},
 		{"vessel", "pack", "content", testPackGUID, testWorkGUID},
 		{"vessel", "pack", "candidates", "--connector-guid", testConnectorGUID},
 	}
@@ -500,6 +501,7 @@ func TestIcelandHelpSaysPreviewAndLimits(t *testing.T) {
 		"vessel pack create":       {"Preview", "--operation-guid", "lock"},
 		"vessel pack return":       {"Preview", "--operations-file", "--accept-unapplied"},
 		"vessel pack signed":       {"does not verify the signature"},
+		"vessel pack verify":       {"Preview", "before departure", "--output-dir"},
 		"association leak-approve": {"Preview", "never an API key or an AI", "--confirm"},
 		"asset-import check":       {"Nothing is saved", "--file"},
 	} {
