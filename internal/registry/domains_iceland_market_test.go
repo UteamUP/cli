@@ -15,6 +15,7 @@ import (
 
 	"github.com/uteamup/cli/internal/auth"
 	"github.com/uteamup/cli/internal/client"
+	clierrors "github.com/uteamup/cli/internal/errors"
 	"github.com/uteamup/cli/internal/logging"
 )
 
@@ -258,7 +259,7 @@ func TestVesselPackCreateRepeatsTheSameRequestUntilAboard(t *testing.T) {
 	if !reflect.DeepEqual(body["workorderGuids"], []any{testWorkGUID, testAlertGUID}) || body["voyageLabel"] != "Túr 3" || len(body) != 5 {
 		t.Errorf("body = %v", body)
 	}
-	wantIcelandText(t, out, "Aboard", "UNKNOWN who is aboard (never reported)", "locked ashore", "1 work orders in the pack are not shown")
+	wantIcelandText(t, out, "Aboard", "not clearance to leave port", "UNKNOWN who is aboard (never reported)", "locked ashore", "1 work orders in the pack are not shown")
 }
 
 func TestVesselPackCreateStopsWithTheSameIdentity(t *testing.T) {
@@ -328,7 +329,7 @@ func receiptFor(request icelandRequest, state func(guid string) string) string {
 func TestVesselPackReturnSendsBatchesAndThenCloses(t *testing.T) {
 	out, requests, err := runIceland(t, "login", "json", func(n int, r icelandRequest) (int, string) {
 		if n == 2 {
-			return 503, `{}`
+			return 502, `{}`
 		}
 		return 200, receiptFor(r, func(string) string {
 			if n == 1 {
@@ -513,4 +514,80 @@ func TestIcelandHelpSaysPreviewAndLimits(t *testing.T) {
 		}
 		wantIcelandText(t, out.String(), parts...)
 	}
+}
+
+// A 503 is a clear answer, so it is asked once, and neither kind may look like a departure.
+func TestVesselPackNeverRepeatsServiceUnavailable(t *testing.T) {
+	create := append(append([]string{}, createArgs...), "--operation-guid", testDepartureGUID)
+	send := []string{"vessel", "pack", "return", testPackGUID, "--operations-file", changesFile(t, 1)}
+	for body, reason := range map[string]string{
+		`{"code":"vessel-pack.unavailable"}`:         "database has not been updated",
+		`{"code":"vessel-pack.signing-unavailable"}`: "no signing key",
+		`{}`: "503",
+	} {
+		for _, args := range [][]string{create, send} {
+			out, requests, err := runIceland(t, "login", "table", always(503, body), args...)
+			if err == nil || len(requests) != 1 || out != "" {
+				t.Fatalf("%s: err = %v, requests = %d, out = %q", body, err, len(requests), out)
+			}
+			wantIcelandText(t, err.Error(), reason)
+		}
+		_, _, err := runIceland(t, "login", "table", always(503, body), create...)
+		wantIcelandText(t, err.Error(), "must not depart", testDepartureGUID)
+	}
+}
+
+func TestVesselPackReadsDoNotRetryADeliberate503(t *testing.T) {
+	for body, want := range map[string]bool{
+		`{"code":"vessel-pack.unavailable"}`:         false,
+		`{"code":"vessel-pack.signing-unavailable"}`: false,
+		`{}`: true,
+	} {
+		if got := client.IsRetryable(clierrors.NewAPIError(503, "503", body)); got != want {
+			t.Errorf("IsRetryable(%s) = %v, want %v", body, got, want)
+		}
+	}
+}
+
+func TestVesselPackPreviewOffStopsDeparturesButNotTheVoyageHome(t *testing.T) {
+	// The Preview goes off while the pack is being prepared: its work stays locked until it is released.
+	out, requests, err := runIceland(t, "login", "table", func(n int, _ icelandRequest) (int, string) {
+		if n == 1 {
+			return 200, packJSON("Preparing", 1)
+		}
+		return 403, ``
+	}, createArgs...)
+	if err == nil || len(requests) != 2 {
+		t.Fatalf("err = %v, requests = %d", err, len(requests))
+	}
+	wantIcelandText(t, err.Error(), "vessel pack release "+testPackGUID, "A new departure needs the Preview")
+	wantIcelandText(t, out, "NOT ready for departure", "locked ashore")
+
+	// A command for an existing pack is always sent, and a refusal does not blame the Preview.
+	for _, args := range [][]string{
+		{"vessel", "pack", "return", testPackGUID, "--final", "--declared-operation-count", "0"},
+		{"vessel", "pack", "receipt", testPackGUID},
+		{"vessel", "pack", "release", testPackGUID, "--reason", "Cannot be finished", "--confirm"},
+	} {
+		_, requests, err := runIceland(t, "login", "table", always(403, ``), args...)
+		if err == nil || len(requests) != 1 {
+			t.Fatalf("%v: err = %v, requests = %d", args, err, len(requests))
+		}
+		wantIcelandText(t, err.Error(), "stay available when the Preview is switched off")
+	}
+	_, requests, err = runIceland(t, "login", "json", always(200, packJSON("Released", 1)),
+		"vessel", "pack", "release", testPackGUID, "--reason", "Cannot be finished", "--confirm")
+	if err != nil || requests[0].Path != "/api/v1/vessel-packs/"+testPackGUID+"/release" ||
+		!reflect.DeepEqual(requests[0].Body, map[string]any{"reason": "Cannot be finished"}) {
+		t.Errorf("release = %+v, %v", requests, err)
+	}
+}
+
+func TestVesselPackExpiredStaysLockedAndReturnable(t *testing.T) {
+	pack := strings.Replace(packJSON("Aboard", 2), `"workorderCount"`, `"expiresAt":"2020-01-01T00:00:00Z","workorderCount"`, 1)
+	out, _, err := runIceland(t, "login", "table", always(200, pack), "vessel", "pack", "get", testPackGUID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantIcelandText(t, out, "EXPIRED aboard", "can still be returned", "The lock does not expire")
 }

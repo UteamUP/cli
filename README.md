@@ -645,9 +645,14 @@ ut vessel pack release <packGuid> --reason "Device lost" --confirm
 
 `create` locks the work orders ashore and repeats the same request until the pack is
 `Aboard`. It prints its `--operation-guid` first; if it stops, run it again with that GUID and
-the same values. The CLI does not verify the signature of a pack. Compare the SHA-256 of a
+the same values. It asks only once when the server answers 503. Neither that nor `Aboard` in the
+CLI is clearance to leave port. The CLI does not verify the signature of a pack. Compare the SHA-256 of a
 saved `content` file with `contentSha256` in the signed manifest. An `UNKNOWN` crew never
 means an empty ship; use `--nobody-aboard` to say so.
+
+If the Preview is switched off, no new ship can depart, but packs already taken can still be
+returned, read and released. Their work stays locked ashore, also after the pack expires.
+Release a pack that is `Preparing` and cannot be finished.
 
 `changes.json` is a list of at most 5000 changes in the order they were made. Each one has
 `operationGuid`, `workorderGuid`, `kind`, `capturedAt` and one part named after its kind
