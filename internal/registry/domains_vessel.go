@@ -28,10 +28,18 @@ const (
 const (
 	vesselDepartureHint = "A new departure needs the Preview to be on for your company and your user, and the right permissions. " +
 		"When the Preview was just turned on, keep the --operation-guid and try again later. " +
-		"A pack that is already Preparing stays locked: find it with vessel pack list, and free it with vessel pack release"
+		"A pack that is already Preparing stays locked until it is released or, within about a day, cancelled by itself: find it with vessel pack list, and free it with vessel pack release"
 	vesselPackHint = "Packs already taken stay available when the Preview is switched off. Check that the pack belongs to the selected company, " +
 		"that you have the permission, and for signed and content that you took the pack and it is still Aboard"
 )
+
+// vesselDepartureOff lists refusals after which a departure holds no work: it never started, or the
+// server cancelled it while it was Preparing. Its operation GUID cannot be used again.
+var vesselDepartureOff = []string{
+	"vessel-pack.cancelled", "vessel-pack.offline-disabled", "vessel-pack.return-in-past", "vessel-pack.return-beyond-policy",
+	"vessel-pack.workorder-not-available", "vessel-pack.workorder-closed", "vessel-pack.workorder-incomplete",
+	"vessel-pack.timer-running", "vessel-pack.too-large", "vessel-pack.scope-too-large",
+}
 
 // vesselPackRepeatDelay is the pause between repeats of one request. Tests shorten it.
 var vesselPackRepeatDelay = 2 * time.Second
@@ -171,6 +179,14 @@ func sendVesselPackCreate(cmd *cobra.Command, body map[string]any, send requestS
 			idle++
 			var refusal *clierrors.APIError
 			if errors.As(err, &refusal) && refusal.StatusCode < 500 && !client.IsRetryable(err) {
+				code := apiErrorCode(refusal)
+				if containsExact(vesselDepartureOff, code) {
+					// The last answer said the work was locked, so it is no longer worth showing.
+					return nil, fmt.Errorf("there is no departure and it holds no work; correct the cause and start again with a new --operation-guid: %w", err)
+				}
+				if last == nil && code == "vessel-pack.changed" {
+					return nil, fmt.Errorf("someone ashore is probably saving this work, and this request locked nothing; try again shortly with --operation-guid %s and the same values: %w", body["operationGuid"], err)
+				}
 				if last != nil {
 					return last, fmt.Errorf("the pack was not prepared and its work may still be locked; try again later with --operation-guid %s and the same values, or check it with vessel pack get %s and free it with vessel pack release %s --reason \"...\" --confirm: %w", body["operationGuid"], packGUID, packGUID, err)
 				}

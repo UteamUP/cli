@@ -255,3 +255,45 @@ func TestVesselPackCreateStopsUntilThePackCanBeSigned(t *testing.T) {
 		t.Errorf("err = %v, requests = %d", err, len(second))
 	}
 }
+
+func TestVesselPackCreateSaysWhetherTheIdentityCanBeUsedAgain(t *testing.T) {
+	args := append(append([]string{}, createArgs...), "--operation-guid", testDepartureGUID)
+	refusal := func(code string) string { return `{"code":"` + code + `"}` }
+
+	_, requests, err := runIceland(t, "login", "table", always(409, refusal("vessel-pack.changed")), args...)
+	if err == nil || len(requests) != 1 {
+		t.Fatalf("err = %v, requests = %d", err, len(requests))
+	}
+	wantIcelandText(t, err.Error(), "this request locked nothing", "try again shortly with --operation-guid "+testDepartureGUID)
+
+	for _, code := range vesselDepartureOff {
+		for _, preparing := range []int{0, 1} {
+			out, requests, err := runIceland(t, "login", "table", func(n int, _ icelandRequest) (int, string) {
+				if n <= preparing {
+					return 200, packJSON("Preparing", 1)
+				}
+				return 422, refusal(code)
+			}, args...)
+			// An earlier answer said the work was locked. That is no longer true, so it is not shown.
+			if err == nil || len(requests) != preparing+1 || out != "" {
+				t.Fatalf("%s: err = %v, requests = %d, out = %q", code, err, len(requests), out)
+			}
+			wantIcelandText(t, err.Error(), code, "holds no work", "new --operation-guid")
+			if apiErrorHints[code] == "" {
+				t.Errorf("%s has no explanation", code)
+			}
+		}
+	}
+
+	// A change during preparation leaves the lock in place, so the same identity continues.
+	_, _, err = runIceland(t, "login", "table", func(n int, _ icelandRequest) (int, string) {
+		if n == 1 {
+			return 200, packJSON("Preparing", 1)
+		}
+		return 409, refusal("vessel-pack.changed")
+	}, args...)
+	if err == nil {
+		t.Fatal("expected a refusal")
+	}
+	wantIcelandText(t, err.Error(), "may still be locked", testDepartureGUID)
+}

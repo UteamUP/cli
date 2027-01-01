@@ -649,6 +649,11 @@ ut vessel pack release <packGuid> --reason "Device lost" --confirm
 that with the same GUID and the same values, until the pack is `Aboard`. It asks only once when
 the server answers 503.
 
+If someone ashore is saving the work, nothing is locked; try again shortly with the same GUID.
+If the return date, scope, rights or work no longer allow the departure, the server cancels it
+and unlocks the work. Correct the cause and start again with a new GUID. An unsigned departure is
+also cancelled after 24 hours or when its planned return has passed. A signed pack never is.
+
 `Aboard` alone is not clearance to leave port. Run `verify` before departure. It gets the public
 keys from the API, and checks the signature, company, vessel, signed-in person, expiry and every
 content file. It fails unless everything is right, and it never accepts a key from you or from a
@@ -658,7 +663,7 @@ means an empty ship; use `--nobody-aboard` to say so.
 
 If the Preview is switched off, no new ship can depart, but packs already taken can still be
 returned, read and released. Their work stays locked ashore, also after the pack expires.
-Release a pack that is `Preparing` and cannot be finished.
+Release a pack that is `Preparing` and cannot be finished, or let the server cancel it.
 
 `changes.json` is a list of at most 5000 changes in the order they were made. Each one has
 `operationGuid`, `workorderGuid`, `kind`, `capturedAt` and one part named after its kind

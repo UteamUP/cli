@@ -248,18 +248,17 @@ func PrintVesselPack(data json.RawMessage) error {
 	if err := writeRows(rows); err != nil {
 		return err
 	}
-	if pack.State == "Preparing" || pack.State == "Aboard" {
+	if pack.State == "Aboard" {
 		fmt.Println("\nThe work orders are locked ashore until the pack is returned or released. The lock does not expire,")
 		fmt.Println("also when the pack does or the Preview is switched off.")
-	}
-	if pack.State == "Preparing" {
-		fmt.Println("NOT ready for departure. Repeat vessel pack create with the same --operation-guid, or free the work with vessel pack release.")
-	}
-	if pack.State == "Aboard" {
 		fmt.Println("This is not clearance to leave port: the signature and content are not verified here. Run vessel pack verify.")
 		if expires, err := time.Parse(time.RFC3339, textOr(pack.ExpiresAt, "")); err == nil && time.Now().After(expires) {
 			fmt.Println("EXPIRED aboard. The ship must stop using the pack, but its work can still be returned.")
 		}
+	}
+	if pack.State == "Preparing" {
+		fmt.Println("\nThe work orders are locked ashore. A departure that nobody finishes is cancelled by itself within about a day.")
+		fmt.Println("NOT ready for departure. Repeat vessel pack create with the same --operation-guid, or free the work with vessel pack release.")
 	}
 	if len(pack.Workorders) > 0 {
 		fmt.Println()
