@@ -514,6 +514,24 @@ values in the web or mobile app. The CLI cannot approve or reject. If the photo
 has been archived or removed, approval stops with `sheet_photo_unavailable`.
 Restore the photo or reject the reading there.
 
+## Work permit status and revocation
+
+```sh
+ut permit status --workorder "$WORKORDER_GUID"
+ut permit revoke "$PERMIT_GUID"
+```
+
+- **`permit status`** needs `WorkPermit.Read`. It shows the status, start and end
+  of each permit linked to the work order, at most 100. An empty list means that
+  no permit is linked. It does not say that no permit is needed or that the work
+  is safe. An unknown work order GUID also gives an empty list. If the command
+  fails, treat the status as unknown.
+- **`permit revoke`** needs `WorkPermit.Update`. It asks for `y` in a terminal
+  before it sends anything, and no flag skips the question. The server refuses a
+  permit that is already completed or revoked. After a connection or server
+  error, check the permit with `ut permit get` before you try again.
+- Approving, completing and verifying a lockout stay in the app.
+
 ## Repair, overhaul or replace (Preview)
 
 With WarrantyRecovery enabled, use `ut asset repair-replace ASSET_GUID --years 5`

@@ -1,7 +1,8 @@
 package registry
 
 // The permit lifecycle reads permits and templates, authors Draft permits and
-// submits them. Overlaps and earlier incidents are plain REST reads. Approve, reject, sign, complete and revoke stay in the app.
+// submits them. Overlaps, earlier incidents and status are plain REST reads. Revoke is
+// plain REST and asks a person first. Approve, reject, sign and complete stay in the app.
 func init() {
 	Register(&Domain{
 		Name:        "work-permit-lifecycle",
@@ -16,6 +17,8 @@ func init() {
 				}},
 			{Name: "get", Description: "Get one work permit with hazards, signatures, approvals and approvers", ToolName: "UteamupWorkPermitGet", MCPOnly: true,
 				Args: []ArgDef{permitGuidArg()}},
+			permitStatusAction(),
+			permitRevokeAction(),
 			{Name: "templates", Description: "List work permit templates", ToolName: "UteamupWorkPermitTemplateList", MCPOnly: true,
 				Flags: []FlagDef{{Name: "include-inactive", Description: "Include deactivated templates", Type: "bool"}}},
 			{Name: "template", Description: "Get one work permit template", ToolName: "UteamupWorkPermitTemplateGet", MCPOnly: true,

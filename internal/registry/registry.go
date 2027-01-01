@@ -1098,6 +1098,10 @@ func runAction(cmd *cobra.Command, args []string, domain *Domain, action Action,
 	if err := validateLocationNodeOriginal(action, toolArgs); err != nil {
 		return err
 	}
+	permitGUID := toolArgs["workPermitGuid"]
+	if err := confirmPermitRevoke(cmd, action, toolArgs); err != nil {
+		return err
+	}
 
 	if action.CustomerPortal {
 		if err := apiClient.UsePortalCustomer(); err != nil {
@@ -1273,6 +1277,7 @@ func runAction(cmd *cobra.Command, args []string, domain *Domain, action Action,
 			result, err = apiClient.CallRESTJSON(ctx, httpMethod, restPath, toolArgs, headers)
 		} else {
 			result, err = apiClient.CallREST(ctx, httpMethod, restPath, toolArgs, headers, action.Name)
+			err = explainPermitRevokeError(action, permitGUID, err)
 		}
 		if err != nil {
 			if paid {
@@ -1386,6 +1391,10 @@ func runAction(cmd *cobra.Command, args []string, domain *Domain, action Action,
 		}
 		// The body is a file, not JSON, so the profile JSON export is skipped.
 		return output.Print(output.ParseFormat(*outputFormat), summary)
+	}
+
+	if err := checkPermitResult(cmd, action, result); err != nil {
+		return err
 	}
 
 	if action.ToolName == "UteamupWorkorderComplete" && toolArgs["resolveLinkedAlert"] == true {

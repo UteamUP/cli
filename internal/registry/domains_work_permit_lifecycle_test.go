@@ -9,6 +9,8 @@ func TestWorkPermitLifecycleDomainRoutesThroughMcpTools(t *testing.T) {
 		t.Fatal("work-permit-lifecycle domain is not registered")
 	}
 	want := map[string]string{
+		"status":    permitStatusTool,
+		"revoke":    permitRevokeTool,
 		"list":      "UteamupWorkPermitList",
 		"get":       "UteamupWorkPermitGet",
 		"templates": "UteamupWorkPermitTemplateList",
@@ -28,6 +30,9 @@ func TestWorkPermitLifecycleDomainRoutesThroughMcpTools(t *testing.T) {
 			}
 			continue
 		}
+		if action.Name == "status" || action.Name == "revoke" {
+			continue // Covered in domains_permit_status_test.go.
+		}
 		if want[action.Name] != action.ToolName || !action.MCPOnly {
 			t.Fatalf("action contract = %+v", action)
 		}
@@ -42,7 +47,7 @@ func TestWorkPermitLifecycleExposesNoHumanDecisionActions(t *testing.T) {
 	}
 	for _, action := range domain.Actions {
 		switch action.Name {
-		case "approve", "reject", "sign", "complete", "revoke", "delete":
+		case "approve", "reject", "sign", "complete", "verify-isolation", "delete":
 			t.Fatalf("%s must stay a human decision in the app", action.Name)
 		}
 	}
@@ -54,7 +59,7 @@ func TestWorkPermitLifecycleArgumentsAreGuidsWithToolNames(t *testing.T) {
 	if domain == nil {
 		t.Fatal("work-permit-lifecycle domain is not registered")
 	}
-	wantArg := map[string]string{"get": "workPermitGuid", "update": "workPermitGuid", "submit": "workPermitGuid", "template": "templateGuid"}
+	wantArg := map[string]string{"revoke": "workPermitGuid", "get": "workPermitGuid", "update": "workPermitGuid", "submit": "workPermitGuid", "template": "templateGuid"}
 	for _, action := range domain.Actions {
 		if !action.MCPOnly {
 			continue // The REST reads are covered in domains_permit_safety_test.go.
