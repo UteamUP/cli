@@ -477,6 +477,43 @@ deadline. The files you select are not uploaded, and no claim is sent.
 Payment and the right to a refund remain unverified. Costs are recorded
 amounts. Missing costs stay missing, and currencies are never combined.
 
+## Paper work sheets (Preview)
+
+The `PaperWorkSheets` switch starts off. Until it is on for your company, these
+commands answer that paper work sheets are not available.
+
+```sh
+ut workorder sheet print "$WORKORDER_GUID"
+ut workorder sheet read sheet.jpg
+ut workorder sheet reading-get "$READING_GUID"
+```
+
+`print` returns the sheet code, the numbered lines and the steps that a pen
+cannot answer. Each run makes a new sheet with its own code. Keep the code and
+the line numbers on every page.
+
+`read` shows the price first and asks before it uploads anything. In a script,
+use `--max-credits` to accept a ceiling in advance. A higher price stops the
+command. The photo must be JPEG, PNG or WebP, at most 10 MB. `--code` is
+optional. The same photo is not charged twice.
+
+| Command | MCP tool |
+|---------|----------|
+| `ut workorder sheet print <workorder-guid>` | `uteamup_workorder_sheet_print` |
+| `ut workorder sheet price` | `uteamup_workorder_sheet_price` |
+| `ut workorder sheet read <photo>` | `uteamup_workorder_sheet_read` |
+| `ut workorder sheet reading-list` | `uteamup_workorder_sheet_reading_list` |
+| `ut workorder sheet reading-get <reading-guid>` | `uteamup_workorder_sheet_reading_get` |
+| `ut workorder sheet reading-set-code <reading-guid> --code CODE` | `uteamup_workorder_sheet_reading_set_code` |
+
+An unclear line is marked and never shows a guess. A signature on paper is not
+an electronic signature. Use `reading-set-code` when the status is `NeedsSheet`.
+
+Nothing is recorded on the work order until a signed-in person approves the
+values in the web or mobile app. The CLI cannot approve or reject. If the photo
+has been archived or removed, approval stops with `sheet_photo_unavailable`.
+Restore the photo or reject the reading there.
+
 ## Repair, overhaul or replace (Preview)
 
 With WarrantyRecovery enabled, use `ut asset repair-replace ASSET_GUID --years 5`
