@@ -13,13 +13,13 @@ import (
 // workorder.at-sea can answer any command that changes a work order.
 var apiErrorHints = map[string]string{
 	"workorder.at-sea":                    "the work order is aboard a ship and locked ashore until the pack is returned or released; see vessel pack get <packGuid>",
-	"vessel-pack.changed":                 "the pack or its work changed at the same time; run the same command again",
+	"vessel-pack.changed":                 "the pack or its work changed at the same time; try again shortly with the same values",
 	"vessel-pack.closed":                  "the pack is already returned, released or cancelled",
 	"vessel-pack.cancelled":               "this departure was cancelled and nothing is locked; correct the work orders and start again with a new --operation-guid",
 	"vessel-pack.not-aboard":              "the pack is not signed yet, or it was cancelled",
-	"vessel-pack.timer-running":           "stop the running timer on the work orders before departure; a departure that was already Preparing is cancelled and needs a new --operation-guid",
+	"vessel-pack.timer-running":           "stop the running timer on the work orders before departure",
 	"vessel-pack.workorder-not-available": "a work order is outside the vessel's scope or you may not change it; see vessel pack candidates",
-	"vessel-pack.workorder-closed":        "a work order is no longer open; see vessel pack candidates. A departure that was already Preparing is cancelled and needs a new --operation-guid",
+	"vessel-pack.workorder-closed":        "a work order is no longer open; see vessel pack candidates",
 	"vessel-pack.workorder-incomplete":    "a work order could not be prepared in full; open it once in the app and try again",
 	"vessel-pack.too-large":               "the work is too large for one pack; take fewer work orders",
 	"vessel-pack.return-in-past":          "the planned return must be in the future",
@@ -35,20 +35,26 @@ var apiErrorHints = map[string]string{
 	"vessel-pack.too-many-operations":     "a pack holds at most 5000 changes",
 }
 
+// apiErrorCode returns the stable code of a refusal, or nothing.
+func apiErrorCode(apiErr *clierrors.APIError) string {
+	var refusal struct {
+		Code string `json:"code"`
+	}
+	_ = json.Unmarshal([]byte(apiErr.Body), &refusal)
+	return refusal.Code
+}
+
 // explainAPIError keeps the original error and appends what the caller can do about it.
 func explainAPIError(action Action, err error) error {
 	var apiErr *clierrors.APIError
 	if !errors.As(err, &apiErr) {
 		return err
 	}
-	var refusal struct {
-		Code string `json:"code"`
-	}
-	_ = json.Unmarshal([]byte(apiErr.Body), &refusal)
-	if hint := apiErrorHints[refusal.Code]; hint != "" {
+	code := apiErrorCode(apiErr)
+	if hint := apiErrorHints[code]; hint != "" {
 		return fmt.Errorf("%w\n%s", err, hint)
 	}
-	if refusal.Code == "" && action.DeniedHint != "" &&
+	if code == "" && action.DeniedHint != "" &&
 		(apiErr.StatusCode == http.StatusForbidden || apiErr.StatusCode == http.StatusNotFound) {
 		return fmt.Errorf("%w\n%s", err, action.DeniedHint)
 	}
