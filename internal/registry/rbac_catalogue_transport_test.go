@@ -205,6 +205,10 @@ func rbacReviewedInputs(toolName, guid string) map[string]string {
 		return map[string]string{"target": "CVE-2024-1234"}
 	case "UteamupWorkorderBulkPreview":
 		return map[string]string{"target-date": "2027-01-02", "workorder-guid": guid}
+	case "UteamupAssistantMandateRequest":
+		return map[string]string{"areas": "assets", "expires-at": "2027-06-01T00:00:00Z"}
+	case "UteamupAssistantChangesetPropose":
+		return map[string]string{"from-json": `{"changes":[{"recordType":"asset","recordGuid":"` + guid + `","field":"name","value":"Pump"}]}`}
 	default:
 		return nil
 	}
