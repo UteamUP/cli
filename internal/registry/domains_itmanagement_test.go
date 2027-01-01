@@ -31,6 +31,7 @@ func TestITManagementDomainMirrorsMCPTools(t *testing.T) {
 	}
 	expected := map[string]string{
 		"dashboard":                 "UteamupITManagementDashboard",
+		"upcoming":                  "UteamupITManagementUpcoming",
 		"alerts":                    "UteamupITManagementAlertsList",
 		"alert":                     "UteamupITManagementAlertGet",
 		"alert-ack":                 "UteamupITManagementAlertAcknowledge",

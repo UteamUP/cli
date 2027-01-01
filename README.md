@@ -944,6 +944,34 @@ uteamup it playbook readiness <playbook GUID> --agent <agent GUID>
   Replace `<policy-sha256>` in the command. The saved file must match the SHA-256 exactly.
 - Add `--json` for JSON. `test` and `enable` exit with an error when the steps do not pass.
 
+## What fills up or expires
+
+See which disks fill up, which certificates and keys expire, which backups fail
+and which operating systems lose support. The soonest date comes first. You need
+the IT Management feature and `ITManagement.View`, and a server version with the
+upcoming list. The command only reads.
+
+```sh
+ut it upcoming
+ut it upcoming --group certificates --from 2027-02-01 --to 2027-03-01
+ut it upcoming --group backups -o json
+```
+
+`--group` takes `disks`, `certificates` (also keys) or `backups` (also operating
+system support). `--from` and `--to` take a UTC date or a time with a timezone.
+`--to` is not included, so the second example covers all of February. A problem
+that exists now counts as due now.
+
+Each line says what happens if nobody acts and what to do next. `~` marks an
+estimated date. Two lists can follow, also when nothing was found:
+
+- **Disks without a date** have too little history or no recent data.
+- **Not fully read** names each source that is missing or only partly read. Do
+  not take an empty list as good news for those.
+
+Disk forecasts need the IoT Integration feature. With `-o json` you get the whole
+response, with the same gaps in `unclearDisks` and `sources`.
+
 ## Purchase questions (Preview)
 
 With the private preview enabled, ask a defined question using the active company.
