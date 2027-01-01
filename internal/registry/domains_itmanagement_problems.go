@@ -29,6 +29,7 @@ func itProblemActions() []Action {
 			Args:            problem,
 			RejectExtraArgs: true,
 		},
+		itProblemHistoryAction(problem),
 		{
 			Group:           "problem",
 			Name:            "take",

@@ -700,12 +700,13 @@ app.
 
 An IT problem groups related alerts, so one failed switch gives you one case
 instead of ten alerts. You need the IT Management feature and
-`ITManagement.View`. Every command except `list` and `show` also needs
+`ITManagement.View`. Every command except `list`, `show` and `history` also needs
 `ITManagement.Alert.Update`.
 
 ```sh
 ut it problem list
 ut it problem show "$PROBLEM_GUID" -o json
+ut it problem history "$PROBLEM_GUID"
 ut it problem take "$PROBLEM_GUID"
 ut it problem merge "$KEEP_GUID" --source-problem-guid "$CLOSE_GUID"
 ut it problem split "$PROBLEM_GUID" --alert-guid "$ALERT_1" --alert-guid "$ALERT_2"
@@ -721,6 +722,10 @@ GUID and the history.
 problem, and each problem must keep an active alert. Later matching alerts
 follow both choices. `snooze` mutes ordinary notifications, but new critical
 alerts still notify.
+
+`history` (Preview) shows earlier times the same fault happened, what fixed it and
+how long that held. It is free. A note is free text from the alert, not an answer.
+A person answers what fixed it on the problem's page in UteamUP.
 
 `confirm` can also link a root cause analysis with `--root-cause-analysis-guid`.
 That needs the Root Cause Analysis feature and `RootCauseAnalysis.Read`. Pass
@@ -934,6 +939,8 @@ uteamup it repair run --plan <plan GUID> --alert <alert GUID>
 uteamup it repair approve <run GUID>
 uteamup it repair approve <run GUID> --reject
 uteamup it repair stop-all
+uteamup it repair from-problem <problem GUID>
+uteamup it repair from-problem <problem GUID> --agent <agent GUID>
 ```
 
 - `run` and `approve` show the consequence and ask yes or no in a terminal. Anything but yes sends nothing.
@@ -941,6 +948,11 @@ uteamup it repair stop-all
   approve or reject.
 - `stop-all` works at once without asking, turns repairs off and cancels everything not yet sent. A person
   turns them on again in UteamUP.
+- `from-problem` shows what worked last time, the price, any draft and the repairs already made from it. This is
+  free. Add `--agent` with the server's agent GUID to let UPMate draft a repair. It shows the highest price and
+  asks yes or no in a terminal. Only a finished draft costs credits. A new draft replaces the old one.
+- A draft runs nothing. A signed-in person edits and approves it on the problem's page in UteamUP. The CLI only
+  prints the link. Without a draft the command exits with an error and says why, for example too few credits.
 - Add `--json` for JSON. The question goes to stderr.
 - While servers cannot receive repairs, `list` says so and `run` and `approve` refuse.
 

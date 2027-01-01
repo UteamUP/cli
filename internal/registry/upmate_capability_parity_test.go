@@ -35,6 +35,7 @@ func TestEnabledUpmateCapabilitiesHaveCLIRegistrations(t *testing.T) {
 		"UteamupITManagementActivityLog",
 		"UteamupITManagementProblemsList",
 		"UteamupITManagementProblemGet",
+		"UteamupITManagementProblemHistory",
 		"UteamupITManagementProblemTake",
 		"UteamupITManagementProblemMerge",
 		"UteamupITManagementProblemSplit",
