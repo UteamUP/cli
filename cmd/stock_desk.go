@@ -437,7 +437,8 @@ func (d *stockDesk) undo(person bool) error {
 		return errors.New(d.tr("A person must confirm this in a terminal. Nothing was undone.", "Manneskja þarf að staðfesta þetta í skel. Ekkert var afturkallað."))
 	}
 	question := d.tr("Undo your latest stock desk batch from the last 24 hours? [y/N] ", "Afturkalla síðasta skammtinn þinn af lagerborðinu frá síðasta sólarhring? [j/N] ")
-	body := map[string]any{}
+	// The client drops an empty body, and the server refuses a request without one.
+	body := map[string]any{"operationGuid": nil}
 	if d.operation != "" {
 		question = fmt.Sprintf(d.tr("Undo stock desk batch %s? [y/N] ", "Afturkalla skammt %s? [j/N] "), d.operation)
 		body["operationGuid"] = d.operation
