@@ -200,10 +200,10 @@ func whatIfPath(t *testing.T, content string) string {
 func TestWhatIfShowsVersionsSideBySide(t *testing.T) {
 	wind := `{"code":"wind","state":"notPossible","value":14.2,"limit":10,"fromUtc":"2027-01-10T09:00:00Z","untilUtc":"2027-01-10T12:00:00Z"}`
 	job := func(guid, name, start, moved, state, reasons, flags string) string {
-		return `{"workorderGuid":"` + guid + `","name":"` + name + `","startUtc":"` + start + `","endUtc":"2027-01-12T00:00:00Z","moved":` + moved + `,"state":"` + state + `","reasons":[` + reasons + `],` + flags + `}`
+		return `{"workorderGuid":"` + guid + `","name":"` + name + `","startUtc":"` + start + `","endUtc":"2027-01-12T00:00:00Z","moved":` + moved + `,"state":"` + state + `","reasons":[` + reasons + `],` + flags + `,"forecast":` + fitFresh + `}`
 	}
 	none := `"late":false,"overlaps":false`
-	stays := job(fitJobB, "Grease", "2027-01-10T10:00:00Z", "false", "check", `{"code":"noEstimate","state":"check"}`, none)
+	stays := strings.Replace(job(fitJobB, "Grease", "2027-01-10T10:00:00Z", "false", "check", `{"code":"noEstimate","state":"check"}`, none), fitFresh, "null", 1)
 	f := newFitFixture(t, `{"generatedAtUtc":"2027-01-02T08:00:00Z","versions":[`+
 		`{"name":null,"isCurrent":true,"ok":0,"check":1,"notPossible":1,"late":0,"overlaps":0,"firstStartUtc":"2027-01-10T09:00:00Z","lastEndUtc":"2027-01-10T12:00:00Z","jobs":[`+
 		job(fitJobA, "Paint roof", "2027-01-10T09:00:00Z", "false", "notPossible", wind, none)+`,`+stays+`]},`+
@@ -218,20 +218,35 @@ func TestWhatIfShowsVersionsSideBySide(t *testing.T) {
 		t.Errorf("sent %s to %s", sent, f.path)
 	}
 	f.shows("Nothing was saved", "In force", "2027-01-10 09:00 · Not possible", "2027-01-11 08:00 · OK · moved · late · overlaps",
-		"wind 14.2 m/s (limit 10) 2027-01-10 09:00 – 2027-01-10 12:00")
+		"wind 14.2 m/s (limit 10) 2027-01-10 09:00 – 2027-01-10 12:00",
+		"Forecast fetched", "2027-01-02 06:00", "none")
+	f.hides("WARNING", "OLD")
 	if strings.Count(f.out.String(), "no time estimate") != 1 {
 		t.Errorf("a reason was repeated for work that stays put:\n%s", f.out.String())
 	}
 }
 
 func TestWhatIfWarnsAboutAnOldForecast(t *testing.T) {
-	version := `"jobs":[{"workorderGuid":"` + fitJobA + `","name":"Paint","startUtc":"2027-01-10T09:00:00Z","state":"check","reasons":[{"code":"forecastOld","state":"check","fromUtc":"2027-01-01T06:00:00Z"}]}]}`
-	f := newFitFixture(t, `{"versions":[{"isCurrent":true,`+version+`,{"isCurrent":false,`+version+`]}`)
+	job := func(guid, forecast string) string {
+		return `{"workorderGuid":"` + guid + `","name":"Paint","startUtc":"2027-01-10T09:00:00Z","state":"check","reasons":[],"forecast":` + forecast + `}`
+	}
+	version := `"jobs":[` + job(fitJobB, fitFresh) + `,` + job(fitJobA, fitOld) + `]}`
+	body := `{"versions":[{"isCurrent":true,` + version + `,{"isCurrent":false,` + version + `]}`
+	f := newFitFixture(t, body)
 	path := whatIfPath(t, `{"versions":[{"moves":[{"workorderGuid":"`+fitJobA+`","startUtc":"2027-01-11T08:00:00Z"}]}]}`)
 	if err := f.run("schedule", "what-if", "--from-json", path); err != nil {
 		t.Fatal(err)
 	}
-	f.shows("WARNING: the forecast is old, fetched 2027-01-01 06:00 UTC", "Version 1")
+	f.shows("WARNING: the forecast is old, fetched 2027-01-01 06:00 UTC", "Version 1", "2027-01-01 06:00 · OLD", "2027-01-02 06:00")
+
+	f = newFitFixture(t, body)
+	f.format = "json"
+	if err := f.run("schedule", "what-if", "--from-json", path); err != nil {
+		t.Fatal(err)
+	}
+	if !json.Valid(f.out.Bytes()) || !strings.Contains(f.err.String(), "WARNING") {
+		t.Errorf("the warning must be on stderr only: %s", f.err.String())
+	}
 }
 
 func TestWhatIfRefusesABadFileBeforeAnyRequest(t *testing.T) {

@@ -200,16 +200,29 @@ func (f *workFit) printWhatIf(data json.RawMessage, answer whatIfResult, sent in
 	if len(answer.Versions) != sent+1 || !answer.Versions[0].IsCurrent {
 		return f.unexpected()
 	}
-	// The comparison carries no forecast time of its own. An old forecast arrives as a reason on the job.
-	warning := ""
+	// Each job has the forecast of its own location. The warning names the oldest one.
+	forecasts := map[string]*fitForecast{}
+	var oldest *fitForecast
 	for _, version := range answer.Versions {
 		for _, job := range version.Jobs {
-			for _, reason := range job.Reasons {
-				if reason.Code == "forecastOld" && warning == "" {
-					warning = f.oldForecast(reason.FromUTC)
-				}
+			if job.Forecast == nil {
+				continue
+			}
+			if job.Forecast.FetchedAtUTC.IsZero() {
+				return f.unexpected()
+			}
+			guid := strings.ToLower(job.WorkorderGUID)
+			if known := forecasts[guid]; known == nil || job.Forecast.FetchedAtUTC.Before(known.FetchedAtUTC) {
+				forecasts[guid] = job.Forecast
+			}
+			if job.Forecast.IsOld && (oldest == nil || job.Forecast.FetchedAtUTC.Before(oldest.FetchedAtUTC)) {
+				oldest = job.Forecast
 			}
 		}
+	}
+	warning := ""
+	if oldest != nil {
+		warning = f.oldForecast(&oldest.FetchedAtUTC)
 	}
 	if done, err := f.structured(data, warning); done {
 		return err
@@ -247,7 +260,7 @@ func (f *workFit) printWhatIf(data json.RawMessage, answer whatIfResult, sent in
 	printFlowRows(f.cmd.OutOrStdout(), rows)
 
 	f.say("")
-	rows = [][]string{append([]string{f.tr("Work", "Verk")}, names...)}
+	rows = [][]string{append(append([]string{f.tr("Work", "Verk")}, names...), f.tr("Forecast fetched", "Spá sótt"))}
 	var notes [][]string
 	for _, job := range answer.Versions[0].Jobs {
 		title := shortFitText(job.Name) + " (" + shortFitGUID(job.WorkorderGUID) + ")"
@@ -268,7 +281,7 @@ func (f *workFit) printWhatIf(data json.RawMessage, answer whatIfResult, sent in
 			}
 			row = append(row, cell)
 		}
-		rows = append(rows, row)
+		rows = append(rows, append(row, f.forecastCell(forecasts[strings.ToLower(job.WorkorderGUID)])))
 	}
 	printFlowRows(f.cmd.OutOrStdout(), rows)
 	if len(notes) > 0 {
@@ -290,6 +303,17 @@ func (f *workFit) whatIfCell(job whatIfJob) string {
 		parts = append(parts, f.tr("overlaps", "skarast"))
 	}
 	return strings.Join(parts, " · ")
+}
+
+func (f *workFit) forecastCell(forecast *fitForecast) string {
+	if forecast == nil {
+		return f.tr("none", "engin")
+	}
+	text := f.at(&forecast.FetchedAtUTC)
+	if forecast.IsOld {
+		text += " · " + f.tr("OLD", "GÖMUL")
+	}
+	return text
 }
 
 func shortFitText(value string) string {

@@ -603,7 +603,7 @@ give them yourself. The period is the next 7 days, or up to 31 days with `--from
 and `--to`. The answer shows when the forecast was fetched and warns when it is old.
 
 `what-if` compares one to three versions with the schedule in force, side by
-side. It saves nothing. Each version can move up to 100 work orders:
+side, and when the forecast for each work order was fetched. It saves nothing. Each version can move up to 100 work orders:
 
 ```json
 {"versions": [{"name": "Later", "moves": [

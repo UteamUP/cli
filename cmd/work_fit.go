@@ -82,6 +82,8 @@ type whatIfJob struct {
 	Reasons       []fitReason `json:"reasons"`
 	Late          bool        `json:"late"`
 	Overlaps      bool        `json:"overlaps"`
+	// Null when no forecast applies to the work or none was found.
+	Forecast *fitForecast `json:"forecast"`
 }
 
 type whatIfAnswer struct {
