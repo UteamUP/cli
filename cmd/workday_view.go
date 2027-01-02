@@ -112,11 +112,13 @@ func printWorkdayChange(tw io.Writer, company string, order workdayOrder, change
 	if change.Reverses != "" {
 		fmt.Fprintf(tw, "Reverses\t%s\n", plainTableText(change.Reverses))
 	}
+	files := "none"
 	if len(change.DocumentGuids) > 0 {
-		fmt.Fprintf(tw, "Files\t%d\n", len(change.DocumentGuids))
+		files = plainTableText(fmt.Sprintf("%d  %s", len(change.DocumentGuids), strings.Join(change.DocumentGuids, ", ")))
 	}
+	fmt.Fprintf(tw, "Files\t%s\n", files)
 	if change.AudioFileGuid != "" {
-		fmt.Fprintln(tw, "Recording\t1")
+		fmt.Fprintf(tw, "Recording\t%s\n", plainTableText(change.AudioFileGuid))
 	}
 	fmt.Fprintf(tw, "AI credits\t%d\n", change.Credits)
 }

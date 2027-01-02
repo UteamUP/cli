@@ -37,6 +37,26 @@ var workdayInteractive = func(cmd *cobra.Command) bool {
 	return ok && term.IsTerminal(int(in.Fd())) && term.IsTerminal(int(os.Stderr.Fd()))
 }
 
+// workdayApprover reports whether a person at a real terminal can approve a change. Redirected output counts
+// as a script here. The server still decides: it accepts only that person's own fresh proof.
+var workdayApprover = func(cmd *cobra.Command) bool {
+	out, ok := cmd.OutOrStdout().(*os.File)
+	return ok && term.IsTerminal(int(out.Fd())) && workdayInteractive(cmd) && !automatedRun()
+}
+
+// workdayPrompt reads the hidden proof.
+var workdayPrompt = terminalStepUpPrompt
+
+// automatedRun recognises CI and assistants that run commands in a terminal of their own.
+func automatedRun() bool {
+	for _, name := range []string{"CI", "AI_AGENT", "CLAUDECODE", "CODEX_SANDBOX", "CODEX_THREAD_ID", "CURSOR_AGENT", "GEMINI_CLI", "PAPERCLIP_RUN_ID"} {
+		if os.Getenv(name) != "" {
+			return true
+		}
+	}
+	return false
+}
+
 type workdayOrder struct {
 	WorkorderGuid, Number, Name string
 	DueDate                     *time.Time
@@ -218,9 +238,13 @@ func newWorkdayApplyCmd(factory func() (*client.APIClient, error), format *strin
 	var dryRun bool
 	cmd := &cobra.Command{
 		Use: "apply [work order or proposal]", Args: cobra.MaximumNArgs(1),
-		Short: "Save a change that a signed-in person has approved",
-		Long: `Shows the change again and saves it once it has been approved.
-Without approval nothing is saved and the command fails. This command cannot approve.
+		Short: "Review, approve and save a prepared change",
+		Long: `Shows the change again. If it is waiting for approval and you are signed in at a terminal,
+you are asked whether to approve and save it. The default is no. You then confirm it is you with your
+password and authenticator code, or with a code sent to your email. You get one attempt.
+
+API keys, scripts, pipes, redirected output, assistants and --dry-run are never asked. For them an
+unapproved change is not saved and the command fails. A change that is already approved is saved.
 
 It is safe to repeat after a lost connection. You get the original receipt.
 
@@ -269,7 +293,7 @@ func newWorkdayUndoCmd(factory func() (*client.APIClient, error), format *string
 	cmd := &cobra.Command{
 		Use: "undo <receipt>", Args: cobra.ExactArgs(1),
 		Short: "Prepare the reversal of a saved note from its receipt number",
-		Long: `Prepares a reversal. It needs approval and ut upmate apply, like any other change.
+		Long: `Prepares a reversal. It needs its own approval in ut upmate apply, like any other change.
 Only your own note on an unchanged, open work order can be reversed. A close-out is final.
 
 Example:
@@ -328,6 +352,8 @@ func openWorkday(cmd *cobra.Command, factory func() (*client.APIClient, error), 
 	if token == nil {
 		return nil, &clierrors.NotAuthenticatedError{}
 	}
+	// One command is one session. Only the reviewed approval in apply may ask for proof, never a server refusal.
+	api.PinSession(token).WithStepUpPrompt(nil)
 	return &workdayRun{cmd: cmd, api: api, style: style, actor: workdayActor(token), ask: workdayInteractive(cmd),
 		in: bufio.NewReader(cmd.InOrStdin())}, nil
 }
@@ -452,8 +478,12 @@ var workdayCodes = map[string]bool{
 // call returns every answer the workday API gives, refusals included. An error means the outcome is unknown
 // or the request was stopped before it reached the workday.
 func (r *workdayRun) call(method, op string, body map[string]any) (workdayResult, error) {
+	return r.callWith(method, op, body, nil)
+}
+
+func (r *workdayRun) callWith(method, op string, body map[string]any, headers map[string]string) (workdayResult, error) {
 	var result workdayResult
-	data, err := r.api.CallREST(r.cmd.Context(), method, workdayPath+"/"+op, body, nil, "upmate."+op)
+	data, err := r.api.CallREST(r.cmd.Context(), method, workdayPath+"/"+op, body, headers, "upmate."+op)
 	var refused *clierrors.APIError
 	if errors.As(err, &refused) && refused.StatusCode < http.StatusInternalServerError {
 		if json.Unmarshal([]byte(refused.Body), &result) == nil && workdayCodes[result.Code] {
@@ -647,17 +677,24 @@ func (r *workdayRun) send(op string, body map[string]any, request string, dryRun
 
 // workdayUnconfirmed explains a lost answer. A clear refusal is not one.
 func workdayUnconfirmed(why string, err error) error {
-	var refused *clierrors.APIError
-	var signedOut *clierrors.NotAuthenticatedError
-	if errors.As(err, &refused) && refused.StatusCode < http.StatusInternalServerError || errors.As(err, &signedOut) {
+	if !workdayUncertain(err) {
 		return err
 	}
 	return fmt.Errorf("the change was not confirmed. Run the same command again %s: %w", why, err)
 }
 
-// apply shows the stored change first and only asks the server to save one that is already approved.
+// workdayUncertain reports whether the server may have acted although no clear answer arrived.
+func workdayUncertain(err error) bool {
+	var refused *clierrors.APIError
+	var signedOut *clierrors.NotAuthenticatedError
+	var stopped *clierrors.AuthError
+	return !(errors.As(err, &refused) && refused.StatusCode < http.StatusInternalServerError ||
+		errors.As(err, &signedOut) || errors.As(err, &stopped))
+}
+
+// apply shows the stored change first and only asks the server to save one that is approved.
 func (r *workdayRun) apply(intent workdayIntent, dryRun bool) (workdayResult, error) {
-	body := map[string]any{"companyGuid": r.company, "requestGuid": intent.Request, "proposalGuid": intent.Proposal, "dryRun": true}
+	body := r.applyBody(intent, true)
 	review, err := r.call(http.MethodPost, "apply", body)
 	if err != nil {
 		return review, err
@@ -670,13 +707,27 @@ func (r *workdayRun) apply(intent workdayIntent, dryRun bool) (workdayResult, er
 	if dryRun {
 		return review, nil
 	}
+	if review.Code == "pending" && r.canApprove(review) {
+		if err := r.recordIntent(intent, review); err != nil {
+			return review, err
+		}
+		if review, err = r.approve(intent, review); err != nil {
+			return review, err
+		}
+	} else if review.Code == "approved" {
+		r.printReview(r.cmd.ErrOrStderr(), review)
+	}
 	if review.Code != "approved" {
 		return review, r.recordIntent(intent, review)
 	}
-	r.printReview(r.cmd.ErrOrStderr(), review)
-	delete(body, "dryRun")
-	result, err := r.call(http.MethodPost, "apply", body)
+	result, err := r.call(http.MethodPost, "apply", r.applyBody(intent, false))
 	if err != nil {
+		if workdayUncertain(err) {
+			// The change may be saved. Reading it again returns the receipt and never saves twice.
+			if again, readErr := r.call(http.MethodPost, "apply", body); readErr == nil && again.Code == "applied" {
+				return again, r.recordIntent(intent, again)
+			}
+		}
 		return result, workdayUnconfirmed("to get the receipt", err)
 	}
 	return result, r.recordIntent(intent, result)
@@ -706,10 +757,10 @@ func (r *workdayRun) finish(result workdayResult, op string) error {
 		}
 	case "pending", "approved":
 		if op == "apply" {
-			return errors.New("not saved. A signed-in person has to approve this change first, then run ut upmate apply again")
+			return errors.New("not saved. A signed-in person has to approve this change. Run ut upmate apply in your own terminal, or approve it in UteamUP")
 		}
 		if r.style == "table" && op != "apply-dry-run" {
-			fmt.Fprintln(r.cmd.ErrOrStderr(), "Nothing is saved yet. Once a signed-in person has approved it, run: ut upmate apply")
+			fmt.Fprintln(r.cmd.ErrOrStderr(), "Nothing is saved yet. To review, approve and save it, run: ut upmate apply")
 		}
 		return nil
 	}

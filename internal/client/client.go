@@ -91,6 +91,7 @@ type APIClient struct {
 	mu                 sync.Mutex
 	resolvedRoute      *cachedDedicatedRoute
 	stepUpPrompt       StepUpPrompt
+	pinnedSession      string
 }
 
 // NewAPIClient creates a new APIClient.
@@ -394,12 +395,9 @@ func boundedToolError(value string) string {
 // `[FromHeader]`. Values must already be valid HTTP header strings; callers
 // are responsible for any encoding.
 func (c *APIClient) CallREST(ctx context.Context, method, path string, params map[string]any, extraHeaders map[string]string, actionName string) (json.RawMessage, error) {
-	token, err := auth.LoadTokenForOrigin(c.baseURL, c.profile)
+	token, err := c.loadSession()
 	if err != nil {
-		return nil, clierrors.NewAuthError("loading token", err)
-	}
-	if token == nil || !token.IsValid() {
-		return nil, &clierrors.NotAuthenticatedError{}
+		return nil, err
 	}
 
 	// For GET/DELETE, encode params as query string; for POST/PUT, send as JSON body
@@ -1294,6 +1292,27 @@ func (c *APIClient) SelectedTenantGUID() (string, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.tenantGUID(token), nil
+}
+
+// PinSession keeps CallREST and ProveWorkdayApproval on this exact session. If another one is saved
+// while a person is answering, the next request stops instead of running as somebody else.
+func (c *APIClient) PinSession(token *auth.TokenData) *APIClient {
+	c.pinnedSession = token.AccessToken
+	return c
+}
+
+func (c *APIClient) loadSession() (*auth.TokenData, error) {
+	token, err := auth.LoadTokenForOrigin(c.baseURL, c.profile)
+	if err != nil {
+		return nil, clierrors.NewAuthError("loading token", err)
+	}
+	if token == nil || !token.IsValid() {
+		return nil, &clierrors.NotAuthenticatedError{}
+	}
+	if c.pinnedSession != "" && token.AccessToken != c.pinnedSession {
+		return nil, clierrors.NewAuthError("the signed-in session changed while this command was running. It stopped. Run it again", nil)
+	}
+	return token, nil
 }
 
 // SessionPrincipal reports whether the current session is a signed-in person or an API key.
