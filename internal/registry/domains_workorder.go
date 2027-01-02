@@ -15,6 +15,11 @@ func init() {
 			workorderMovePreview(),
 			workorderMoveConfirmation("apply", "UteamupWorkorderBulkApplyHuman", "Apply only the unchanged work orders from your preview"),
 			workorderMoveConfirmation("undo", "UteamupWorkorderBulkUndoHuman", "Restore only unchanged work orders from your applied batch"),
+			workorderVisitCreate(),
+			workorderVisitList(),
+			workorderVisitAccept(),
+			workorderVisitReturn(),
+			workorderVisitRevoke(),
 			{
 				Name: "asset-safety", Description: "Read equipment safety snapshots as the signed-in person; API keys cannot impersonate a reviewer",
 				ToolName: "UteamupWorkorderAssetSafetyGet", HTTPMethod: "GET", RESTPath: "by-guid/{workorderGuid}/asset-safety",

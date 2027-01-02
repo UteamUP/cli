@@ -164,6 +164,10 @@ type Action struct {
 	// transport. Use it only when the backend intentionally exposes no REST
 	// adapter for the governed tool.
 	MCPOnly bool
+	// PersonDecision sends the REST decision only for a signed-in person. An API-key session
+	// calls ToolName over MCP instead and may only receive a link for a person to follow.
+	// Any other session is refused before a request.
+	PersonDecision bool
 	// APIKeyTool sends the action to ToolName over MCP for API-key sessions and to
 	// its REST route for signed-in people. Use it when the REST route refuses keys
 	// and both transports take the same argument names.
@@ -996,6 +1000,9 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 	if err := validateWorkorderMoveAction(action, toolArgs); err != nil {
 		return err
 	}
+	if err := validateWorkorderVisitAction(action, toolArgs); err != nil {
+		return err
+	}
 	if err := prepareSBOMAffected(action, toolArgs); err != nil {
 		return err
 	}
@@ -1079,7 +1086,14 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 			return err
 		}
 	}
-	useTool := action.MCPOnly
+	continueByPerson := false
+	if action.PersonDecision {
+		continueByPerson, err = needsPersonContinuation(apiClient)
+		if err != nil {
+			return err
+		}
+	}
+	useTool := action.MCPOnly || continueByPerson
 	if action.APIKeyTool {
 		person, apiKey, sessionErr := apiClient.SessionPrincipal()
 		if sessionErr != nil {
@@ -1099,6 +1113,13 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 		result, err = apiClient.CallTool(ctx, toolName, toolArgs)
 		if err != nil {
 			return withFailureHint(action, err)
+		}
+		if continueByPerson {
+			result, err = personContinuation(result, toolArgs["visitGuid"])
+			if err != nil {
+				return err
+			}
+			fmt.Fprintln(cmd.ErrOrStderr(), "Not accepted. A signed-in person must open reviewUrl and decide.")
 		}
 	} else {
 		// Build REST endpoint path from domain and action. Path-template placeholders
@@ -1269,6 +1290,9 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 	}
 
 	format := output.ParseFormat(*outputFormat)
+	if action.ToolName == visitCreateTool {
+		result = presentVisitInvitation(cmd.ErrOrStderr(), format, result)
+	}
 	if format == output.FormatTable && action.PrintTable != nil {
 		return action.PrintTable(result)
 	}
@@ -1292,7 +1316,6 @@ func withFailureHint(action Action, err error) error {
 		return err
 	}
 	return fmt.Errorf("%s: %w", action.FailureHint, err)
->>>>>>> origin/main
 }
 
 // pollWaitInterval and pollWaitTimeout bound a --wait run. The interval is long enough
