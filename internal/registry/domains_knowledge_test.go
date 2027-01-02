@@ -327,3 +327,12 @@ func TestKnowledgeSearchMissesDoesNotSendSelectorsOrText(t *testing.T) {
 	}
 	t.Fatal("missing search-misses")
 }
+
+func TestKnowledgeHelpSearch(t *testing.T) {
+	requests, err := runRegisteredDomainCommand(t, "knowledge", "search", "--help-only", "dæla lekur")
+	if err != nil || len(requests) != 1 || requests[0].method != "POST" ||
+		requests[0].path != "/api/knowledgearticle/search" ||
+		requests[0].body["helpOnly"] != true || requests[0].body["query"] != "dæla lekur" {
+		t.Fatal("expected one published help search", err)
+	}
+}

@@ -186,3 +186,13 @@ func TestRenewSessionLeavesAPIKeySessionsAlone(t *testing.T) {
 		t.Fatalf("an API-key session must not be renewed, got %+v", got)
 	}
 }
+
+func TestHelpSearchArgs(t *testing.T) {
+	got := helpSearchArgs([]string{"-P", "prod", "help", "search", "dæla lekur"})
+	if len(got) != 6 || got[2] != "knowledge" || got[3] != "search" || got[4] != "--help-only" || got[5] != "dæla lekur" {
+		t.Fatal(got)
+	}
+	if args := helpSearchArgs([]string{"help", "knowledge"}); args[0] != "help" {
+		t.Fatal(args)
+	}
+}
