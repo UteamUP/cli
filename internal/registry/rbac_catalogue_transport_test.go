@@ -2,6 +2,7 @@ package registry
 
 import (
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -209,6 +210,12 @@ func rbacReviewedInputs(toolName, guid string) map[string]string {
 		return map[string]string{"areas": "assets", "expires-at": "2027-06-01T00:00:00Z"}
 	case "UteamupAssistantChangesetPropose":
 		return map[string]string{"from-json": `{"changes":[{"recordType":"asset","recordGuid":"` + guid + `","field":"name","value":"Pump"}]}`}
+	case "UteamupITManagementScanUpload":
+		sealed := func(size int) string { return base64.StdEncoding.EncodeToString(make([]byte, size)) }
+		return map[string]string{"file": `{"keyGuid":"` + guid + `","wrappedKey":"` + sealed(itScanWrappedKeyBytes) + `","nonce":"` + sealed(12) +
+			`","ciphertext":"` + sealed(1) + `","tag":"` + sealed(16) + `"}`}
+	case "UteamupITManagementScanChoose":
+		return map[string]string{"file": `{"selections":[{"hostGuid":"` + guid + `","serviceName":"DNS","selected":true}]}`}
 	default:
 		return nil
 	}
