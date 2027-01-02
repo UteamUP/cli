@@ -322,6 +322,15 @@ ut permit revoke "$PERMIT_GUID"
   error, check the permit with `ut permit get` before you try again.
 - Approving, completing and verifying a lockout stay in the app.
 
+## Warranties
+
+`ut warranty get`, `update` and `delete` take the warranty's public GUID.
+`delete` archives the warranty; `ut warranty restore` brings it back.
+
+`update` replaces the warranty's details, so send every field you want to keep.
+`claimDeadline`, the last filing day (`"2027-05-04"`), is the exception: leave it
+out to keep the recorded day, or send `null` to clear it.
+
 ## Repairs during warranty (Preview)
 
 With WarrantyRecovery enabled, `ut warranty find-money --months 12` lists
