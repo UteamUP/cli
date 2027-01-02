@@ -19,17 +19,22 @@ import (
 )
 
 const (
-	stepUpHeader = "X-Credential-Step-Up"
+	// StepUpHeader carries a single-use grant. Never log or store its value.
+	StepUpHeader = "X-Credential-Step-Up"
 	stepUpPath   = "/api/auth/credential-step-up"
 	// The server keeps an emailed code and an issued grant valid for five minutes.
 	stepUpLifetime = 5 * time.Minute
+	workdayPurpose = "upmate-workday"
 )
+
+var proposalGUIDPattern = regexp.MustCompile(`^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`)
 
 // StepUpPrompt reads one hidden answer from the person at the terminal.
 type StepUpPrompt func(label string) (string, error)
 
 // The reasons a person is asked for. Any other purpose is refused, so a response can never make
-// the CLI collect a credential for something these commands do not do.
+// the CLI collect a credential for something these commands do not do. A workday approval is left
+// out on purpose: it is bound to one reviewed proposal, which a refusal cannot name.
 var stepUpReasons = map[string]string{
 	"tenant-admin":          "company administration",
 	"tenant-member-admin":   "company ownership or member access",
@@ -64,17 +69,39 @@ func stepUpPurpose(path string, err error) (string, bool) {
 	return refusal.Purpose, true
 }
 
+// stepUpRequest is one confirmation. An empty what means the CLI does not know the purpose.
+type stepUpRequest struct {
+	what, purpose, subject string
+	prompt                 StepUpPrompt
+}
+
+// ProveWorkdayApproval asks the signed-in person for fresh proof bound to one reviewed proposal and
+// returns the single-use grant. Call it only after the person has agreed to that exact change.
+func (c *APIClient) ProveWorkdayApproval(ctx context.Context, prompt StepUpPrompt, proposalGUID string) (string, error) {
+	proposal := strings.ToLower(proposalGUID)
+	if !proposalGUIDPattern.MatchString(proposal) {
+		return "", errors.New("the proposal is not a GUID. Nothing was changed")
+	}
+	token, err := c.loadSession()
+	if err != nil {
+		return "", err
+	}
+	ctx, cancel := context.WithTimeout(ctx, stepUpLifetime)
+	defer cancel()
+	return c.proveStepUp(ctx, token, stepUpRequest{what: "Confirm it is you to approve this change.",
+		purpose: workdayPurpose, subject: proposal, prompt: prompt})
+}
+
 // proveStepUp exchanges the person's own proof for a single-use grant. It tries once: repeated
 // wrong answers would lock the account.
-func (c *APIClient) proveStepUp(ctx context.Context, token *auth.TokenData, method, path, purpose string) (string, error) {
+func (c *APIClient) proveStepUp(ctx context.Context, token *auth.TokenData, request stepUpRequest) (string, error) {
 	if auth.IsAPIKeyPrincipal(token) || !token.IsUserSession() {
 		return "", c.needsPerson("a signed-in person must confirm this change; an API key cannot. Nothing was changed")
 	}
-	reason, known := stepUpReasons[purpose]
-	if !known {
+	if request.what == "" {
 		return "", c.needsPerson("confirm this change in the UteamUP app. Nothing was changed")
 	}
-	if c.stepUpPrompt == nil {
+	if request.prompt == nil {
 		return "", c.needsPerson("this change needs your confirmation. Run it in an interactive terminal, without --*-stdin flags. Nothing was changed")
 	}
 
@@ -84,7 +111,10 @@ func (c *APIClient) proveStepUp(ctx context.Context, token *auth.TokenData, meth
 	}
 	ask := func(answers map[string]any) (proof, error) {
 		var next proof
-		answers["purpose"] = purpose
+		answers["purpose"] = request.purpose
+		if request.subject != "" {
+			answers["providerSubject"] = request.subject
+		}
 		body, err := json.Marshal(answers)
 		if err != nil {
 			return next, err
@@ -103,7 +133,7 @@ func (c *APIClient) proveStepUp(ctx context.Context, token *auth.TokenData, meth
 		return next, nil
 	}
 	read := func(label string) (string, error) {
-		value, err := c.stepUpPrompt(label)
+		value, err := request.prompt(label)
 		if err == nil && strings.TrimSpace(value) == "" {
 			err = errors.New("no answer given")
 		}
@@ -117,7 +147,7 @@ func (c *APIClient) proveStepUp(ctx context.Context, token *auth.TokenData, meth
 	if err != nil {
 		return "", err
 	}
-	what := security.SafeText(fmt.Sprintf("Confirm it is you for %s (%s %s).", reason, method, strings.SplitN(path, "?", 2)[0]))
+	what := security.SafeText(request.what)
 	answers := map[string]any{}
 	switch {
 	case needed.RequiresPassword:
@@ -165,7 +195,11 @@ func (c *APIClient) sendREST(ctx context.Context, method, path, query string, bo
 	// The caller's deadline is meant for the network, not for a person finding a code.
 	confirmCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), stepUpLifetime)
 	defer cancel()
-	grant, err := c.proveStepUp(confirmCtx, token, method, path, purpose)
+	request := stepUpRequest{purpose: purpose, prompt: c.stepUpPrompt}
+	if reason, known := stepUpReasons[purpose]; known {
+		request.what = fmt.Sprintf("Confirm it is you for %s (%s %s).", reason, method, strings.SplitN(path, "?", 2)[0])
+	}
+	grant, err := c.proveStepUp(confirmCtx, token, request)
 	if err != nil {
 		return nil, err
 	}
@@ -173,7 +207,7 @@ func (c *APIClient) sendREST(ctx context.Context, method, path, query string, bo
 	if headers == nil {
 		headers = map[string]string{}
 	}
-	headers[stepUpHeader] = grant
+	headers[StepUpHeader] = grant
 	result, err = c.sendRESTOnce(confirmCtx, method, path, query, bodyBytes, contentType, token, headers)
 	return result, c.withPersonLink(err)
 }

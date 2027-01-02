@@ -488,6 +488,10 @@ The backend decides both. The CLI never blocks or allows a change on its own.
   work. It tries once, because wrong answers lock the account.
 - API keys, pipes and scripts are never asked. They get a link to the web app.
 - A new purpose must be added to `stepUpReasons`; an unknown one is refused.
+- `ut upmate apply` is the exception (UTE-7422). It does not wait for a `401`. After the person has
+  read the proposal and answered yes, `ProveWorkdayApproval` binds the proof to `upmate-workday` and
+  the proposal GUID, and the grant goes only to `/workday/approve`. Keep `upmate-workday` out of
+  `stepUpReasons`, and never add a flag, variable or MCP tool that approves.
 - `approval_requires_person`, `approval_requires_second_person` and
   `self_approval_choice_required` print the server's finish link on its own stderr line.
 - `ut approval-settings stock-owner` is read only. The owner adds or revokes the exception in the app.

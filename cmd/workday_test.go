@@ -31,24 +31,26 @@ const (
 )
 
 type workdayCall struct {
-	path, tenant, key string
-	body              map[string]any
+	path, tenant, key, grant string
+	body                     map[string]any
 }
 
 // workdayServer answers like the merged backend contract and records every request.
 type workdayServer struct {
 	t       *testing.T
 	calls   []workdayCall
+	person  bool // approval requests are expected
 	respond func(call workdayCall) (int, string)
 }
 
 func (s *workdayServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	call := workdayCall{path: r.URL.Path, tenant: r.Header.Get("X-Tenant-Guid"), key: r.Header.Get("Idempotency-Key"), body: map[string]any{}}
+	call := workdayCall{path: r.URL.Path, tenant: r.Header.Get("X-Tenant-Guid"), key: r.Header.Get("Idempotency-Key"),
+		grant: r.Header.Get(client.StepUpHeader), body: map[string]any{}}
 	if strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
 		_ = json.NewDecoder(r.Body).Decode(&call.body)
 	}
-	if strings.Contains(r.URL.Path, "/approve") || strings.Contains(r.URL.Path, "credential-step-up") {
-		s.t.Errorf("the CLI must not approve: %s", r.URL.Path)
+	if !s.person && (strings.Contains(r.URL.Path, "/approve") || strings.Contains(r.URL.Path, "credential-step-up")) {
+		s.t.Errorf("nobody approved this: %s", r.URL.Path)
 	}
 	w.Header().Set("Content-Type", "application/json")
 	switch r.URL.Path {

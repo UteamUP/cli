@@ -42,7 +42,7 @@ func (s *stepUpServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	grant := r.Header.Get(stepUpHeader)
+	grant := r.Header.Get(StepUpHeader)
 	s.changes = append(s.changes, string(body)+"|"+grant)
 	if grant != "one-use" {
 		w.WriteHeader(http.StatusUnauthorized)
@@ -147,8 +147,8 @@ func TestStepUpFailsClosed(t *testing.T) {
 func TestStepUpDoesNotLoopWhenTheGrantIsRefused(t *testing.T) {
 	server := &stepUpServer{refusal: `{"code":"STEP_UP_REQUIRED","purpose":"tenant-admin"}`, challenge: `{"requiresPassword":true}`, accept: true}
 	api := stepUpClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get(stepUpHeader) != "" {
-			r.Header.Set(stepUpHeader, "stale")
+		if r.Header.Get(StepUpHeader) != "" {
+			r.Header.Set(StepUpHeader, "stale")
 		}
 		server.ServeHTTP(w, r)
 	}), "login", func(string) (string, error) { return "answer", nil })
