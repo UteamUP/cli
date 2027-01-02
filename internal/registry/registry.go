@@ -271,7 +271,33 @@ type Action struct {
 	// show, such as a graph. JSON and YAML still print the whole response. args holds the
 	// request values by body name.
 	TableView func(w io.Writer, response json.RawMessage, args map[string]any) error
+	// HumanOnly refuses an API-key session before anything is sent. The API enforces the
+	// same rule; this only gives the caller a clear answer.
+	HumanOnly bool
+	// MinimumTimeout raises the per-request timeout for an endpoint that works longer than
+	// the profile default.
+	MinimumTimeout time.Duration
+	// Prepare checks or completes the collected request body before anything is sent.
+	Prepare func(cmd *cobra.Command, body map[string]any) error
+	// Send replaces the single JSON request of an action that must repeat or split it. A
+	// result returned together with an error is printed before the error is reported.
+	Send func(cmd *cobra.Command, body map[string]any, send requestSender) (json.RawMessage, error)
+	// Collect replaces the single request of a read that needs several answers. A result
+	// returned together with an error is printed before the error is reported.
+	Collect func(cmd *cobra.Command, api *client.APIClient, args map[string]any, get pathReader) (json.RawMessage, error)
+	// Table replaces the generic table output. JSON and YAML output are not affected.
+	Table func(data json.RawMessage) error
+	// OmitResponseFields removes root response fields that must not reach the terminal or an export.
+	OmitResponseFields []string
+	// DeniedHint is added to a 403 or 404 that carries no reason of its own.
+	DeniedHint string
 }
+
+// requestSender sends one request body to the action's endpoint.
+type requestSender func(body map[string]any) (json.RawMessage, error)
+
+// pathReader reads one API path.
+type pathReader func(path string) (json.RawMessage, error)
 
 // Domain represents an entity domain with its available actions.
 type Domain struct {
@@ -1059,7 +1085,25 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 	}
 	safety := safetyAnswerFor(action, toolArgs, queryParams)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	if action.HumanOnly {
+		if apiKey, keyErr := apiClient.IsAPIKeySession(); keyErr != nil {
+			return keyErr
+		} else if apiKey {
+			return fmt.Errorf("%s needs a signed-in person; API-key sessions are refused. Sign in with uteamup login", action.Name)
+		}
+	}
+	if action.Prepare != nil {
+		if err := action.Prepare(cmd, toolArgs); err != nil {
+			return err
+		}
+	}
+
+	requestTimeout := 60 * time.Second
+	if action.MinimumTimeout > 0 {
+		apiClient.EnsureTimeout(action.MinimumTimeout)
+		requestTimeout = max(requestTimeout, action.MinimumTimeout)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), requestTimeout)
 	defer cancel()
 
 	if err := confirmSafetyStop(ctx, cmd, action, toolArgs, headers, apiClient); err != nil {
@@ -1068,6 +1112,8 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 
 	var result json.RawMessage
 	viewArgs := toolArgs // the REST path below consumes some of toolArgs
+	// partialErr is reported after a result that is still worth showing.
+	var partialErr error
 	if action.DownloadResponseBody {
 		if downloadOutputPath == "" {
 			downloadOutputPath, err = defaultResponseBodyPath(action, toolArgs, queryParams)
@@ -1099,6 +1145,21 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 		result, err = apiClient.CallTool(ctx, toolName, toolArgs)
 		if err != nil {
 			return withFailureHint(action, err)
+		}
+	} else if action.Collect != nil {
+		if err := validateRouteValues(action, toolArgs); err != nil {
+			return err
+		}
+		result, err = action.Collect(cmd, apiClient, toolArgs, func(path string) (json.RawMessage, error) {
+			readCtx, readCancel := context.WithTimeout(context.Background(), requestTimeout)
+			defer readCancel()
+			return apiClient.CallREST(readCtx, "GET", path, nil, headers, action.Name)
+		})
+		if err != nil && result != nil {
+			partialErr, err = explainAPIError(action, err), nil
+		}
+		if err != nil {
+			return explainAPIError(action, err)
 		}
 	} else {
 		// Build REST endpoint path from domain and action. Path-template placeholders
@@ -1134,12 +1195,21 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 		if action.DownloadResponseBody {
 			written, downloadErr := apiClient.CallRESTDownload(ctx, httpMethod, restPath, downloadOutputPath, toolArgs, headers, action.Name)
 			if downloadErr != nil {
-				return downloadErr
+				return explainAPIError(action, downloadErr)
 			}
 			summary, _ := json.Marshal(map[string]any{"path": downloadOutputPath, "bytes": written})
 			return output.Print(output.ParseFormat(*outputFormat), summary)
 		}
-		if domain.Name == "camera" && httpMethod == "POST" {
+		if action.Send != nil {
+			result, err = action.Send(cmd, toolArgs, func(body map[string]any) (json.RawMessage, error) {
+				sendCtx, sendCancel := context.WithTimeout(context.Background(), requestTimeout)
+				defer sendCancel()
+				return apiClient.CallREST(sendCtx, httpMethod, restPath, body, headers, action.Name)
+			})
+			if err != nil && result != nil {
+				partialErr, err = explainAPIError(action, err), nil
+			}
+		} else if domain.Name == "camera" && httpMethod == "POST" {
 			result, err = apiClient.CallWorkorderClipStep(ctx, restPath, toolArgs, uploadPath)
 		} else if domain.Name == "vendor" && uploadPath != "" && uploadField == "logoFile" {
 			fields, formErr := vendorLogoFields(toolArgs)
@@ -1163,7 +1233,7 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 			if safety != nil {
 				return safety.failed(err)
 			}
-			return withFailureHint(action, explainReadinessError(action, err))
+			return withFailureHint(action, explainReadinessError(action, explainAPIError(action, err)))
 		}
 	}
 	if action.CheckResult != nil {
@@ -1261,6 +1331,14 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 	if err := checkPermitResult(cmd, action, result); err != nil {
 		return err
 	}
+
+	if len(action.OmitResponseFields) > 0 {
+		result, err = omitResponseFields(result, action.OmitResponseFields)
+		if err != nil {
+			return err
+		}
+	}
+
 	// Export JSON to file if enabled
 	if export != nil && export.Enabled && result != nil && !action.DisableResponseExport {
 		if exportErr := exportJSON(export, domain.Name, action.Name, result, logger); exportErr != nil {
@@ -1281,10 +1359,20 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 	if action.TableView != nil && format == output.FormatTable {
 		return action.TableView(cmd.OutOrStdout(), result, viewArgs)
 	}
-	if err := printActionResult(action, format, presentWaitingRows(action, format, result)); err != nil || format != output.FormatTable {
+	if action.Table != nil && format == output.FormatTable {
+		err = action.Table(result)
+	} else {
+		err = printActionResult(action, format, presentWaitingRows(action, format, result))
+	}
+	if err != nil {
 		return err
 	}
-	return printFilingDeadlines(os.Stdout, action, result)
+	if format == output.FormatTable {
+		if err := printFilingDeadlines(os.Stdout, action, result); err != nil {
+			return err
+		}
+	}
+	return partialErr
 }
 
 func withFailureHint(action Action, err error) error {
@@ -1292,7 +1380,6 @@ func withFailureHint(action Action, err error) error {
 		return err
 	}
 	return fmt.Errorf("%s: %w", action.FailureHint, err)
->>>>>>> origin/main
 }
 
 // pollWaitInterval and pollWaitTimeout bound a --wait run. The interval is long enough

@@ -125,6 +125,12 @@ func TestEveryRegisteredActionPreservesPermissionDenial(t *testing.T) {
 						}
 						return
 					}
+					if method == "apikey" && action.HumanOnly {
+						if runErr == nil || !strings.Contains(runErr.Error(), "needs a signed-in person") || requests.Load() != before || stdout != "" {
+							t.Fatalf("person-only action did not fail closed for an API key: %v", runErr)
+						}
+						return
+					}
 					var apiErr *clierrors.APIError
 					want := body
 					if strings.HasPrefix(action.ToolName, "UteamupWorkorderClip") && strings.HasSuffix(action.ToolName, "Human") {
@@ -211,6 +217,10 @@ func rbacReviewedInputs(toolName, guid string) map[string]string {
 		return map[string]string{"areas": "assets", "expires-at": "2027-06-01T00:00:00Z"}
 	case "UteamupAssistantChangesetPropose":
 		return map[string]string{"from-json": `{"changes":[{"recordType":"asset","recordGuid":"` + guid + `","field":"name","value":"Pump"}]}`}
+	case "VesselPackIssue":
+		return map[string]string{"planned-return-at": "2027-02-01T08:00:00Z"}
+	case "VesselPackReturn":
+		return map[string]string{"final": "true", "declared-operation-count": "1"}
 	default:
 		return nil
 	}

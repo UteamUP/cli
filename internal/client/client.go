@@ -1310,6 +1310,22 @@ func (c *APIClient) SessionPrincipal() (person, apiKey bool, err error) {
 	return !apiKey && token.IsUserSession(), apiKey, nil
 }
 
+// IsAPIKeySession reports whether requests run as an API key instead of a signed-in person.
+func (c *APIClient) IsAPIKeySession() (bool, error) {
+	token, err := auth.LoadTokenForOrigin(c.baseURL, c.profile)
+	if err != nil || token == nil || !token.IsValid() {
+		return false, &clierrors.NotAuthenticatedError{}
+	}
+	return auth.IsAPIKeyPrincipal(token), nil
+}
+
+// EnsureTimeout raises the request timeout to at least the given value and never lowers it.
+func (c *APIClient) EnsureTimeout(minimum time.Duration) {
+	if c.timeout > 0 && c.timeout < minimum {
+		c.timeout = minimum
+	}
+}
+
 func (c *APIClient) tenantGUID(token *auth.TokenData) string {
 	if c.tenant != "" {
 		return c.tenant
@@ -1328,6 +1344,12 @@ func (c *APIClient) legacyTenantID(token *auth.TokenData) int {
 
 // CallRESTDownload keeps authenticated file bodies out of the JSON response buffer.
 func (c *APIClient) CallRESTDownload(ctx context.Context, method, path, outputPath string, params map[string]any, headers map[string]string, action string) (int64, error) {
+	return c.CallRESTDownloadChecked(ctx, method, path, outputPath, params, headers, action, nil)
+}
+
+// CallRESTDownloadChecked lets the caller refuse a successful answer by its status and headers
+// before anything is written. The caller must not read the body.
+func (c *APIClient) CallRESTDownloadChecked(ctx context.Context, method, path, outputPath string, params map[string]any, headers map[string]string, action string, check func(*http.Response) error) (int64, error) {
 	token, err := auth.LoadTokenForOrigin(c.baseURL, c.profile)
 	if err != nil {
 		return 0, err
@@ -1396,6 +1418,11 @@ func (c *APIClient) CallRESTDownload(ctx context.Context, method, path, outputPa
 		}
 		if response.ContentLength > maxDownloadBytes {
 			return 0, fmt.Errorf("download exceeds limit")
+		}
+		if check != nil {
+			if err := check(response); err != nil {
+				return 0, err
+			}
 		}
 		return WriteDownloadFile(outputPath, response.Body)
 	}

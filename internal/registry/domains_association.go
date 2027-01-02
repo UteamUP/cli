@@ -62,7 +62,7 @@ func init() {
 		Description: "UteamUP Home housing association: meetings, votes, notices, units, fault reports and the house fund " +
 			"(reads, voting and reporting a fault need Tenant.View, the rest Tenant.Update)",
 		APIPath: "/api/association",
-		Actions: []Action{
+		Actions: append([]Action{
 			{
 				Name: "meetings-list", Description: "List meetings with their minutes, newest first",
 				ToolName: "uteamup_association_meetings_list", HTTPMethod: "GET", RESTPath: "meetings",
@@ -340,6 +340,6 @@ func init() {
 				Flags:           []FlagDef{{Name: "year", QueryName: "year", Description: "Year (default this year)", Type: "int"}},
 				RejectExtraArgs: true,
 			},
-		},
+		}, associationLeakActions()...),
 	})
 }
