@@ -66,6 +66,14 @@ func init() {
 			{Name: "days", Description: "Window in days (default 14, max 90)", Type: "int", QueryName: "days"},
 		}},
 		{Name: "catalog", HTTPMethod: "GET", Description: "Triggers, actions and node types the builder may use", ToolName: "UteamupAutomationCatalog", RESTPath: "catalog"},
+		{Name: "api-services", HTTPMethod: "GET", Description: "Services a workflow step may call, with their allowed requests. Keys are never returned. Requires ITManagement.View", ToolName: "UteamupAutomationApiServicesList", RESTPath: "api-services", RejectExtraArgs: true},
+		{Name: "http-step-test", HTTPMethod: "POST", Description: "Test one API step. GET runs for real; requests that write are never sent and read sampleResponse instead. Requires Automation.Create and ITManagement.View", ToolName: "UteamupAutomationHttpStepTest", RESTPath: "http-step/test", RejectExtraArgs: true, Flags: []FlagDef{
+			{Name: "config-file", BodyName: "config", Description: "JSON file with serviceGuid, method, path, query, body, values, rows and sampleResponse. Never put a key in it", Required: true, Type: "string", JSONFile: true},
+			{Name: "inputs-file", BodyName: "inputs", Description: "JSON object with example text for the {{names}} the step uses", Type: "string", JSONFile: true},
+		}},
+		{Name: "http-step-values", HTTPMethod: "POST", Description: "List the values a sample JSON answer offers. Calls no other service and uses no AI credits. Requires Automation.Create", ToolName: "UteamupAutomationHttpStepValues", RESTPath: "http-step/suggest-values", RejectExtraArgs: true, Flags: []FlagDef{
+			{Name: "sample-response", Description: "Sample JSON answer of up to 16000 characters. Remove keys and personal data first", Required: true, Type: "string", Sensitive: true},
+		}},
 		{Name: "settings", HTTPMethod: "GET", Description: "Tenant automation settings and limits", ToolName: "UteamupAutomationSettings", RESTPath: "settings"},
 		{Name: "pause", HTTPMethod: "POST", Description: "Pause every automation for the tenant", ToolName: "UteamupAutomationPause", RESTPath: "settings/pause", Args: []ArgDef{
 			{Name: "reason", Description: "Why automations are paused", Type: "string"},

@@ -34,6 +34,9 @@ func TestAutomationDomainTargetsRealControllers(t *testing.T) {
 		{"workflow-rollback-repair", "POST", map[string]any{"externalGuid": "a1", "recoveryGuid": "r1"}, "/api/automation/by-guid/a1/recovery/rollback"},
 		{"run-stats", "GET", nil, "/api/automation/runs/stats"},
 		{"catalog", "GET", nil, "/api/automation/catalog"},
+		{"api-services", "GET", nil, "/api/automation/api-services"},
+		{"http-step-test", "POST", nil, "/api/automation/http-step/test"},
+		{"http-step-values", "POST", nil, "/api/automation/http-step/suggest-values"},
 		{"pause", "POST", nil, "/api/automation/settings/pause"},
 		{"approvals", "GET", nil, "/api/automation/approvals"},
 		{"approval-get", "GET", map[string]any{"requestGuid": "x1"}, "/api/automation/approvals/x1"},
@@ -75,5 +78,27 @@ func TestAutomationApprovalGetUsesOneRequestGuid(t *testing.T) {
 		len(action.Args) != 1 || action.Args[0].Name != "requestGuid" ||
 		action.Args[0].Type != "non-empty-uuid" || !action.Args[0].Required {
 		t.Fatalf("approval-get must take one request GUID, got %+v", action)
+	}
+}
+
+func TestAutomationHTTPStepActionsMatchTheMCPTools(t *testing.T) {
+	fields := map[string]map[string]string{
+		"api-services":     {},
+		"http-step-test":   {"config-file": "config", "inputs-file": "inputs"},
+		"http-step-values": {"sample-response": ""},
+	}
+	tools := map[string]string{"api-services": "UteamupAutomationApiServicesList",
+		"http-step-test": "UteamupAutomationHttpStepTest", "http-step-values": "UteamupAutomationHttpStepValues"}
+	for name, flags := range fields {
+		action := findDomainAction(t, "automation", name)
+		if action.ToolName != tools[name] || !action.RejectExtraArgs || len(action.Args) != 0 || len(action.Flags) != len(flags) {
+			t.Fatalf("%s: got %+v", name, action)
+		}
+		for _, flag := range action.Flags {
+			// No flag may confirm a real send or carry a service key.
+			if body, known := flags[flag.Name]; !known || flag.BodyName != body {
+				t.Errorf("%s: unexpected flag %+v", name, flag)
+			}
+		}
 	}
 }
