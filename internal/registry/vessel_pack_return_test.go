@@ -59,7 +59,19 @@ func TestVesselPackReturnAcceptsAReceiptInAnyOrder(t *testing.T) {
 	if err != nil || len(requests) != 2 {
 		t.Fatalf("err = %v, requests = %d", err, len(requests))
 	}
-	wantIcelandText(t, out, "Returned", changeGUID(1), changeGUID(3))
+	var receipt struct {
+		State             string
+		OperationCount    int
+		Applied           int
+		AcceptedUnapplied int
+		NeedsReview       int
+		Operations        []map[string]any
+	}
+	if err := json.Unmarshal([]byte(out), &receipt); err != nil || receipt.State != "Returned" ||
+		receipt.OperationCount != 3 || receipt.Applied != 3 ||
+		receipt.AcceptedUnapplied != 0 || receipt.NeedsReview != 0 || len(receipt.Operations) != 0 {
+		t.Errorf("receipt = %+v, err = %v", receipt, err)
+	}
 }
 
 func TestVesselPackReturnConfirmsTheClosedPack(t *testing.T) {
@@ -196,8 +208,8 @@ func TestVesselPackReturnClosedConflictDoesNotRepeat(t *testing.T) {
 				t.Fatalf("%s (%v): err = %v, reqs = %d", packState, extra, lateErr, len(reqs))
 			}
 			wantIcelandText(t, lateErr.Error(), "already closed", "unlocking may have occurred", "vessel pack get "+testPackGUID, "vessel pack receipt "+testPackGUID)
-			if strings.Contains(lateErr.Error(), "same file again") {
-				t.Errorf("%s should not advise resending: %v", packState, lateErr)
+			if strings.Contains(lateErr.Error(), "same file again") || strings.Contains(lateErr.Error(), "not closed") {
+				t.Errorf("%s should not advise resending or say not closed: %v", packState, lateErr)
 			}
 		}
 	}

@@ -367,11 +367,17 @@ func TestVesselPackReturnSendsBatchesAndThenCloses(t *testing.T) {
 		t.Errorf("closing request = %v", closing)
 	}
 	var receipt struct {
-		State      string
-		Operations []map[string]any
+		State             string
+		OperationCount    int
+		Applied           int
+		AcceptedUnapplied int
+		NeedsReview       int
+		Operations        []map[string]any
 	}
-	if err := json.Unmarshal([]byte(out), &receipt); err != nil || receipt.State != "Returned" || len(receipt.Operations) != 120 {
-		t.Errorf("receipt = %s with %d changes, %v", receipt.State, len(receipt.Operations), err)
+	if err := json.Unmarshal([]byte(out), &receipt); err != nil || receipt.State != "Returned" ||
+		receipt.OperationCount != 120 || receipt.Applied != 120 ||
+		receipt.AcceptedUnapplied != 0 || receipt.NeedsReview != 0 || len(receipt.Operations) != 0 {
+		t.Errorf("receipt = %+v, err = %v", receipt, err)
 	}
 }
 

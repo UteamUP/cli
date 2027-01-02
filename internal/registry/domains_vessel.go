@@ -446,12 +446,12 @@ func sendVesselPackReturn(cmd *cobra.Command, body map[string]any, send requestS
 	if final {
 		closing = " The pack was not closed."
 	}
+	if closedLate > 0 {
+		return merged(), fmt.Errorf("%d changes arrived after the pack was already closed (vessel-pack.closed); unlocking may have occurred. Keep the file, check vessel pack get %s and vessel pack receipt %s, and review late changes by hand.",
+			closedLate, packGUID, packGUID)
+	}
 	if unsettled > 0 {
 		return merged(), fmt.Errorf("%d changes are still being entered; run the same command again with the same file.%s", unsettled, closing)
-	}
-	if closedLate > 0 {
-		return merged(), fmt.Errorf("%d changes arrived after the pack was already closed (vessel-pack.closed); unlocking may have occurred. Keep the file, check vessel pack get %s and vessel pack receipt %s, and review late changes by hand.%s",
-			closedLate, packGUID, packGUID, closing)
 	}
 	if reused > 0 {
 		others := ""
