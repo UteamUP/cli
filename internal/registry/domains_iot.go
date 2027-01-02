@@ -17,6 +17,15 @@ func iotNetworkClientLinkFields() []FlagDef {
 	}
 }
 
+// iotAlertReasonFields mirrors IOTAlertReasonCodes and the note on the acknowledge and resolve models.
+func iotAlertReasonFields() []FlagDef {
+	return []FlagDef{
+		{Name: "reason-code", BodyName: "reasonCode", Description: "falsePositive, fixed, duplicate, plannedMaintenance, expected or other", Type: "string",
+			AllowedValues: []string{"falsePositive", "fixed", "duplicate", "plannedMaintenance", "expected", "other"}},
+		{Name: "note", BodyName: "note", Description: "Note kept with the alert, at most 500 characters", Type: "string"},
+	}
+}
+
 func iotOfflineMinutesField() FlagDef {
 	return FlagDef{Name: "minutes", BodyName: "minutes", Description: "Minutes without contact before the device is offline, 5-10080", Required: true, Type: "int"}
 }
@@ -49,7 +58,7 @@ func init() {
 				},
 			},
 			{
-				Name: "alerts", Description: "List IoT alerts (UPSense, Sentinel and other devices), newest first",
+				Name: "alerts", Description: "List IoT alerts (UPSense, Sentinel and other devices), newest first. Shows workorderGuid and workorderStatus with WorkOrder.View",
 				ToolName: "UteamupIoTAlertsList", RESTBasePath: iotDeviceAPIPath,
 				HTTPMethod: "GET", RESTPath: "alerts/summaries",
 				Flags: []FlagDef{
@@ -65,7 +74,7 @@ func init() {
 				},
 			},
 			{
-				Name: "alert-get", Description: "Read one IoT alert with its full description",
+				Name: "alert-get", Description: "Read one IoT alert with its full description, status and linked workorder. Needs IOT.View",
 				ToolName: "UteamupIoTAlertGet", RESTBasePath: iotDeviceAPIPath,
 				HTTPMethod: "GET", RESTPath: "alerts/summaries/{alertGuid}",
 				Args: []ArgDef{{Name: "alertGuid", Description: "Alert public GUID", Required: true, Type: "uuid"}},
@@ -141,16 +150,37 @@ func init() {
 				Args: []ArgDef{{Name: "deviceGuid", Description: "Device public GUID", Required: true, Type: "non-empty-uuid"}},
 			},
 			{
-				Name: "alert-workorder", Description: "Read the workorder linked to an IoT alert",
+				Name: "alert-workorder", Description: "Read the workorder linked to an IoT alert; prints nothing when none is linked. Needs IOT.View and WorkOrder.View",
 				ToolName: "UteamupIoTAlertWorkorderGet", RESTBasePath: iotDeviceAPIPath,
 				HTTPMethod: "GET", RESTPath: "alerts/{alertGuid}/workorder",
 				Args: []ArgDef{{Name: "alertGuid", Description: "Alert public GUID", Required: true, Type: "uuid"}},
 			},
 			{
-				Name: "alert-convert", Description: "Convert an alert to one workorder; retries reuse the existing workorder",
+				Name: "alert-convert", Description: "Convert an alert to one workorder; retries reuse the existing workorder and the alert stays open. Needs IOT.View, WorkOrder.View and WorkOrder.Create",
 				ToolName: "UteamupIoTAlertConvertToWorkorder", RESTBasePath: iotDeviceAPIPath,
 				HTTPMethod: "POST", RESTPath: "alerts/{alertGuid}/workorder",
 				Args: []ArgDef{{Name: "alertGuid", Description: "Alert public GUID", Required: true, Type: "uuid"}},
+			},
+			{
+				// REST only: the MCP alert tools return the same link as workorderGuid.
+				Name: "alert-by-workorder", Description: "Read the IoT alert a workorder was created from; prints nothing when none is linked. Needs IOT.View and WorkOrder.View",
+				RESTBasePath: iotDeviceAPIPath,
+				HTTPMethod:   "GET", RESTPath: "alerts/by-workorder/{workorderGuid}", RejectExtraArgs: true,
+				Args: []ArgDef{{Name: "workorderGuid", Description: "Workorder public GUID", Required: true, Type: "non-empty-uuid"}},
+			},
+			{
+				Name: "alert-acknowledge", Description: "Acknowledge one IoT alert; it stays open until resolved. Needs IOT.Update",
+				ToolName: "UteamupIoTAlertAcknowledge", RESTBasePath: iotDeviceAPIPath,
+				HTTPMethod: "POST", RESTPath: "alerts/{alertGuid}/acknowledge", RejectExtraArgs: true,
+				Args:  []ArgDef{{Name: "alertGuid", Description: "Alert public GUID", Required: true, Type: "non-empty-uuid"}},
+				Flags: iotAlertReasonFields(),
+			},
+			{
+				Name: "alert-resolve", Description: "Resolve one IoT alert. Refused with 409 while the sensor has not confirmed recovery. Needs IOT.Update",
+				ToolName: "UteamupIoTAlertResolve", RESTBasePath: iotDeviceAPIPath,
+				HTTPMethod: "POST", RESTPath: "alerts/{alertGuid}/resolve", RejectExtraArgs: true,
+				Args:  []ArgDef{{Name: "alertGuid", Description: "Alert public GUID", Required: true, Type: "non-empty-uuid"}},
+				Flags: iotAlertReasonFields(),
 			},
 			{
 				Name: "network-client-links", Description: "List persisted gateway client associations and explicit unlinks",

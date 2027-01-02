@@ -2,10 +2,12 @@ package registry
 
 import "fmt"
 
+const warrantyFindMoneyTool = "UteamupWarrantyFindMoney"
+
 func warrantyFindMoney() Action {
 	return Action{
-		Name: "find-money", Description: "Preview: review repairs during warranty coverage. Recorded costs only. Checks no claim deadlines and sends nothing",
-		HTTPMethod: "GET", RESTPath: "find-money", ToolName: "UteamupWarrantyFindMoney",
+		Name: "find-money", Description: "Preview: review repairs during warranty coverage. Recorded costs only. Skips passed filing deadlines and shows unknown ones for checking. Sends nothing",
+		HTTPMethod: "GET", RESTPath: "find-money", ToolName: warrantyFindMoneyTool,
 		RejectExtraArgs: true, DisableResponseExport: true,
 		Flags: []FlagDef{
 			{Name: "months", Type: "int", Default: 12, Description: "Months of failure history, 1 to 60"},
@@ -36,7 +38,7 @@ func assetReplacementBudget() Action {
 func validateRepairReview(action Action, args map[string]any) error {
 	unit, max := "years", 5
 	switch action.ToolName {
-	case "UteamupWarrantyFindMoney":
+	case warrantyFindMoneyTool:
 		unit, max = "months", 60
 	case "UteamupAssetRepairOptions":
 		if err := validateRepairOptionInputs(args); err != nil {
