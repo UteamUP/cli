@@ -31,7 +31,7 @@ func TestSafetyEntryWatchTiesTheNumberToItsTime(t *testing.T) {
 	if run.err != nil {
 		t.Fatal(run.err)
 	}
-	wantText(t, run.stdout,
+	wantSafetyText(t, run.stdout,
 		"Last recorded number inside: 2, ", "2026-12-31 08:20 UTC", "That is not a count from now. Check on site.",
 		"On duty: Anna Jónsdóttir", "Rescuer outside: Slökkvilið", "Karl Ólafsson, counted in ", "At least 1 without a name",
 		"O2 20.9 % at 2 m, meter Meter 7", "25 minutes old", "not a judgement of the air",
@@ -75,7 +75,7 @@ func TestSafetyEntryWatchSaysUnknownAsUnknown(t *testing.T) {
 			if run.err != nil {
 				t.Fatal(run.err)
 			}
-			wantText(t, run.stdout, append(tc.wants, "This is never a permission to go in.")...)
+			wantSafetyText(t, run.stdout, append(tc.wants, "This is never a permission to go in.")...)
 			if tc.never != "" && strings.Contains(run.stdout, tc.never) {
 				t.Errorf("output has %q:\n%s", tc.never, run.stdout)
 			}
@@ -124,7 +124,7 @@ func TestSafetyEntryWatchesAreNeverACountFromNow(t *testing.T) {
 	if run.err != nil {
 		t.Fatal(run.err)
 	}
-	wantText(t, run.stdout, "Open watches on page 1: 2", "Clean Tank 4, Tank 4", permitGUID, "Last recorded number inside: 2, ", "2026-12-31 08:20 UTC",
+	wantSafetyText(t, run.stdout, "Open watches on page 1: 2", "Clean Tank 4, Tank 4", permitGUID, "Last recorded number inside: 2, ", "2026-12-31 08:20 UTC",
 		"Contact is overdue", "How many are inside is unknown. Last recorded number: 0", "On duty: name not shown", "Next contact: none set",
 		"There are more watches on the next page.", "Every number is from its last event, not from now. Check on site.")
 	noClearance(t, run.stdout)
@@ -133,7 +133,7 @@ func TestSafetyEntryWatchesAreNeverACountFromNow(t *testing.T) {
 	if run.err != nil {
 		t.Fatal(run.err)
 	}
-	wantText(t, run.stdout, "No open watch is recorded on page 3. Whether anybody is inside is unknown. Check on site.")
+	wantSafetyText(t, run.stdout, "No open watch is recorded on page 3. Whether anybody is inside is unknown. Check on site.")
 	noClearance(t, run.stdout)
 
 	for name, body := range map[string]string{
@@ -180,7 +180,7 @@ func TestSafetyEntryLimitsAreSavedWithTheRevision(t *testing.T) {
 			if err := json.Unmarshal([]byte(run.requests[0].body), &sent); err != nil || !maps.Equal(sent, tc.want) {
 				t.Fatalf("body = %s, err = %v", run.requests[0].body, err)
 			}
-			wantText(t, run.stdout, "Saved: contact every 15 minutes, air reading at most 60 minutes old.", "Revision: "+savedRevision,
+			wantSafetyText(t, run.stdout, "Saved: contact every 15 minutes, air reading at most 60 minutes old.", "Revision: "+savedRevision,
 				"A watch that is open keeps its own.")
 			noClearance(t, run.stdout)
 		})

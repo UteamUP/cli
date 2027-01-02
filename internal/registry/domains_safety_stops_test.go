@@ -101,7 +101,7 @@ func runSafety(t *testing.T, format string, replies map[string]safetyReply, args
 	return run
 }
 
-func wantText(t *testing.T, out string, parts ...string) {
+func wantSafetyText(t *testing.T, out string, parts ...string) {
 	t.Helper()
 	for _, part := range parts {
 		if !strings.Contains(out, part) {
@@ -262,7 +262,7 @@ func TestSafetyHelpSaysWhatIsDoneInTheApp(t *testing.T) {
 		if err := command.Execute(); err != nil {
 			t.Fatal(err)
 		}
-		wantText(t, help.String(), wants...)
+		wantSafetyText(t, help.String(), wants...)
 	}
 }
 
@@ -271,7 +271,7 @@ func TestSafetyStopsShowWhatIsKnownAndWhatIsNot(t *testing.T) {
 	if run.err != nil {
 		t.Fatal(run.err)
 	}
-	wantText(t, run.stdout,
+	wantSafetyText(t, run.stdout,
 		"Open stops: 1", "Boiler room with a name longer than the sixty characters a table keeps", stopGUID, "2026-12-31 08:15 UTC",
 		"May allow work again: Anna Jónsdóttir", "People on the list: 3", "Somebody may not know about the stop",
 		"Your answer: none recorded", "It does not stop machines. Check on site.", "in the app or on the web")
@@ -279,11 +279,11 @@ func TestSafetyStopsShowWhatIsKnownAndWhatIsNot(t *testing.T) {
 	handedOver := strings.NewReplacer(`"pushFailed":true`, `"pushFailed":false`, `"myResponse":null`, `"myResponse":"cannotStop"`,
 		`"resolverName":"Anna Jónsdóttir"`, `"resolverName":null`).Replace(openStop)
 	run = runSafety(t, "table", map[string]safetyReply{"GET /api/safety/stops": {200, `[` + handedOver + `]`}}, "stops")
-	wantText(t, run.stdout, "That does not say that anybody has read it", "you said that you cannot stop", "May allow work again: not known")
+	wantSafetyText(t, run.stdout, "That does not say that anybody has read it", "you said that you cannot stop", "May allow work again: not known")
 
 	nobodyOnList := strings.NewReplacer(`"pushFailed":true`, `"pushFailed":false`, `"recipientCount":3`, `"recipientCount":0`).Replace(openStop)
 	run = runSafety(t, "table", map[string]safetyReply{"GET /api/safety/stops": {200, `[` + nobodyOnList + `]`}}, "stops")
-	wantText(t, run.stdout, "there was nobody on the list to send it to. Tell the people there yourself")
+	wantSafetyText(t, run.stdout, "there was nobody on the list to send it to. Tell the people there yourself")
 }
 
 func TestSafetyStopsAtOnePlace(t *testing.T) {
@@ -292,7 +292,7 @@ func TestSafetyStopsAtOnePlace(t *testing.T) {
 	if run.err != nil {
 		t.Fatal(run.err)
 	}
-	wantText(t, run.stdout, "No open stop is recorded.", "unknown", "Check on site")
+	wantSafetyText(t, run.stdout, "No open stop is recorded.", "unknown", "Check on site")
 	noClearance(t, run.stdout)
 }
 
@@ -325,7 +325,7 @@ func TestSafetyStopShowLiftedStop(t *testing.T) {
 	if run.err != nil {
 		t.Fatal(run.err)
 	}
-	wantText(t, run.stdout, "Lifted stop at", "2026-12-31 09:30 UTC", "by Karl Ólafsson", "The valve was changed", "How the place is now is unknown. Check on site.")
+	wantSafetyText(t, run.stdout, "Lifted stop at", "2026-12-31 09:30 UTC", "by Karl Ólafsson", "The valve was changed", "How the place is now is unknown. Check on site.")
 	noClearance(t, run.stdout)
 
 	run = runSafety(t, "table", map[string]safetyReply{route: {200, strings.Replace(openStop, stopGUID, otherGUID, 1)}}, "stop-show", "--stop", stopGUID)
@@ -342,7 +342,7 @@ func TestSafetyStopHereShowsThePlaceAndWaitsForConfirm(t *testing.T) {
 	if got := run.lines(); !slices.Equal(got, []string{placeRoute}) {
 		t.Fatalf("requests = %v", got)
 	}
-	wantText(t, run.stderr, "Place: Boiler room, Hafnargata 1, Vogar ("+stopPlaceGUID+")")
+	wantSafetyText(t, run.stderr, "Place: Boiler room, Hafnargata 1, Vogar ("+stopPlaceGUID+")")
 	if run.stdout != "" {
 		t.Fatalf("nothing was raised, but it printed:\n%s", run.stdout)
 	}
@@ -368,8 +368,8 @@ func TestSafetyStopHereSendsOneStopWithAKey(t *testing.T) {
 			if !realGUID(key) || extra != nil && key != given {
 				t.Fatalf("Idempotency-Key = %q", key)
 			}
-			wantText(t, run.stderr, "Place: Boiler room", key)
-			wantText(t, run.stdout, "The stop is recorded.", stopGUID, "If a stop was already open there",
+			wantSafetyText(t, run.stderr, "Place: Boiler room", key)
+			wantSafetyText(t, run.stdout, "The stop is recorded.", stopGUID, "If a stop was already open there",
 				"It does not stop machines and does not call for help. In an emergency call 112.", "in the app or on the web")
 			noClearance(t, run.stdout)
 			if _, err := os.Stat(run.exportDir); !os.IsNotExist(err) {
@@ -402,8 +402,8 @@ func TestSafetyStopHereIsRaisedAlthoughTheNameOfThePlaceCannotBeRead(t *testing.
 			if !strings.Contains(run.requests[1].body, stopPlaceGUID) || !realGUID(run.requests[1].key) {
 				t.Fatalf("request = %+v", run.requests[1])
 			}
-			wantText(t, run.stderr, "Place: the name could not be read ("+stopPlaceGUID+"). The server checks the place.", run.requests[1].key)
-			wantText(t, run.stdout, "The stop is recorded.", "Boiler room", stopGUID)
+			wantSafetyText(t, run.stderr, "Place: the name could not be read ("+stopPlaceGUID+"). The server checks the place.", run.requests[1].key)
+			wantSafetyText(t, run.stdout, "The stop is recorded.", "Boiler room", stopGUID)
 			noClearance(t, run.stdout)
 
 			run = runSafety(t, "table", map[string]safetyReply{placeRoute: reply}, "stop-here", "--location", stopPlaceGUID)
@@ -447,7 +447,7 @@ func TestSafetyStopHereSaysThatTheStopOfARepeatWasLifted(t *testing.T) {
 				t.Fatalf("requests = %+v", run.requests)
 			}
 			message := run.err.Error()
-			wantText(t, message, "that stop was lifted: ", "2026-12-31 09:30 UTC", "Nothing new was recorded or sent",
+			wantSafetyText(t, message, "that stop was lifted: ", "2026-12-31 09:30 UTC", "Nothing new was recorded or sent",
 				"does not hold work back any more", "new --idempotency-key", "safety stop-show --stop "+stopGUID)
 			for _, wrong := range []string{"not known", "did not raise", "Karl"} {
 				if strings.Contains(message, wrong) {
@@ -511,7 +511,7 @@ func TestSafetySupervisorSaysWhoMayAllowWorkAgain(t *testing.T) {
 			if run.err != nil {
 				t.Fatal(run.err)
 			}
-			wantText(t, run.stdout, append(tc.wants, "Check on site", "Only the company owner chooses the supervisor")...)
+			wantSafetyText(t, run.stdout, append(tc.wants, "Check on site", "Only the company owner chooses the supervisor")...)
 			noClearance(t, run.stdout)
 		})
 	}
@@ -559,7 +559,7 @@ func TestSafetyMyAlertNeverSaysThatAMessageArrived(t *testing.T) {
 			if run.err != nil {
 				t.Fatal(run.err)
 			}
-			wantText(t, run.stdout, append(tc.wants, "In an emergency call 112")...)
+			wantSafetyText(t, run.stdout, append(tc.wants, "In an emergency call 112")...)
 			noClearance(t, run.stdout)
 			for _, claim := range []string{"delivered", "received"} {
 				if strings.Contains(run.stdout, claim) {
