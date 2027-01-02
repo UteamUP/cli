@@ -587,6 +587,36 @@ the cursor while one is shown, even if a page is empty. If your stock access is
 limited to certain locations, use `--order-guid`. Suggestions from supplier email
 appear only for a single order. Neither replies nor suggestions change the order.
 
+## Weather, production and shutdowns
+
+```sh
+ut schedule next-window "$WORKORDER_GUID"
+ut schedule next-window --location "$LOCATION_GUID" --hours 6 --dry --max-wind 10
+ut schedule what-if --from-json versions.json
+ut shutdown list
+ut shutdown readiness "$SHUTDOWN_GUID"
+```
+
+`next-window` shows when work can start, based on weather, production, stops and
+access to the location. A work order uses its own needs. With `--location` you
+give them yourself. The period is the next 7 days, or up to 31 days with `--from`
+and `--to`. The answer shows when the forecast was fetched and warns when it is old.
+
+`what-if` compares one to three versions with the schedule in force, side by
+side. It saves nothing. Each version can move up to 100 work orders:
+
+```json
+{"versions": [{"name": "Later", "moves": [
+  {"workorderGuid": "11111111-1111-4111-8111-111111111111", "startUtc": "2027-01-11T08:00:00Z"}
+]}]}
+```
+
+`shutdown readiness` shows work, lockouts to confirm, late parts and the expected
+end. If the end cannot be worked out, "Restart on time" says "not known".
+
+You need `WorkOrder.View`. `--location` also needs `Weather.Read`. `what-if` and
+the shutdown commands also need `Schedule.View`. All times are UTC.
+
 ## Stock desk (Preview)
 
 Say what you took, returned, received, moved or counted, in Icelandic or English.

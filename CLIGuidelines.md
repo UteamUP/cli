@@ -467,6 +467,16 @@ table output cuts values at 60 characters, and terminal logs keep the rest.
 - Translate `questions[].code` in `deskQuestions`. The server's English text is only shown as a detail.
 - Show `PendingApproval` as waiting, never as recorded.
 
+### Work fit and major shutdowns
+
+`cmd/work_fit.go` and `cmd/work_fit_view.go` hold `schedule next-window`, `schedule what-if` and
+`shutdown`. They mirror `WorkorderController.Fit.cs` and only read. Keep these boundaries:
+
+- Always show when the forecast was fetched. Warn when `isOld` is true, on stderr for JSON and YAML.
+- Show `onTime: null` as not known, never as on time.
+- An empty list of times means that no good time is known. Do not suggest one.
+- Translate reason codes in `fitReasons`. Show an unknown code as it is.
+
 ### Cancelling a Bugs & Features report
 
 `uteamup bugsandfeatures update-status <guid> Cancelled --expected-from-status <current status> [--note "..."]`
