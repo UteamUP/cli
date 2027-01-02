@@ -1,6 +1,9 @@
 package registry
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestSafetyDomainRegistered(t *testing.T) {
 	d := findDomain("safety")
@@ -12,6 +15,19 @@ func TestSafetyDomainRegistered(t *testing.T) {
 	}
 }
 
+func TestSafetyPreviewActions(t *testing.T) {
+	d := findDomain("safety")
+	if d == nil {
+		t.Fatal("safety is missing")
+	}
+	for _, name := range []string{"people-on", "blockers", "stops", "stop-show", "stop-here", "supervisor", "my-alert", "entry-watch", "entry-watches", "entry-limits-set"} {
+		a := findAction(d, name)
+		if a == nil || !strings.HasPrefix(a.Description, "Preview") {
+			t.Errorf("%s must say Preview in help", name)
+		}
+	}
+}
+
 func TestSafetyDomainActions(t *testing.T) {
 	d := findDomain("safety")
 	if d == nil {
@@ -19,8 +35,18 @@ func TestSafetyDomainActions(t *testing.T) {
 	}
 
 	expected := map[string]string{
-		"people-on":    "UteamupSafetyPeopleOn",
-		"blockers":     "UteamupSafetyBlockers",
+		"people-on": "UteamupSafetyPeopleOn",
+		"blockers":  "UteamupSafetyBlockers",
+
+		"stops":            "UteamupSafetyStops",
+		"stop-show":        "UteamupSafetyStopGet",
+		"stop-here":        "UteamupSafetyStop",
+		"supervisor":       "UteamupSafetySiteSupervisor",
+		"my-alert":         "UteamupEmergencyHelpMine",
+		"entry-watch":      "UteamupEntryStatus",
+		"entry-watches":    "UteamupEntrySpaces",
+		"entry-limits-set": "UteamupEntryLimitsSet",
+
 		"gaps":         "UteamupWorkorderSafetyGaps",
 		"list":         "UteamupSafetyincidentList",
 		"get":          "UteamupSafetyincidentGet",

@@ -63,6 +63,7 @@ Aliases: uteamup, ut
 Examples:
   uteamup login                           # Interactive login
   ut login --api-key-auth                 # Protected API key auth
+  ut help search "dæla lekur"             # Published help articles with links
   ut asset list                           # List assets
   ut workorder get 123 -o json            # Get work order as JSON`,
 	SilenceUsage:  true,
@@ -404,5 +405,31 @@ func renewSession(token *auth.TokenData) *auth.TokenData {
 
 // Execute runs the root command.
 func Execute() error {
+	rootCmd.SetArgs(helpSearchArgs(os.Args[1:]))
 	return rootCmd.Execute()
+}
+
+// Route the shortcut through the authenticated knowledge command before Cobra
+// selects its built-in help command. Leave ordinary command help unchanged.
+func helpSearchArgs(args []string) []string {
+	for i := 0; i < len(args); i++ {
+		switch args[i] {
+		case "-P", "--profile", "-o", "--output":
+			i++
+		case "-v", "--verbose", "--insecure":
+			continue
+		case "help":
+			if i+1 < len(args) && args[i+1] == "search" {
+				out := append([]string{}, args[:i]...)
+				out = append(out, "knowledge", "search", "--help-only")
+				return append(out, args[i+2:]...)
+			}
+			return args
+		default:
+			if !strings.HasPrefix(args[i], "--profile=") && !strings.HasPrefix(args[i], "--output=") {
+				return args
+			}
+		}
+	}
+	return args
 }
