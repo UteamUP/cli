@@ -98,7 +98,7 @@ func associationLeakActions() []Action {
 			Flags: []FlagDef{
 				{Name: "board-note", BodyName: "boardNote", Description: "Board note, not shown to residents (at most 1000 characters)", Type: "string"},
 				{Name: "workorder-title", BodyName: "workorderTitle", Description: "Work order title (at most 200 characters)", Type: "string"},
-				{Name: "primary-assignee-guid", BodyName: "primaryAssigneeGuid", Description: "Public GUID of the chosen caretaker within the association", Type: "non-empty-uuid"},
+				{Name: "primary-assignee-guid", BodyName: "primaryAssigneeGuid", Description: "Public GUID of the chosen caretaker within the association", Required: true, Type: "non-empty-uuid"},
 				{Name: "confirm", Description: "Confirm that you are a board member, reviewed the proposal and approve the work yourself", Required: true, Type: "bool", MustBeTrue: true, LocalOnly: true},
 			},
 			RejectExtraArgs: true, HumanOnly: true, SensitiveBodyFields: []string{"boardNote", "workorderTitle"}, Prepare: sendsField("boardNote"), DeniedHint: icelandMarketHint,

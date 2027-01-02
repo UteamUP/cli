@@ -189,8 +189,9 @@ func TestIcelandCommandsRefuseBadInputBeforeAnyRequest(t *testing.T) {
 		"crew and nobody":      {"vessel", "pack", "contact", testPackGUID, "--nobody-aboard", "--crew-user-guid", testWorkGUID},
 		"empty crew":           {"vessel", "pack", "contact", testPackGUID, "--crew-user-guid", ""},
 		"release unconfirmed":  {"vessel", "pack", "release", testPackGUID, "--reason", "Device lost"},
-		"approve unconfirmed":  {"association", "leak-approve", testReportGUID},
-		"approve not true":     {"association", "leak-approve", testReportGUID, "--confirm=false"},
+		"approve unconfirmed":  {"association", "leak-approve", testReportGUID, "--primary-assignee-guid", testVesselGUID},
+		"approve not true":     {"association", "leak-approve", testReportGUID, "--primary-assignee-guid", testVesselGUID, "--confirm=false"},
+		"approve no assignee":  {"association", "leak-approve", testReportGUID, "--confirm"},
 	}
 	for name, args := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -204,7 +205,7 @@ func TestIcelandCommandsRefuseBadInputBeforeAnyRequest(t *testing.T) {
 
 func TestHumanOnlyCommandsRefuseAPIKeys(t *testing.T) {
 	cases := [][]string{
-		{"association", "leak-approve", testReportGUID, "--confirm"},
+		{"association", "leak-approve", testReportGUID, "--primary-assignee-guid", testVesselGUID, "--confirm"},
 		{"vessel", "pack", "create", "--connector-guid", testConnectorGUID, "--planned-return-at", "2027-02-01T08:00:00Z", "--workorder-guid", testWorkGUID},
 		{"vessel", "pack", "return", testPackGUID, "--final", "--declared-operation-count", "0"},
 		{"vessel", "pack", "contact", testPackGUID},
