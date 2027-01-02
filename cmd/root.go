@@ -129,9 +129,28 @@ func registerDomainCommands() {
 	rootCmd.AddCommand(newInboxCommand(clientFactory, &outputFormat))
 	rootCmd.AddCommand(newFieldCommand(clientFactory, &outputFormat))
 	rootCmd.AddCommand(newFormCommand(clientFactory, &outputFormat))
+	rootCmd.AddCommand(newSensorExportCmd(clientFactory))
+	rootCmd.AddCommand(newExportCommand(clientFactory, &outputFormat))
+	rootCmd.AddCommand(newImportCommand(clientFactory, &outputFormat))
 	for _, cmd := range registry.DefaultRegistry.BuildCommands(clientFactory, logger, &outputFormat, exportCfg) {
+		if cmd.Name() == "asset" {
+			cmd.AddCommand(newAssetAskCmd(clientFactory, &outputFormat))
+		}
 		if cmd.Name() == "journal" {
 			cmd.AddCommand(newJournalAddImagesCmd(clientFactory))
+		}
+		if cmd.Name() == "itmanagement" { // also reachable as "it"
+			cmd.AddCommand(newITFlowCommand(clientFactory, &outputFormat))
+		}
+		if cmd.Name() == "knowledgeai" {
+			// Its released alias is "upmate", so the workday lives beside those actions.
+			cmd.AddCommand(newWorkdayCommands(clientFactory, &outputFormat)...)
+		}
+		if cmd.Name() == "checklist" {
+			cmd.AddCommand(newChecklistFromVideoCmd(clientFactory, &outputFormat), newChecklistVideoDraftCmd(clientFactory, &outputFormat))
+		}
+		if cmd.Name() == "stock" {
+			cmd.AddCommand(newStockDeskCmd(clientFactory, &outputFormat, personAtTerminal))
 		}
 		if cmd.Name() == "tenant" {
 			for _, action := range cmd.Commands() {
@@ -250,7 +269,7 @@ func newDomainAPIClient(logger *logging.Logger, exportCfg *registry.ExportConfig
 			insecure,
 			client.DefaultRetryOptions(),
 			logger,
-		).WithTenant(os.Getenv("UTEAMUP_TENANT_GUID")), nil
+		).WithTenant(os.Getenv("UTEAMUP_TENANT_GUID")).WithStepUpPrompt(terminalStepUpPrompt()), nil
 	}
 
 	profile, selectedName, err := selectedProfileConfig(cfg, profileName)
@@ -278,7 +297,8 @@ func newDomainAPIClient(logger *logging.Logger, exportCfg *registry.ExportConfig
 	return client.NewAPIClient(profile.BaseURL, timeout, insecure, retryOpts, logger).
 		WithProfile(selectedName).
 		WithTrustedBlobOrigins(profile.TrustedBlobOrigins).
-		WithTenant(profile.TenantGUID), nil
+		WithTenant(profile.TenantGUID).
+		WithStepUpPrompt(terminalStepUpPrompt()), nil
 }
 
 func configureAutoBug() {

@@ -6,7 +6,7 @@ import (
 	"fmt"
 )
 
-// NewRequestGUID returns a random GUID that identifies one request across retries.
+// NewRequestGUID returns a random GUID for commands built outside the registry.
 func NewRequestGUID() (string, error) { return newRequestGUID() }
 
 // newRequestGUID returns a random version-4 GUID string.

@@ -1,7 +1,9 @@
 package errors
 
 import (
+	"errors"
 	"fmt"
+
 	"github.com/uteamup/cli/internal/security"
 )
 
@@ -79,4 +81,23 @@ type NotAuthenticatedError struct{}
 
 func (e *NotAuthenticatedError) Error() string {
 	return "not authenticated — run \"uteamup login\" or \"ut login\" first"
+}
+
+// PersonRequiredError is a refusal that a signed-in person can finish at URL.
+type PersonRequiredError struct {
+	Cause error
+	URL   string
+}
+
+func (e *PersonRequiredError) Error() string { return e.Cause.Error() }
+
+func (e *PersonRequiredError) Unwrap() error { return e.Cause }
+
+// PersonLink returns the page where a signed-in person can finish, or an empty string.
+func PersonLink(err error) string {
+	var required *PersonRequiredError
+	if errors.As(err, &required) {
+		return security.SafeText(required.URL)
+	}
+	return ""
 }
