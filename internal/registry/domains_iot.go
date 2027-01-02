@@ -169,18 +169,29 @@ func init() {
 				Args: []ArgDef{{Name: "workorderGuid", Description: "Workorder public GUID", Required: true, Type: "non-empty-uuid"}},
 			},
 			{
-				Name: "alert-acknowledge", Description: "Acknowledge one IoT alert; it stays open until resolved. Needs IOT.Update",
+				Name: "alert-acknowledge", Description: "Acknowledge one IoT alert; it stays open until resolved. Needs IOT.Update; an API key also needs its IoT alert setting, and safety, rule and custom alerts need a person",
 				ToolName: "UteamupIoTAlertAcknowledge", RESTBasePath: iotDeviceAPIPath,
 				HTTPMethod: "POST", RESTPath: "alerts/{alertGuid}/acknowledge", RejectExtraArgs: true,
 				Args:  []ArgDef{{Name: "alertGuid", Description: "Alert public GUID", Required: true, Type: "non-empty-uuid"}},
 				Flags: iotAlertReasonFields(),
 			},
 			{
-				Name: "alert-resolve", Description: "Resolve one IoT alert. Refused with 409 while the sensor has not confirmed recovery. Needs IOT.Update",
+				Name: "alert-resolve", Description: "Resolve one IoT alert. Refused with 409 while the sensor has not confirmed recovery. Needs IOT.Update; an API key resolves alerts it raised itself, and with its IoT alert setting also system alerts that do not concern safety",
 				ToolName: "UteamupIoTAlertResolve", RESTBasePath: iotDeviceAPIPath,
 				HTTPMethod: "POST", RESTPath: "alerts/{alertGuid}/resolve", RejectExtraArgs: true,
 				Args:  []ArgDef{{Name: "alertGuid", Description: "Alert public GUID", Required: true, Type: "non-empty-uuid"}},
 				Flags: iotAlertReasonFields(),
+			},
+			{
+				Name: "alert-bulk-resolve", Description: "Resolve open IoT alerts by GUID or filter. Faults that have not recovered stay open. An API key needs its IoT alert setting; personRequiredCount counts the alerts left for a person",
+				ToolName: "UteamupIoTAlertBulkResolve", RESTBasePath: iotDeviceAPIPath,
+				HTTPMethod: "POST", RESTPath: "alerts/bulk-resolve", RejectExtraArgs: true,
+				Flags: append([]FlagDef{
+					{Name: "alert-guids", BodyName: "alertGuids", Description: "Alert GUIDs, repeatable or comma-separated", Type: "stringSlice"},
+					{Name: "device-guid", BodyName: "deviceGuid", Description: "Only alerts on this device", Type: "uuid"},
+					{Name: "alert-type", BodyName: "alertType", Description: "Alert type number (1 threshold, 2 offline, 3 sensor failure, 4 connection lost, 5 low battery, 6 maintenance, 99 custom)", Type: "int"},
+					{Name: "unacknowledged-only", BodyName: "unacknowledgedOnly", Description: "Only alerts nobody has acknowledged", Type: "bool"},
+				}, iotAlertReasonFields()...),
 			},
 			{
 				Name: "network-client-links", Description: "List persisted gateway client associations and explicit unlinks",
