@@ -40,6 +40,9 @@ func TestIoTDomainMirrorsMCPTools(t *testing.T) {
 		"offline-timeout-device-clear":   "UteamupIoTOfflineTimeoutClear",
 		"alert-workorder":                "UteamupIoTAlertWorkorderGet",
 		"alert-convert":                  "UteamupIoTAlertConvertToWorkorder",
+		"alert-by-workorder":             "",
+		"alert-acknowledge":              "UteamupIoTAlertAcknowledge",
+		"alert-resolve":                  "UteamupIoTAlertResolve",
 		"network-client-links":           "UteamupIoTNetworkClientLinks",
 		"network-client-link":            "UteamupIoTNetworkClientLink",
 		"network-client-preview":         "UteamupIoTNetworkClientLinkPreview",
@@ -334,6 +337,9 @@ func TestIoTActionsRouteToTheirBackendControllers(t *testing.T) {
 		"offline-timeout-device-clear":   "/api/iot/offline-timeouts/devices/device-guid",
 		"alert-workorder":                "/api/iot/alerts/alert-guid/workorder",
 		"alert-convert":                  "/api/iot/alerts/alert-guid/workorder",
+		"alert-by-workorder":             "/api/iot/alerts/by-workorder/workorder-guid",
+		"alert-acknowledge":              "/api/iot/alerts/alert-guid/acknowledge",
+		"alert-resolve":                  "/api/iot/alerts/alert-guid/resolve",
 		"network-client-links":           "/api/iot/devices/gateway-guid/network-clients/links",
 		"network-client-link":            "/api/iot/devices/gateway-guid/network-clients/links",
 		"network-client-preview":         "/api/iot/devices/gateway-guid/network-clients/links/preview",
@@ -392,7 +398,7 @@ func TestIoTActionsRouteToTheirBackendControllers(t *testing.T) {
 			t.Errorf("iot action %q has no pinned route; add it to this table", action.Name)
 			continue
 		}
-		args := map[string]any{"definitionGuid": "definition-guid", "requestGuid": "request-guid", "alertGuid": "alert-guid",
+		args := map[string]any{"definitionGuid": "definition-guid", "requestGuid": "request-guid", "alertGuid": "alert-guid", "workorderGuid": "workorder-guid",
 			"deviceGuid": "device-guid", "deviceTypeGuid": "type-guid", "apiKeyGuid": "key-guid", "gatewayGuid": "gateway-guid", "linkGuid": "link-guid",
 			"sourceGuid": "source-guid", "identityGuid": "identity-guid", "sensorGuid": "sensor-guid", "siteGuid": "site-guid",
 			"resourceType": "part", "resourceGuid": "resource-guid", "attributeDefinitionGuid": "attribute-guid"}

@@ -1,7 +1,10 @@
 package registry
 
 import (
+	"crypto/sha256"
+	"encoding/binary"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -50,15 +53,20 @@ func TestEveryRegisteredActionPreservesPermissionDenial(t *testing.T) {
 			for _, action := range domain.Actions {
 				t.Run(method+"/"+domain.Name+"/"+action.Name, func(t *testing.T) {
 					args := []string{}
+					reviewed := rbacReviewedInputs(action.ToolName, guid)
 					for _, argument := range action.Args {
 						value := rbacInputValue(argument.Type, guid)
 						if len(argument.AllowedValues) > 0 {
 							value = argument.AllowedValues[0]
 						}
+						if input, ok := reviewed[argument.Name]; ok {
+							value = input
+						}
 						args = append(args, value)
 					}
 					for _, flag := range action.Flags {
-						if !flag.Required && !flag.MustBeTrue {
+						input, hasInput := reviewed[flag.Name]
+						if !flag.Required && !flag.MustBeTrue && !hasInput {
 							continue
 						}
 						value := rbacInputValue(flag.Type, guid)
@@ -67,15 +75,24 @@ func TestEveryRegisteredActionPreservesPermissionDenial(t *testing.T) {
 						}
 						if flag.JSONFile || flag.RootJSONObjectFile || flag.UploadFile {
 							value = file
-							if original := reviewedOriginalFixture(action.ToolName, guid); original != "" {
+							original := reviewedOriginalFixture(action.ToolName, guid)
+							if hasInput {
+								original = input
+							}
+							if original != "" {
 								value = filepath.Join(t.TempDir(), "original.json")
 								if err := os.WriteFile(value, []byte(original), 0600); err != nil {
 									t.Fatal(err)
 								}
 							}
+						} else if hasInput {
+							value = input
 						}
 						if flag.Type == "string" && strings.HasPrefix(flag.Name, "expected-updated-at") {
 							value = rbacRevision
+						}
+						if action.ToolName == "UteamupStockDemandDraftsHuman" && flag.Name == "review" {
+							value = strings.Repeat("a1", 32)
 						}
 						if flag.StrongETag {
 							value = `"rbac-version"`
@@ -95,6 +112,9 @@ func TestEveryRegisteredActionPreservesPermissionDenial(t *testing.T) {
 						logging.New(logging.LevelError), &format, &ExportConfig{})
 					command.SilenceErrors, command.SilenceUsage = true, true
 					command.SetArgs(args)
+					if action.ToolName == permitRevokeTool {
+						command.SetIn(strings.NewReader("y\n")) // A person confirms before the request is sent.
+					}
 					before := requests.Load()
 					var runErr error
 					stdout := captureRegistryStdout(t, func() { runErr = command.Execute() })
@@ -106,7 +126,12 @@ func TestEveryRegisteredActionPreservesPermissionDenial(t *testing.T) {
 						return
 					}
 					var apiErr *clierrors.APIError
-					if !errors.As(runErr, &apiErr) || apiErr.StatusCode != http.StatusForbidden || apiErr.Body != body {
+					want := body
+					if strings.HasPrefix(action.ToolName, "UteamupWorkorderClip") && strings.HasSuffix(action.ToolName, "Human") {
+						// Clip steps withhold the server's body and say how to recover instead.
+						want = "check camera clip-receipt using the original capture file before another attempt"
+					}
+					if !errors.As(runErr, &apiErr) || apiErr.StatusCode != http.StatusForbidden || apiErr.Body != want {
 						t.Fatalf("permission denial was not preserved: %v", runErr)
 					}
 					if requests.Load()-before != 1 || stdout != "" {
@@ -141,6 +166,66 @@ func reviewedOriginalFixture(toolName, guid string) string {
 	default:
 		return ""
 	}
+}
+
+// rbacReviewedInputs returns the arguments and flags, by name, that an action's own validator needs
+// before it sends anything. File flags hold the file content. Without them the validator refuses the
+// generic values first and the server's 403 is never observed.
+func rbacReviewedInputs(toolName, guid string) map[string]string {
+	const other = "22222222-2222-4222-8222-222222222222"
+	sources := `[{"documentGuid":"` + guid + `","version":1}]`
+	capture := `{"operationGuid":"` + guid + `","tenantGuid":"` + guid + `","actorGuid":"` + guid + `","workorderGuid":"` + guid +
+		`","assetGuid":"` + guid + `","capturedAtUtc":"` + rbacRevision + `","wasRunning":true,"sourceSha256":"` +
+		fmt.Sprintf("%x", sha256.Sum256([]byte(rbacSilentClip()))) + `","confirmed":true}`
+	switch toolName {
+	case "UteamupAiCreditRequestAnswer":
+		return map[string]string{"other": "true"}
+	case "UteamupAssetRepairOptions":
+		return map[string]string{"rows-file": `[]`}
+	case "UteamupMaintenanceCoverageMoveHuman":
+		return map[string]string{"start-at": "2027-01-02T08:00:00Z", "revision": strings.Repeat("a1", 32)}
+	case "UteamupWorkorderClips":
+		return map[string]string{"asset-guid": guid}
+	case "UteamupWorkorderClipPrepareHuman", "UteamupWorkorderClipReceiptHuman", "UteamupWorkorderClipAttachHuman":
+		return map[string]string{"capture-file": capture, "video": rbacSilentClip()}
+	case "UteamupFailureHistoryPropose":
+		return map[string]string{"since": "2025"}
+	case "UteamupStockTransferLotHuman":
+		return map[string]string{"expected-source-catalog-sha256": strings.Repeat("A1", 32), "expected-lot-updated-at": rbacRevision,
+			"expected-destination-stock-updated-at": rbacRevision}
+	case "UteamupPartMergePreview":
+		return map[string]string{"duplicate-guid": other}
+	case "UteamupDocumentPlacePreview", "UteamupManualEstimate", "UteamupManualRead":
+		return map[string]string{"sources-file": sources}
+	case "UteamupManualRevise":
+		return map[string]string{"action": "withdraw"}
+	case "UteamupManualApproveHuman":
+		return map[string]string{"lines-file": "[" + manualApprovedLine() + "]"}
+	case sbomAffectedTool:
+		return map[string]string{"target": "CVE-2024-1234"}
+	case "UteamupWorkorderBulkPreview":
+		return map[string]string{"target-date": "2027-01-02", "workorder-guid": guid}
+	case "UteamupAssistantMandateRequest":
+		return map[string]string{"areas": "assets", "expires-at": "2027-06-01T00:00:00Z"}
+	case "UteamupAssistantChangesetPropose":
+		return map[string]string{"from-json": `{"changes":[{"recordType":"asset","recordGuid":"` + guid + `","field":"name","value":"Pump"}]}`}
+	case radioWorkorderDraftSetTool:
+		return map[string]string{"asset-guid": guid}
+	default:
+		return nil
+	}
+}
+
+// rbacSilentClip is the smallest one-second, single-track MP4 that the client's own clip check admits.
+func rbacSilentClip() string {
+	box := func(kind, body string) string {
+		return string(binary.BigEndian.AppendUint32(nil, uint32(len(body)+8))) + kind + body
+	}
+	// Version and flags, two timestamps, then a time scale of 1000 and a duration of 1000.
+	clock := strings.Repeat("\x00", 12) + "\x00\x00\x03\xe8\x00\x00\x03\xe8"
+	description := "\x00\x00\x00\x00\x00\x00\x00\x01" + box("avc1", "")
+	media := box("mdhd", clock) + box("hdlr", strings.Repeat("\x00", 8)+"vide") + box("minf", box("stbl", box("stsd", description)))
+	return box("ftyp", "isomisom") + box("moov", box("mvhd", clock)+box("trak", box("mdia", media))) + box("mdat", "x")
 }
 
 func rbacInputValue(kind, guid string) string {

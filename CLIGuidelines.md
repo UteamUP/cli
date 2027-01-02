@@ -450,6 +450,23 @@ multipart/form-data with PascalCase keys and repeated keys for lists, as the web
 A JSON body sent to a `[FromForm]` endpoint binds nothing, so the API answers with
 validation errors such as "Title is required".
 
+### Secrets the API issues once
+
+Set `SecretResponseField`, `SecretOutputFlag` and `DisableResponseExport` on the action, as
+`signal-source create` does. The registry checks that the file is new before the request, saves the
+secret there with owner-only access and removes it from the output. Do not print such a secret:
+table output cuts values at 60 characters, and terminal logs keep the rest.
+
+### Stock desk
+
+`cmd/stock_desk.go` holds `stock desk` and `stock desk undo`. Keep these boundaries:
+
+- Never add a flag that confirms or undoes without a person in a terminal, and never output `confirmationToken`.
+- Create one `operationGuid` per batch and keep it for every question, new preview and resend.
+- Never resend `undo` without a GUID, because it could undo an earlier batch. Never resend `prepare/read`, because it costs credits.
+- Translate `questions[].code` in `deskQuestions`. The server's English text is only shown as a detail.
+- Show `PendingApproval` as waiting, never as recorded.
+
 ### Radio calls as work order drafts
 
 - `uteamup radio call-to-workorder <recordingGuid>`, or exactly one of `--transmission <guid>`,
@@ -472,6 +489,21 @@ checks that the flag is present before sending. Read the current status with
 `bugsandfeatures get <guid>`; a `409 stale_status` response means it changed in the meantime.
 Other target statuses do not need the flag, and the backend ignores it for them.
 
+### Fresh confirmation and refused approvals
+
+The backend decides both. The CLI never blocks or allows a change on its own.
+
+- `401 STEP_UP_REQUIRED`: `internal/client/step_up.go` asks the signed-in person in the terminal
+  for their sign-in proof or an emailed code, gets one single-use grant from
+  `POST /api/auth/credential-step-up`, and sends the same request once more with
+  `X-Credential-Step-Up`. The grant is bound to the CLI session, so one from the web app does not
+  work. It tries once, because wrong answers lock the account.
+- API keys, pipes and scripts are never asked. They get a link to the web app.
+- A new purpose must be added to `stepUpReasons`; an unknown one is refused.
+- `approval_requires_person`, `approval_requires_second_person` and
+  `self_approval_choice_required` print the server's finish link on its own stderr line.
+- `ut approval-settings stock-owner` is read only. The owner adds or revokes the exception in the app.
+
 ### Bugs & Features approval commands
 
 The `bugsandfeatures` domain exposes an approval workflow (UTE-2689) against
@@ -490,6 +522,15 @@ The body is `{ "approvalStatus": "approved"|"denied"|"autoApproved"|null, "reaso
 The `approve`/`deny`/`reset-approval` actions declare `FixedBody` constants for the
 verb-fixed `approvalStatus` (and `isAutomatic` where the verb has no `--auto` flag) so the
 user never supplies them; `FixedBody` values are merged into the request body after flags.
+
+### Data portability commands
+
+`cmd/portability.go` holds `export all`, `export status` and `import check`. Keep these boundaries:
+
+- Never add a command that downloads an export, applies an import or rolls one back. A person does that in the web app.
+- Never output `reviewToken`. `assetImportCheck` omits the field, so decoding drops it.
+- Never parse the CSV here. The backend reads the file and owns every content rule.
+- Send each request through `callInScope`, which pins the company and discards the answer when the company or account changed.
 
 ### CSRF header on mutating calls
 

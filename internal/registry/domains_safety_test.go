@@ -19,6 +19,8 @@ func TestSafetyDomainActions(t *testing.T) {
 	}
 
 	expected := map[string]string{
+		"people-on":    "UteamupSafetyPeopleOn",
+		"blockers":     "UteamupSafetyBlockers",
 		"gaps":         "UteamupWorkorderSafetyGaps",
 		"list":         "UteamupSafetyincidentList",
 		"get":          "UteamupSafetyincidentGet",
