@@ -287,6 +287,9 @@ func init() {
 					{Name: "confirm", Description: "Confirm that the rule is deleted", Type: "bool", Required: true, MustBeTrue: true, LocalOnly: true},
 				},
 			},
+			itCloudListAction(),
+			itCloudShowAction(),
+			itCloudOutagesAction(),
 			{
 				Name:        "connections",
 				Description: "Show Azure connection health (status only, never secrets). Each row is named after its Entra directory.",

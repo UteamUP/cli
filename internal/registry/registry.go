@@ -240,6 +240,11 @@ type Action struct {
 	// DisableResponseExport prevents the profile-level JSON export feature
 	// from persisting secret-bearing responses such as transfer challenges.
 	DisableResponseExport bool
+	// renderTable replaces the generic table for responses whose nested lists or null
+	// values it would cut short or leave blank. JSON and YAML output stay as received.
+	renderTable func(io.Writer, json.RawMessage) error
+	// explainError adds the meaning of a known refusal to a failed REST call.
+	explainError func(error) error
 	// SecretResponseField names a one-time secret in the response. It is saved to the new
 	// owner-only file named by the required SecretOutputFlag and never printed.
 	SecretResponseField string
@@ -1039,6 +1044,9 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
+	if err := prepareITCloud(ctx, action, toolArgs, apiClient); err != nil {
+		return err
+	}
 
 	var result json.RawMessage
 	viewArgs := toolArgs // the REST path below consumes some of toolArgs
@@ -1134,6 +1142,9 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 			err = explainPermitRevokeError(action, permitGUID, err)
 		}
 		if err != nil {
+			if action.explainError != nil {
+				return action.explainError(err)
+			}
 			if isSafetyRoster(action) {
 				return rosterUnavailable(err)
 			}
@@ -1238,6 +1249,9 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 	}
 
 	format := output.ParseFormat(*outputFormat)
+	if action.renderTable != nil && format == output.FormatTable {
+		return action.renderTable(os.Stdout, result)
+	}
 	if format == output.FormatTable && action.FormatHuman != nil {
 		if text, formatErr := action.FormatHuman(result); formatErr == nil {
 			fmt.Print(text)
