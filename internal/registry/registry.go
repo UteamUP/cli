@@ -20,6 +20,7 @@ import (
 
 	"github.com/uteamup/cli/internal/autobug"
 	"github.com/uteamup/cli/internal/client"
+	"github.com/uteamup/cli/internal/customfields"
 	"github.com/uteamup/cli/internal/logging"
 	"github.com/uteamup/cli/internal/output"
 	"github.com/uteamup/cli/internal/security"
@@ -220,6 +221,9 @@ type Action struct {
 	FixedBody map[string]any
 	Args      []ArgDef
 	Flags     []FlagDef
+	// CustomFieldTarget adds --field and --clear-field to an update action whose first
+	// positional argument is the record GUID. Values are saved before the action's own request.
+	CustomFieldTarget string
 	// RejectExtraArgs opts an action into rejecting undeclared positional input
 	// before creating a client. Existing actions retain their current behavior.
 	RejectExtraArgs bool
@@ -375,6 +379,10 @@ func buildActionCommand(domain *Domain, action Action, apiClientFactory APIClien
 		},
 	}
 
+	if action.CustomFieldTarget != "" {
+		customfields.AddFlags(cmd)
+	}
+
 	// Register flags
 	for _, flag := range action.Flags {
 		switch flag.Type {
@@ -493,6 +501,11 @@ func validateActionInput(cmd *cobra.Command, args []string, action Action) error
 		}
 	}
 
+	if action.CustomFieldTarget != "" {
+		if _, err := customfields.FromFlags(cmd); err != nil {
+			return err
+		}
+	}
 	if _, _, err := offsetPagingValues(cmd, action); err != nil {
 		return err
 	}
@@ -1128,6 +1141,19 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 			}
 		}
 
+		customFieldsSaved := false
+		if action.CustomFieldTarget != "" {
+			values, fieldErr := writeCustomFields(ctx, cmd, args, action, apiClient)
+			if fieldErr != nil {
+				return fieldErr
+			}
+			if values != nil && len(toolArgs) == 0 {
+				// Only custom fields were given, so there is nothing else to update.
+				return output.Print(output.ParseFormat(*outputFormat), values)
+			}
+			customFieldsSaved = values != nil
+		}
+
 		loggedArgs, loggedHeaders := redactSensitiveActionValues(action, toolArgs, headers)
 		logger.Debug("calling %s %s (tool: %s) with args %v headers %v", httpMethod, restPath, action.ToolName, loggedArgs, loggedHeaders)
 
@@ -1160,6 +1186,9 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 			err = explainPermitRevokeError(action, permitGUID, err)
 		}
 		if err != nil {
+			if customFieldsSaved {
+				return fmt.Errorf("the custom fields were saved, but the other changes were not confirmed: %w", err)
+			}
 			if safety != nil {
 				return safety.failed(err)
 			}
@@ -1292,7 +1321,6 @@ func withFailureHint(action Action, err error) error {
 		return err
 	}
 	return fmt.Errorf("%s: %w", action.FailureHint, err)
->>>>>>> origin/main
 }
 
 // pollWaitInterval and pollWaitTimeout bound a --wait run. The interval is long enough

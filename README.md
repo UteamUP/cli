@@ -97,6 +97,41 @@ UPMate decisions stay on their original pages. After a timeout or a conflict,
 open the original record and refresh the queue before taking any further action.
 Never automate decisions or send a review version to an assistant.
 
+## Custom fields and forms (Internal)
+
+Add your own fields to work orders, assets, parts, tools, requests and
+inspections, and collect them on forms. The feature must be on for the active
+company, and you need Global Admin and permission for the records.
+
+```sh
+ut field create WorkOrder "Oil level" --type float
+ut field list WorkOrder
+ut field write WorkOrder "$WORKORDER_GUID" --field "Oil level=3.5" --clear-field Remarks
+ut field read WorkOrder "$WORKORDER_GUID" -o json
+ut field search WorkOrder --field "Oil level" --exact 3.5
+ut field archive WorkOrder Remarks --confirm
+
+ut workorder update "$WORKORDER_GUID" --status 2 --field "Oil level=3.5"
+
+ut form draft WorkOrder "Pump check" --field "Oil level" --field Remarks --require "Oil level"
+ut form list --target WorkOrder
+ut form submit "Pump check" "$WORKORDER_GUID" --field "Oil level=3.5"
+ut form submissions WorkOrder "$WORKORDER_GUID"
+```
+
+Address a field by its name, key or GUID. A name that matches more than one
+field is refused. Only the fields you name change, and every required field
+needs a saved or a new value. Hidden and archived values are never shown.
+
+`workorder update` checks all custom fields first and saves them before the
+other changes. Closed work orders do not accept new values, so reopen the work
+order in a separate command first.
+
+A new form is a draft until a person approves it in the web app. The CLI cannot
+approve forms. `form submit` prints a submission GUID and form revision. If the
+result is unclear, repeat the same command with both values and the form is
+saved only once.
+
 ## Confirm a protected change
 
 Changing the owner, member access, API keys or company protection asks you to confirm it is you.

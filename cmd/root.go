@@ -128,6 +128,8 @@ func registerDomainCommands() {
 	}
 	rootCmd.AddCommand(newAskCommand(clientFactory, &outputFormat))
 	rootCmd.AddCommand(newInboxCommand(clientFactory, &outputFormat))
+	rootCmd.AddCommand(newFieldCommand(clientFactory, &outputFormat))
+	rootCmd.AddCommand(newFormCommand(clientFactory, &outputFormat))
 	rootCmd.AddCommand(newSensorExportCmd(clientFactory))
 	rootCmd.AddCommand(newExportCommand(clientFactory, &outputFormat))
 	rootCmd.AddCommand(newImportCommand(clientFactory, &outputFormat))
