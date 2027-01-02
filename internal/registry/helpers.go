@@ -6,6 +6,9 @@ import (
 	"fmt"
 )
 
+// NewRequestGUID returns a random GUID for commands built outside the registry.
+func NewRequestGUID() (string, error) { return newRequestGUID() }
+
 // newRequestGUID returns a random version-4 GUID string.
 func newRequestGUID() (string, error) {
 	bytes := make([]byte, 16)
@@ -81,6 +84,3 @@ func listGetActions(entityPrefix string) []Action {
 		{Name: "get", Description: "Get by ID", ToolName: "Uteamup" + entityPrefix + "Get", Args: idArg()},
 	}
 }
-
-// NewRequestGUID is a random idempotency key for commands built outside the registry.
-func NewRequestGUID() (string, error) { return newRequestGUID() }
