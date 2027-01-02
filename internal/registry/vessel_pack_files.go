@@ -44,8 +44,18 @@ func (d vesselDocument) key() string {
 }
 
 func (d vesselDocument) valid() bool {
-	return uuidValuePattern.MatchString(d.DocumentGUID) && d.VersionNumber > 0 && sha256ValuePattern.MatchString(d.ContentSha256) &&
+	for _, guid := range []string{d.DocumentGUID, d.DocumentVersionGUID} {
+		if !uuidValuePattern.MatchString(guid) || guid == emptyUUIDValue {
+			return false
+		}
+	}
+	return d.VersionNumber > 0 && sha256ValuePattern.MatchString(d.ContentSha256) &&
 		d.ContentLengthBytes >= 0 && d.ContentLengthBytes <= vesselDocumentMaxBytes
+}
+
+func (d vesselDocument) sameVersion(other vesselDocument) bool {
+	return d.key() == other.key() && strings.EqualFold(d.DocumentVersionGUID, other.DocumentVersionGUID) &&
+		d.ContentSha256 == other.ContentSha256 && d.ContentLengthBytes == other.ContentLengthBytes
 }
 
 // vesselWorkGap names what the server could not include for one work order.
@@ -105,6 +115,7 @@ func saveVesselPackFiles(cmd *cobra.Command, api *client.APIClient, packGUID str
 	}
 	defer os.RemoveAll(staging)
 
+	// known holds each document under its number and under its version GUID, so neither can be reused.
 	documents, known := []vesselDocument{}, map[string]vesselDocument{}
 	gaps := []vesselWorkGap{}
 	var total int64
@@ -113,7 +124,7 @@ func saveVesselPackFiles(cmd *cobra.Command, api *client.APIClient, packGUID str
 		if !uuidValuePattern.MatchString(work.WorkorderGUID) {
 			return nil, fmt.Errorf("the manifest has an invalid work order GUID")
 		}
-		content, err := readVesselFile(api, vesselPackPath+packGUID+"/workorders/"+work.WorkorderGUID+"/content", staging, nil)
+		content, err := readVesselFile(api, vesselPackPath+packGUID+"/workorders/"+work.WorkorderGUID+"/content", staging, nil, nil)
 		if err != nil {
 			return nil, fmt.Errorf("the content of work order %s is missing: %w", work.WorkorderGUID, err)
 		}
@@ -132,13 +143,16 @@ func saveVesselPackFiles(cmd *cobra.Command, api *client.APIClient, packGUID str
 		}
 		for _, document := range needed {
 			// Several work orders can need the same version. It is fetched once.
-			if earlier, ok := known[document.key()]; ok {
-				if earlier.ContentSha256 != document.ContentSha256 || earlier.ContentLengthBytes != document.ContentLengthBytes {
-					return nil, fmt.Errorf("two work orders disagree about document %s", document.key())
-				}
+			versionGUID := strings.ToLower(document.DocumentVersionGUID)
+			byNumber, numberKnown := known[document.key()]
+			byGUID, guidKnown := known[versionGUID]
+			if numberKnown && !byNumber.sameVersion(document) || guidKnown && !byGUID.sameVersion(document) {
+				return nil, fmt.Errorf("the signed content disagrees about document %s", document.key())
+			}
+			if numberKnown {
 				continue
 			}
-			known[document.key()] = document
+			known[document.key()], known[versionGUID] = document, document
 			documents = append(documents, document)
 			total += document.ContentLengthBytes
 		}
@@ -183,10 +197,21 @@ func saveVesselDocument(api *client.APIClient, document vesselDocument, staging 
 	defer file.Close()
 	path := fmt.Sprintf("/api/document/%s/versions/%d/download", document.DocumentGUID, document.VersionNumber)
 	digest := sha256.New()
+	if document.ContentLengthBytes == 0 {
+		// There is no part to ask for, but the version must still exist and be open to this person.
+		if err := checkEmptyVesselDocument(api, document, path, staging); err != nil {
+			return err
+		}
+	}
 	for offset := int64(0); offset < document.ContentLengthBytes; offset += vesselDocumentPart {
 		end := min(offset+vesselDocumentPart, document.ContentLengthBytes)
 		part, err := readVesselFile(api, path, staging, map[string]string{
 			"Range": fmt.Sprintf("bytes=%d-%d", offset, end-1), "If-Match": `"` + document.ContentSha256 + `"`,
+		}, func(response *http.Response) error {
+			if response.StatusCode != http.StatusPartialContent || !strings.EqualFold(response.Header.Get("X-Uteamup-Document-Version"), document.DocumentVersionGUID) {
+				return fmt.Errorf("the server did not confirm the signed version")
+			}
+			return nil
 		})
 		if err != nil {
 			return err
@@ -205,13 +230,55 @@ func saveVesselDocument(api *client.APIClient, document vesselDocument, staging 
 	return file.Close()
 }
 
+// checkEmptyVesselDocument confirms an empty file in two steps, because a whole download does not
+// name its version: the version list must have exactly this one, and the download must be empty.
+func checkEmptyVesselDocument(api *client.APIClient, document vesselDocument, path, staging string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), vesselPackTimeout)
+	defer cancel()
+	data, err := api.CallREST(ctx, http.MethodGet, "/api/document/"+document.DocumentGUID+"/versions", nil, nil, "verify")
+	if err != nil {
+		return err
+	}
+	var versions []struct {
+		DocumentVersionGUID string `json:"documentVersionGuid"`
+		VersionNumber       int    `json:"versionNumber"`
+		FileSize            *int64 `json:"fileSize"`
+	}
+	if err := json.Unmarshal(data, &versions); err != nil {
+		return fmt.Errorf("reading the versions: %w", err)
+	}
+	confirmed := false
+	for _, version := range versions {
+		if version.VersionNumber == document.VersionNumber {
+			confirmed = strings.EqualFold(version.DocumentVersionGUID, document.DocumentVersionGUID) && version.FileSize != nil && *version.FileSize == 0
+			break
+		}
+	}
+	if !confirmed {
+		return fmt.Errorf("the server did not confirm the signed version")
+	}
+	content, err := readVesselFile(api, path, staging, nil, func(response *http.Response) error {
+		if response.StatusCode != http.StatusOK {
+			return fmt.Errorf("the server did not return the file")
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	if len(content) != 0 {
+		return fmt.Errorf("the file does not have the signed size")
+	}
+	return nil
+}
+
 // readVesselFile takes the download route: a file may be larger than a JSON answer may be.
-func readVesselFile(api *client.APIClient, path, staging string, headers map[string]string) ([]byte, error) {
+func readVesselFile(api *client.APIClient, path, staging string, headers map[string]string, check func(*http.Response) error) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), vesselPackTimeout)
 	defer cancel()
 	part := filepath.Join(staging, "incoming")
 	defer os.Remove(part)
-	if _, err := api.CallRESTDownload(ctx, http.MethodGet, path, part, nil, headers, "verify"); err != nil {
+	if _, err := api.CallRESTDownloadChecked(ctx, http.MethodGet, path, part, nil, headers, "verify", check); err != nil {
 		return nil, err
 	}
 	return os.ReadFile(part)

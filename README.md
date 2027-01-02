@@ -679,7 +679,7 @@ also cancelled after 24 hours or when its planned return has passed. A signed pa
 `Aboard` alone is not clearance to leave port. Run `verify` before departure. It gets the public
 keys from the API and checks the signature, company, vessel, signed-in person and expiry. It never
 accepts a key from you or from a file. Then it fetches every work order and the exact version of
-every drawing, manual and photo they name, and checks size and SHA-256. The files are saved in
+every drawing, manual and photo they name, and checks version, size and SHA-256. The files are saved in
 `vessel-pack-<packGuid>` inside `--output-dir` only when all of them are right.
 
 A verified signature and complete files are two different answers: `signatureVerified` and

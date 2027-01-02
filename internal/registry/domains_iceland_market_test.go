@@ -31,6 +31,7 @@ const (
 type icelandRequest struct {
 	Method, Path, Query, Tenant string
 	Range, IfMatch              string
+	Reply                       http.Header // headers of the answer
 	Raw                         []byte
 	Body                        map[string]any
 }
@@ -47,7 +48,7 @@ func runIceland(t *testing.T, method, format string, reply func(n int, r iceland
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		raw, _ := io.ReadAll(r.Body)
 		request := icelandRequest{Method: r.Method, Path: r.URL.Path, Query: r.URL.RawQuery, Tenant: r.Header.Get("X-Tenant-Guid"), Raw: raw,
-			Range: r.Header.Get("Range"), IfMatch: r.Header.Get("If-Match")}
+			Range: r.Header.Get("Range"), IfMatch: r.Header.Get("If-Match"), Reply: w.Header()}
 		_ = json.Unmarshal(raw, &request.Body)
 		requests = append(requests, request)
 		status, body := reply(len(requests), request)

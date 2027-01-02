@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -35,6 +36,10 @@ type signedPack struct {
 	work, document map[string]any
 	drawing        string
 	drawingStatus  int
+	// drawingVersion is the version GUID the server names for the drawing.
+	drawingVersion string
+	versionsStatus int
+	versions       []map[string]any
 	// serve changes the content after it was signed. Empty means that it is gone.
 	serve func(content string) string
 	// edit changes the finished answer of /signed.
@@ -73,10 +78,26 @@ func newSignedPack(t *testing.T) *signedPack {
 		work: map[string]any{"workorderGuid": testWorkGUID, "documents": []any{document},
 			"completeness": map[string]any{"isComplete": true, "unavailableComponents": []string{}}},
 		document: document, drawing: testDrawing, drawingStatus: 206,
+		drawingVersion: testAlertGUID, versionsStatus: 200,
+		versions: []map[string]any{{"documentVersionGuid": testWorkGUID, "versionNumber": 4, "fileSize": 9},
+			{"documentVersionGuid": testAlertGUID, "versionNumber": 3, "fileSize": 0}},
 		keys: map[string]any{"kid": testKid, "kty": "EC", "crv": "P-256", "alg": "ES256", "use": "sig",
 			"x": encode(point[1:33]), "y": encode(point[33:])},
 		profile: testHolderGUID,
 	}
+}
+
+// signEmptyDrawing makes the signed document a file of zero bytes.
+func (p *signedPack) signEmptyDrawing() {
+	digest := sha256.Sum256(nil)
+	p.document["contentLengthBytes"], p.document["contentSha256"], p.drawing = 0, hex.EncodeToString(digest[:]), ""
+}
+
+// repeatDocument names the document a second time with one field changed.
+func (p *signedPack) repeatDocument(field string, value any) {
+	second := maps.Clone(p.document)
+	second[field] = value
+	p.work["documents"] = []any{p.document, second}
 }
 
 func (p *signedPack) content() string {
@@ -149,7 +170,19 @@ func (p *signedPack) verify(t *testing.T, format string) (string, string, []icel
 				return 404, ``
 			}
 			return 200, content
+		case "/api/document/" + testDocumentGUID + "/versions":
+			if p.versionsStatus >= 400 {
+				return p.versionsStatus, ``
+			}
+			answer = p.versions
 		case testDrawingPath:
+			if r.Range == "" {
+				if p.drawingStatus >= 400 {
+					return p.drawingStatus, ``
+				}
+				return 200, p.drawing
+			}
+			r.Reply.Set("X-Uteamup-Document-Version", p.drawingVersion)
 			var first, last int
 			if _, err := fmt.Sscanf(r.Range, "bytes=%d-%d", &first, &last); err != nil || r.IfMatch != `"`+fmt.Sprint(p.document["contentSha256"])+`"` {
 				return 400, ``
@@ -221,6 +254,19 @@ func TestVesselPackVerifyNeverCallsAPackWithoutItsDocumentsComplete(t *testing.T
 		"other bytes, same size": func(p *signedPack) { p.drawing = strings.Replace(testDrawing, "exact", "wrong", 1) },
 		"only part of the file":  func(p *signedPack) { p.drawing = testDrawing[:20] },
 		"empty file":             func(p *signedPack) { p.drawing = "" },
+		"another version":        func(p *signedPack) { p.drawingVersion = testWorkGUID },
+		"version not named":      func(p *signedPack) { p.drawingVersion = "" },
+		"not a part":             func(p *signedPack) { p.drawingStatus = 200 },
+		// A signed file of zero bytes matches its checksum without any answer, so the server must confirm it.
+		"signed empty, gone":            func(p *signedPack) { p.signEmptyDrawing(); p.drawingStatus = 404 },
+		"signed empty, no right":        func(p *signedPack) { p.signEmptyDrawing(); p.drawingStatus = 403 },
+		"signed empty, versions gone":   func(p *signedPack) { p.signEmptyDrawing(); p.versionsStatus = 404 },
+		"signed empty, versions denied": func(p *signedPack) { p.signEmptyDrawing(); p.versionsStatus = 403 },
+		"signed empty, not listed":      func(p *signedPack) { p.signEmptyDrawing(); p.versions = p.versions[:1] },
+		"signed empty, other version":   func(p *signedPack) { p.signEmptyDrawing(); p.versions[1]["documentVersionGuid"] = testWorkGUID },
+		"signed empty, listed bigger":   func(p *signedPack) { p.signEmptyDrawing(); p.versions[1]["fileSize"] = 5 },
+		"signed empty, size unknown":    func(p *signedPack) { p.signEmptyDrawing(); delete(p.versions[1], "fileSize") },
+		"signed empty, has bytes":       func(p *signedPack) { p.signEmptyDrawing(); p.drawing = "x" },
 	} {
 		t.Run(name, func(t *testing.T) {
 			pack := newSignedPack(t)
@@ -241,6 +287,45 @@ func TestVesselPackVerifyNeverCallsAPackWithoutItsDocumentsComplete(t *testing.T
 		t.Fatal("expected a refusal")
 	}
 	wantIcelandText(t, out, "NOT COMPLETE", "0 of 1", "nothing was saved")
+}
+
+func TestVesselPackVerifyConfirmsAnEmptyDocumentWithTheServer(t *testing.T) {
+	pack := newSignedPack(t)
+	pack.signEmptyDrawing()
+	_, folder, requests, err := pack.verify(t, "json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	asked := map[string]int{}
+	for _, request := range requests {
+		asked[request.Path]++
+	}
+	if asked["/api/document/"+testDocumentGUID+"/versions"] != 1 || asked[testDrawingPath] != 1 {
+		t.Errorf("requests = %v", asked)
+	}
+	saved, err := os.Stat(filepath.Join(folder, "vessel-pack-"+testPackGUID, "document-"+testDocumentGUID+"-v3.PDF"))
+	if err != nil || saved.Size() != 0 {
+		t.Errorf("saved = %v, %v", saved, err)
+	}
+}
+
+func TestVesselPackVerifyFetchesARepeatedVersionOnce(t *testing.T) {
+	pack := newSignedPack(t)
+	pack.work["documents"] = []any{pack.document, pack.document}
+	out, _, requests, err := pack.verify(t, "json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantIcelandText(t, out, `"documentsRequired": 1`)
+	first := 0
+	for _, request := range requests {
+		if request.Path == testDrawingPath && strings.HasPrefix(request.Range, "bytes=0-") {
+			first++
+		}
+	}
+	if first != 1 {
+		t.Errorf("the document was fetched %d times", first)
+	}
 }
 
 func wantIncomplete(t *testing.T, out string, documents int) {
@@ -341,23 +426,20 @@ func TestVesselPackVerifyRefusesEverythingElse(t *testing.T) {
 		"changed content": {func(p *signedPack) {
 			p.serve = func(content string) string { return strings.Replace(content, "true", "null", 1) }
 		}, "not the one that was signed"},
-		"missing content":    {func(p *signedPack) { p.serve = func(string) string { return "" } }, "is missing"},
-		"no document list":   {func(p *signedPack) { delete(p.work, "documents") }, "does not say which files"},
-		"null document list": {func(p *signedPack) { p.work["documents"] = nil }, "does not say which files"},
-		"no completeness":    {func(p *signedPack) { delete(p.work, "completeness") }, "does not say which files"},
-		"no missing list":    {func(p *signedPack) { p.work["completeness"] = map[string]any{"isComplete": true} }, "does not say which files"},
-		"document checksum":  {func(p *signedPack) { p.document["contentSha256"] = "" }, "without a usable version"},
-		"document version":   {func(p *signedPack) { p.document["versionNumber"] = 0 }, "without a usable version"},
-		"document path":      {func(p *signedPack) { p.document["documentGuid"] = "../x" }, "without a usable version"},
-		"another work order": {func(p *signedPack) { p.work["workorderGuid"] = other }, "another work order"},
-		"conflicting documents": {func(p *signedPack) {
-			second := map[string]any{}
-			for key, value := range p.document {
-				second[key] = value
-			}
-			second["contentLengthBytes"] = 1
-			p.work["documents"] = []any{p.document, second}
-		}, "disagree about document"},
+		"missing content":            {func(p *signedPack) { p.serve = func(string) string { return "" } }, "is missing"},
+		"no document list":           {func(p *signedPack) { delete(p.work, "documents") }, "does not say which files"},
+		"null document list":         {func(p *signedPack) { p.work["documents"] = nil }, "does not say which files"},
+		"no completeness":            {func(p *signedPack) { delete(p.work, "completeness") }, "does not say which files"},
+		"no missing list":            {func(p *signedPack) { p.work["completeness"] = map[string]any{"isComplete": true} }, "does not say which files"},
+		"document checksum":          {func(p *signedPack) { p.document["contentSha256"] = "" }, "without a usable version"},
+		"document version":           {func(p *signedPack) { p.document["versionNumber"] = 0 }, "without a usable version"},
+		"document path":              {func(p *signedPack) { p.document["documentGuid"] = "../x" }, "without a usable version"},
+		"another work order":         {func(p *signedPack) { p.work["workorderGuid"] = other }, "another work order"},
+		"no version GUID":            {func(p *signedPack) { delete(p.document, "documentVersionGuid") }, "without a usable version"},
+		"empty version GUID":         {func(p *signedPack) { p.document["documentVersionGuid"] = emptyUUIDValue }, "without a usable version"},
+		"repeated, other size":       {func(p *signedPack) { p.repeatDocument("contentLengthBytes", 1) }, "disagrees about document"},
+		"repeated, other GUID":       {func(p *signedPack) { p.repeatDocument("documentVersionGuid", testWorkGUID) }, "disagrees about document"},
+		"GUID used for two versions": {func(p *signedPack) { p.repeatDocument("versionNumber", 4) }, "disagrees about document"},
 	}
 	for name, test := range cases {
 		t.Run(name, func(t *testing.T) {
