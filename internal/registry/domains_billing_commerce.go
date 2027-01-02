@@ -20,6 +20,21 @@ func init() {
 				RejectExtraArgs: true,
 			},
 			{
+				Name:         "missing-notes",
+				Description:  "Preview, paid: AI reads the work order comments behind a draft run and keeps sentences about work that may be missing. Run without --accepted-credits to see the price. Then read the sentences with 'billing missing'. Never adds a line or sets an amount.",
+				ToolName:     "UteamupServiceBillingMissingNotes",
+				HTTPMethod:   "POST",
+				RESTBasePath: "/api/service-billing-runs",
+				RESTPath:     "{runGuid}/missing/notes",
+				Args: []ArgDef{
+					{Name: "runGuid", Description: "Draft run GUID from service-billing list", Required: true, Type: "non-empty-uuid"},
+				},
+				Flags: []FlagDef{
+					{Name: "accepted-credits", BodyName: "acceptedCredits", Description: "The exact price you accept. Leave out to see the price without reading anything", Type: "int"},
+				},
+				RejectExtraArgs: true,
+			},
+			{
 				Name:        "context",
 				Description: "Get billing availability, currency, payment methods, and allowed actions",
 				ToolName:    "UteamupBillingContextGet",
