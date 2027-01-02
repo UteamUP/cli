@@ -209,6 +209,8 @@ func rbacReviewedInputs(toolName, guid string) map[string]string {
 		return map[string]string{"areas": "assets", "expires-at": "2027-06-01T00:00:00Z"}
 	case "UteamupAssistantChangesetPropose":
 		return map[string]string{"from-json": `{"changes":[{"recordType":"asset","recordGuid":"` + guid + `","field":"name","value":"Pump"}]}`}
+	case radioWorkorderDraftSetTool:
+		return map[string]string{"asset-guid": guid}
 	default:
 		return nil
 	}

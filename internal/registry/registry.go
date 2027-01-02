@@ -492,6 +492,9 @@ func validateActionInput(cmd *cobra.Command, args []string, action Action) error
 	if err := validateBugsAndFeaturesStatusChange(cmd, args, action); err != nil {
 		return err
 	}
+	if err := validateRadioWorkorderDraftInput(cmd, args, action); err != nil {
+		return err
+	}
 	if _, err := exactDecimalFlags(cmd, action); err != nil {
 		return err
 	}
@@ -949,6 +952,7 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 		queryParams["take"] = take
 	}
 
+	prepareRadioWorkorderDraftAnswer(action, toolArgs)
 	if err := prepareCalendarMove(action, toolArgs); err != nil {
 		return err
 	}
@@ -1229,6 +1233,9 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 	if err := checkPermitResult(cmd, action, result); err != nil {
 		return err
 	}
+
+	// Deferred so an open question is the last thing shown, below the result.
+	defer printRadioWorkorderDraftNotice(cmd.ErrOrStderr(), action, result)
 
 	// Export JSON to file if enabled
 	if export != nil && export.Enabled && result != nil && !action.DisableResponseExport {

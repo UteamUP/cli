@@ -467,6 +467,18 @@ table output cuts values at 60 characters, and terminal logs keep the rest.
 - Translate `questions[].code` in `deskQuestions`. The server's English text is only shown as a detail.
 - Show `PendingApproval` as waiting, never as recorded.
 
+### Radio calls as work order drafts
+
+- `uteamup radio call-to-workorder <recordingGuid>`, or exactly one of `--transmission <guid>`,
+  `--channel-guid <guid>` or `--channel "channel 2"` (the channel's latest call).
+- `uteamup radio workorder-drafts [--status Pending|Approved|Rejected|All]` lists drafts.
+- `uteamup radio workorder-draft-asset <draftGuid> --revision <n> (--asset-guid <guid> | --none)`
+  answers which machine it is. Never guess; ask a person.
+
+No command approves or rejects a draft: a person does that in the web or mobile app. The open
+question and this rule are printed on stderr, so stdout stays parseable. The company switch is
+`workorderDraftsEnabled` in the `radio policy --file` JSON and needs `transcriptionEnabled`.
+
 ### Cancelling a Bugs & Features report
 
 `uteamup bugsandfeatures update-status <guid> Cancelled --expected-from-status <current status> [--note "..."]`
