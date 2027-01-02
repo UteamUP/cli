@@ -15,8 +15,17 @@ func init() {
 				RejectExtraArgs:   true,
 			},
 			{
+				Name: "stock-owner",
+				Description: "Preview: show who may approve stock changes, orders, part requests and permits, and any saved owner exception. " +
+					"isSoleMember must be true to add one; hasOwnerConsent stays revocable. Change it in the app",
+				ToolName:        "UteamupApprovalSettingsStockOwnerGet",
+				HTTPMethod:      "GET",
+				RESTPath:        "stock-owner",
+				RejectExtraArgs: true,
+			},
+			{
 				Name:              "set",
-				Description:       "Save the owner's answer; only the company owner may, signed in as themselves and never with an API key",
+				Description:       "Save the owner's answer; only the company owner may, signed in as themselves and never with an API key. Asks you to confirm it is you",
 				ToolName:          "UteamupApprovalSettingsUpdate",
 				HTTPMethod:        "PUT",
 				UseDomainBasePath: true,

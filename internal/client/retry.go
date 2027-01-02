@@ -62,6 +62,11 @@ func RetryWithBackoff(ctx context.Context, logger *logging.Logger, operation str
 			return nil
 		}
 
+		if _, required := stepUpPurpose("", lastErr); required {
+			logger.Debug("%s needs a person's confirmation", operation)
+			return lastErr
+		}
+
 		if attempt > opts.MaxRetries {
 			logger.Error("%s failed after %d retries: %v", operation, opts.MaxRetries, lastErr)
 			return lastErr
