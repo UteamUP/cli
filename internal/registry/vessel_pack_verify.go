@@ -1,8 +1,6 @@
 package registry
 
 import (
-	"bytes"
-	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/sha256"
@@ -11,9 +9,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"math/big"
-	"net/http"
-	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -182,59 +177,16 @@ func verifyVesselPack(cmd *cobra.Command, api *client.APIClient, args map[string
 		return refuse("the manifest covers %d of %d work orders", len(manifest.Workorders), pack.WorkorderCount)
 	}
 
-	directory, _ := cmd.Flags().GetString("output-dir")
-	files := []string{}
-	contents := make([][]byte, 0, len(manifest.Workorders))
-	for _, work := range manifest.Workorders {
-		// The GUID becomes part of a path and a file name.
-		if !uuidValuePattern.MatchString(work.WorkorderGUID) {
-			return refuse("the manifest has an invalid work order GUID")
-		}
-		if directory != "" {
-			file := filepath.Join(directory, "vessel-pack-"+work.WorkorderGUID+".json")
-			if err := client.EnsureDownloadOutputIsFree(file); err != nil {
-				return refuse("%w", err)
-			}
-			files = append(files, file)
-		}
-		content, err := readVesselContent(api, packGUID, work.WorkorderGUID)
-		if err != nil {
-			return refuse("the content of work order %s is missing: %w", work.WorkorderGUID, err)
-		}
-		if int64(len(content)) != work.ContentLengthBytes || !sameDigest(content, work.ContentSha256) {
-			return refuse("the content of work order %s is not the one that was signed", work.WorkorderGUID)
-		}
-		if directory != "" {
-			contents = append(contents, content)
-		}
-	}
-	// Nothing is written until every check has passed.
-	for i, file := range files {
-		if _, err := client.WriteDownloadFile(file, bytes.NewReader(contents[i])); err != nil {
-			return refuse("%d of %d files were saved: %w", i, len(files), err)
-		}
-	}
-	return json.Marshal(map[string]any{
-		"packGuid": packGUID, "vesselName": manifest.VesselName, "verified": true, "verifiedAt": time.Now().UTC().Format(time.RFC3339),
+	// From here the signature holds. Whether every file is here is a separate answer.
+	result, err := saveVesselPackFiles(cmd, api, packGUID, manifest, map[string]any{
+		"packGuid": packGUID, "vesselName": manifest.VesselName, "signatureVerified": true, "checkedAt": time.Now().UTC().Format(time.RFC3339),
 		"environment": claims.Environment, "kid": kid, "expiresAt": claims.ExpiresAt, "workorderCount": len(manifest.Workorders),
-		"unavailableComponents": manifest.UnavailableComponents, "files": files,
+		"unavailableComponents": manifest.UnavailableComponents, "folder": "",
 	})
-}
-
-// readVesselContent takes the download route: one work order may be larger than a JSON answer may be.
-func readVesselContent(api *client.APIClient, packGUID, workorderGUID string) ([]byte, error) {
-	directory, err := os.MkdirTemp("", "uteamup-vessel-pack-")
-	if err != nil {
-		return nil, err
+	if err != nil && result == nil {
+		return refuse("%w", err)
 	}
-	defer os.RemoveAll(directory)
-	ctx, cancel := context.WithTimeout(context.Background(), vesselPackTimeout)
-	defer cancel()
-	file := filepath.Join(directory, "content.json")
-	if _, err := api.CallRESTDownload(ctx, http.MethodGet, vesselPackPath+packGUID+"/workorders/"+workorderGUID+"/content", file, nil, nil, "verify"); err != nil {
-		return nil, err
-	}
-	return os.ReadFile(file)
+	return result, err
 }
 
 func (p vesselPackIdentity) matches(expected vesselPackIdentity) error {

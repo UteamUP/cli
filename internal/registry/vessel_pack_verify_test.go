@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -16,10 +17,12 @@ import (
 )
 
 const (
-	testHolderGUID  = "71500000-0000-4000-8000-000000000006"
-	testKid         = "pack-key-1"
-	testEnvelope    = "uteamup-vessel-work-pack+jwt"
-	testPackContent = "{\"b\":1,  \"a\":\"Dæla\"}"
+	testHolderGUID   = "71500000-0000-4000-8000-000000000006"
+	testDocumentGUID = "71500000-0000-4000-8000-000000000007"
+	testKid          = "pack-key-1"
+	testEnvelope     = "uteamup-vessel-work-pack+jwt"
+	testDrawing      = "the exact bytes of one drawing"
+	testDrawingPath  = "/api/document/" + testDocumentGUID + "/versions/3/download"
 )
 
 // signedPack is a server with one pack. Each test changes one part of it.
@@ -27,7 +30,13 @@ type signedPack struct {
 	key                      *ecdsa.PrivateKey
 	header, claims, manifest map[string]any
 	keys                     map[string]any
-	profile, content         string
+	profile                  string
+	// work is the signed content of the one work order, and drawing what the server has of its document.
+	work, document map[string]any
+	drawing        string
+	drawingStatus  int
+	// serve changes the content after it was signed. Empty means that it is gone.
+	serve func(content string) string
 	// edit changes the finished answer of /signed.
 	edit func(manifest, compact string) (string, string)
 	// keysFrom is the number of the key request that first has the key.
@@ -46,7 +55,9 @@ func newSignedPack(t *testing.T) *signedPack {
 		t.Fatal(err)
 	}
 	encode := base64.RawURLEncoding.EncodeToString
-	digest := sha256.Sum256([]byte(testPackContent))
+	digest := sha256.Sum256([]byte(testDrawing))
+	document := map[string]any{"documentGuid": testDocumentGUID, "documentVersionGuid": testAlertGUID, "versionNumber": 3,
+		"fileName": "Teikning.PDF", "contentType": "application/pdf", "contentLengthBytes": len(testDrawing), "contentSha256": hex.EncodeToString(digest[:])}
 	expires := time.Now().Add(240 * time.Hour).UTC().Format("2006-01-02T15:04:05.0000000Z")
 	identity := func(extra map[string]any) map[string]any {
 		extra["schemaVersion"], extra["packGuid"], extra["tenantGuid"] = 1, testPackGUID, testTenantGUID
@@ -58,17 +69,28 @@ func newSignedPack(t *testing.T) *signedPack {
 		header: map[string]any{"alg": "ES256", "typ": testEnvelope, "kid": testKid},
 		claims: identity(map[string]any{"environment": "Production"}),
 		manifest: identity(map[string]any{"vesselName": "Hafdís", "unavailableComponents": []string{"emergency-cards"},
-			"crew": []any{map[string]any{"name": "Jón Jónsson"}},
-			"workorders": []any{map[string]any{"workorderGuid": testWorkGUID, "contentSha256": hex.EncodeToString(digest[:]),
-				"contentLengthBytes": len(testPackContent)}}}),
+			"crew": []any{map[string]any{"name": "Jón Jónsson"}}}),
+		work: map[string]any{"workorderGuid": testWorkGUID, "documents": []any{document},
+			"completeness": map[string]any{"isComplete": true, "unavailableComponents": []string{}}},
+		document: document, drawing: testDrawing, drawingStatus: 206,
 		keys: map[string]any{"kid": testKid, "kty": "EC", "crv": "P-256", "alg": "ES256", "use": "sig",
 			"x": encode(point[1:33]), "y": encode(point[33:])},
-		profile: testHolderGUID, content: testPackContent,
+		profile: testHolderGUID,
 	}
+}
+
+func (p *signedPack) content() string {
+	data, _ := json.Marshal(p.work)
+	return string(data)
 }
 
 func (p *signedPack) sign(t *testing.T) (string, string) {
 	t.Helper()
+	if p.manifest["workorders"] == nil {
+		digest := sha256.Sum256([]byte(p.content()))
+		p.manifest["workorders"] = []any{map[string]any{"workorderGuid": testWorkGUID,
+			"contentSha256": hex.EncodeToString(digest[:]), "contentLengthBytes": len(p.content())}}
+	}
 	encode := func(value any) string {
 		data, _ := json.Marshal(value)
 		return base64.RawURLEncoding.EncodeToString(data)
@@ -90,14 +112,19 @@ func (p *signedPack) sign(t *testing.T) (string, string) {
 	return string(manifest), input + "." + base64.RawURLEncoding.EncodeToString(signature)
 }
 
-func (p *signedPack) verify(t *testing.T, format string, flags ...string) (string, []icelandRequest, error) {
+// verify returns the output, the folder given to the command, the requests and the error.
+func (p *signedPack) verify(t *testing.T, format string) (string, string, []icelandRequest, error) {
 	t.Helper()
+	previous := vesselDocumentPart
+	vesselDocumentPart = 11
+	t.Cleanup(func() { vesselDocumentPart = previous })
+	folder := t.TempDir()
 	manifest, compact := p.sign(t)
 	if p.edit != nil {
 		manifest, compact = p.edit(manifest, compact)
 	}
 	base := "/api/v1/vessel-packs/"
-	return runIceland(t, "login", format, func(_ int, r icelandRequest) (int, string) {
+	out, requests, err := runIceland(t, "login", format, func(_ int, r icelandRequest) (int, string) {
 		var answer any
 		switch r.Path {
 		case base + "signing-keys":
@@ -114,54 +141,154 @@ func (p *signedPack) verify(t *testing.T, format string, flags ...string) (strin
 		case "/api/auth/profile":
 			answer = map[string]any{"userGuid": p.profile}
 		case base + testPackGUID + "/workorders/" + testWorkGUID + "/content":
-			if p.content == "" {
+			content := p.content()
+			if p.serve != nil {
+				content = p.serve(content)
+			}
+			if content == "" {
 				return 404, ``
 			}
-			return 200, p.content
+			return 200, content
+		case testDrawingPath:
+			var first, last int
+			if _, err := fmt.Sscanf(r.Range, "bytes=%d-%d", &first, &last); err != nil || r.IfMatch != `"`+fmt.Sprint(p.document["contentSha256"])+`"` {
+				return 400, ``
+			}
+			if p.drawingStatus >= 400 {
+				return p.drawingStatus, ``
+			}
+			first = min(first, len(p.drawing))
+			return p.drawingStatus, p.drawing[first:min(last+1, len(p.drawing))]
 		default:
 			return 500, `{}`
 		}
 		data, _ := json.Marshal(answer)
 		return 200, string(data)
-	}, append([]string{"vessel", "pack", "verify", testPackGUID}, flags...)...)
+	}, "vessel", "pack", "verify", testPackGUID, "--output-dir", folder)
+	return out, folder, requests, err
 }
 
-func TestVesselPackVerifyPassesAndSavesOnlyVerifiedContent(t *testing.T) {
-	folder := t.TempDir()
-	out, requests, err := newSignedPack(t).verify(t, "table", "--output-dir", folder)
+// wantNothingSaved also finds a staging folder that was left behind.
+func wantNothingSaved(t *testing.T, folder string) {
+	t.Helper()
+	if files, _ := os.ReadDir(folder); len(files) != 0 {
+		t.Errorf("%d files were left for a pack that is not complete", len(files))
+	}
+}
+
+func TestVesselPackVerifySavesEveryWorkOrderAndDocument(t *testing.T) {
+	pack := newSignedPack(t)
+	out, folder, requests, err := pack.verify(t, "table")
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantIcelandText(t, out, "VERIFIED", "Hafdís", "emergency-cards", "Saved:")
-	if strings.Contains(out, "Jón") {
-		t.Error("crew names do not belong in the output")
+	wantIcelandText(t, out, "verified", "all saved and checked", "1 of 1", "Hafdís", "emergency-cards", "unavailable aboard")
+	if strings.Contains(out, "Jón") || strings.Contains(strings.ToLower(out), "ready") {
+		t.Errorf("output names the crew or calls the ship ready:\n%s", out)
 	}
+	parts := 0
 	for _, request := range requests {
 		if request.Method != "GET" {
 			t.Errorf("verify sent %s %s", request.Method, request.Path)
 		}
+		if request.Path == testDrawingPath {
+			parts++
+		}
 	}
-	saved, err := os.ReadFile(filepath.Join(folder, "vessel-pack-"+testWorkGUID+".json"))
-	if err != nil || string(saved) != testPackContent {
-		t.Errorf("saved = %q, %v", saved, err)
+	if want := (len(testDrawing) + 10) / 11; parts != want {
+		t.Errorf("document parts = %d, want %d", parts, want)
 	}
+	saved := filepath.Join(folder, "vessel-pack-"+testPackGUID)
+	for name, want := range map[string]string{
+		"workorder-" + testWorkGUID + ".json":      pack.content(),
+		"document-" + testDocumentGUID + "-v3.PDF": testDrawing,
+	} {
+		if got, err := os.ReadFile(filepath.Join(saved, name)); err != nil || string(got) != want {
+			t.Errorf("%s = %q, %v", name, got, err)
+		}
+	}
+	if files, _ := os.ReadDir(saved); len(files) != 2 {
+		t.Errorf("saved files = %d, want 2", len(files))
+	}
+}
 
-	out, _, err = newSignedPack(t).verify(t, "table")
-	if err != nil {
-		t.Fatal(err)
+// The signature is right in every case here. That must never look like a complete pack.
+func TestVesselPackVerifyNeverCallsAPackWithoutItsDocumentsComplete(t *testing.T) {
+	for name, change := range map[string]func(*signedPack){
+		"document is gone":       func(p *signedPack) { p.drawingStatus = 404 },
+		"no right to documents":  func(p *signedPack) { p.drawingStatus = 403 },
+		"version has changed":    func(p *signedPack) { p.drawingStatus = 409 },
+		"other bytes, same size": func(p *signedPack) { p.drawing = strings.Replace(testDrawing, "exact", "wrong", 1) },
+		"only part of the file":  func(p *signedPack) { p.drawing = testDrawing[:20] },
+		"empty file":             func(p *signedPack) { p.drawing = "" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			pack := newSignedPack(t)
+			change(pack)
+			out, folder, _, err := pack.verify(t, "json")
+			if err == nil {
+				t.Fatal("a pack without its document passed")
+			}
+			wantIcelandText(t, err.Error(), "signature is right", "NOT complete", testDocumentGUID+"-v3")
+			wantIncomplete(t, out, 0)
+			wantNothingSaved(t, folder)
+		})
 	}
-	wantIcelandText(t, out, "No files were saved")
+	pack := newSignedPack(t)
+	pack.drawingStatus = 404
+	out, _, _, err := pack.verify(t, "table")
+	if err == nil {
+		t.Fatal("expected a refusal")
+	}
+	wantIcelandText(t, out, "NOT COMPLETE", "0 of 1", "nothing was saved")
+}
+
+func wantIncomplete(t *testing.T, out string, documents int) {
+	t.Helper()
+	var result struct {
+		SignatureVerified, FilesComplete bool
+		DocumentsRequired                int
+		DocumentsVerified                int
+		Verified                         *bool
+	}
+	if err := json.Unmarshal([]byte(out), &result); err != nil {
+		t.Fatalf("%v in %s", err, out)
+	}
+	if !result.SignatureVerified || result.FilesComplete || result.Verified != nil || result.DocumentsRequired != 1 || result.DocumentsVerified != documents {
+		t.Errorf("result = %s", out)
+	}
+}
+
+func TestVesselPackVerifyNamesWhatTheServerLeftOut(t *testing.T) {
+	for name, completeness := range map[string]map[string]any{
+		"documents": {"isComplete": false, "unavailableComponents": []string{"documents", "meters"}},
+		"unknown":   {"isComplete": false, "unavailableComponents": []string{}},
+	} {
+		pack := newSignedPack(t)
+		pack.work["completeness"] = completeness
+		out, folder, _, err := pack.verify(t, "json")
+		if err == nil {
+			t.Fatalf("%s: a pack with missing information passed", name)
+		}
+		wantIcelandText(t, err.Error(), "NOT complete", "1 work orders")
+		wantIcelandText(t, out, name, testWorkGUID)
+		wantIncomplete(t, out, 1)
+		// What is there has been checked, so the crew can still take it.
+		if _, err := os.Stat(filepath.Join(folder, "vessel-pack-"+testPackGUID)); err != nil {
+			t.Error(err)
+		}
+	}
 }
 
 func TestVesselPackVerifyAsksForAnUnknownKeyOnceMore(t *testing.T) {
 	pack := newSignedPack(t)
 	pack.keysFrom = 2
-	if _, _, err := pack.verify(t, "json"); err != nil || pack.keyReads != 2 {
+	if _, _, _, err := pack.verify(t, "json"); err != nil || pack.keyReads != 2 {
 		t.Errorf("err = %v, key reads = %d", err, pack.keyReads)
 	}
 	pack = newSignedPack(t)
 	pack.keysFrom = 99
-	if _, _, err := pack.verify(t, "json"); err == nil || pack.keyReads != 2 {
+	if _, _, _, err := pack.verify(t, "json"); err == nil || pack.keyReads != 2 {
 		t.Errorf("an unpublished key: err = %v, key reads = %d", err, pack.keyReads)
 	}
 }
@@ -211,22 +338,37 @@ func TestVesselPackVerifyRefusesEverythingElse(t *testing.T) {
 			p.edit = func(m, c string) (string, string) { return strings.Replace(m, "Hafdís", "Freyja", 1), c }
 		}, "not the one that was signed"},
 		"fewer work orders": {func(p *signedPack) { p.manifest["workorders"] = []any{} }, "0 of 1 work orders"},
-		"changed content":   {func(p *signedPack) { p.content = strings.Replace(testPackContent, "1", "2", 1) }, "content of work order"},
-		"missing content":   {func(p *signedPack) { p.content = "" }, "is missing"},
+		"changed content": {func(p *signedPack) {
+			p.serve = func(content string) string { return strings.Replace(content, "true", "null", 1) }
+		}, "not the one that was signed"},
+		"missing content":    {func(p *signedPack) { p.serve = func(string) string { return "" } }, "is missing"},
+		"no document list":   {func(p *signedPack) { delete(p.work, "documents") }, "does not say which files"},
+		"null document list": {func(p *signedPack) { p.work["documents"] = nil }, "does not say which files"},
+		"no completeness":    {func(p *signedPack) { delete(p.work, "completeness") }, "does not say which files"},
+		"no missing list":    {func(p *signedPack) { p.work["completeness"] = map[string]any{"isComplete": true} }, "does not say which files"},
+		"document checksum":  {func(p *signedPack) { p.document["contentSha256"] = "" }, "without a usable version"},
+		"document version":   {func(p *signedPack) { p.document["versionNumber"] = 0 }, "without a usable version"},
+		"document path":      {func(p *signedPack) { p.document["documentGuid"] = "../x" }, "without a usable version"},
+		"another work order": {func(p *signedPack) { p.work["workorderGuid"] = other }, "another work order"},
+		"conflicting documents": {func(p *signedPack) {
+			second := map[string]any{}
+			for key, value := range p.document {
+				second[key] = value
+			}
+			second["contentLengthBytes"] = 1
+			p.work["documents"] = []any{p.document, second}
+		}, "disagree about document"},
 	}
 	for name, test := range cases {
 		t.Run(name, func(t *testing.T) {
 			pack := newSignedPack(t)
 			test.change(pack)
-			folder := t.TempDir()
-			out, _, err := pack.verify(t, "table", "--output-dir", folder)
+			out, folder, _, err := pack.verify(t, "table")
 			if err == nil || out != "" {
 				t.Fatalf("err = %v, out = %q", err, out)
 			}
 			wantIcelandText(t, err.Error(), "NOT verified", "must not depart", test.reason)
-			if files, _ := os.ReadDir(folder); len(files) != 0 {
-				t.Errorf("%d files were saved for a refused pack", len(files))
-			}
+			wantNothingSaved(t, folder)
 		})
 	}
 }

@@ -272,7 +272,8 @@ type Action struct {
 	// Send replaces the single JSON request of an action that must repeat or split it. A
 	// result returned together with an error is printed before the error is reported.
 	Send func(cmd *cobra.Command, body map[string]any, send requestSender) (json.RawMessage, error)
-	// Collect replaces the single request of a read that needs several answers.
+	// Collect replaces the single request of a read that needs several answers. A result
+	// returned together with an error is printed before the error is reported.
 	Collect func(cmd *cobra.Command, api *client.APIClient, args map[string]any, get pathReader) (json.RawMessage, error)
 	// Table replaces the generic table output. JSON and YAML output are not affected.
 	Table func(data json.RawMessage) error
@@ -1128,6 +1129,9 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 			defer readCancel()
 			return apiClient.CallREST(readCtx, "GET", path, nil, headers, action.Name)
 		})
+		if err != nil && result != nil {
+			partialErr, err = explainAPIError(action, err), nil
+		}
 		if err != nil {
 			return explainAPIError(action, err)
 		}

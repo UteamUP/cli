@@ -677,10 +677,17 @@ and unlocks the work. Correct the cause and start again with a new GUID. An unsi
 also cancelled after 24 hours or when its planned return has passed. A signed pack never is.
 
 `Aboard` alone is not clearance to leave port. Run `verify` before departure. It gets the public
-keys from the API, and checks the signature, company, vessel, signed-in person, expiry and every
-content file. It fails unless everything is right, and it never accepts a key from you or from a
-file. `--output-dir` saves the content that was checked. It needs contact with the
-server, so it cannot check the pack again at sea. Returning work never depends on it. An `UNKNOWN` crew never
+keys from the API and checks the signature, company, vessel, signed-in person and expiry. It never
+accepts a key from you or from a file. Then it fetches every work order and the exact version of
+every drawing, manual and photo they name, and checks size and SHA-256. The files are saved in
+`vessel-pack-<packGuid>` inside `--output-dir` only when all of them are right.
+
+A verified signature and complete files are two different answers: `signatureVerified` and
+`filesComplete`. The command fails if a document cannot be fetched or if the server left
+information out, such as meters or documents, and it names what is missing. It needs contact with
+the server, so it cannot check the pack again at sea. Returning work never depends on it.
+
+An `UNKNOWN` crew never
 means an empty ship; use `--nobody-aboard` to say so.
 
 If the Preview is switched off, no new ship can depart, but packs already taken can still be

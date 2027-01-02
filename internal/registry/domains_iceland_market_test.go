@@ -30,6 +30,7 @@ const (
 
 type icelandRequest struct {
 	Method, Path, Query, Tenant string
+	Range, IfMatch              string
 	Raw                         []byte
 	Body                        map[string]any
 }
@@ -45,7 +46,8 @@ func runIceland(t *testing.T, method, format string, reply func(n int, r iceland
 	var requests []icelandRequest
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		raw, _ := io.ReadAll(r.Body)
-		request := icelandRequest{Method: r.Method, Path: r.URL.Path, Query: r.URL.RawQuery, Tenant: r.Header.Get("X-Tenant-Guid"), Raw: raw}
+		request := icelandRequest{Method: r.Method, Path: r.URL.Path, Query: r.URL.RawQuery, Tenant: r.Header.Get("X-Tenant-Guid"), Raw: raw,
+			Range: r.Header.Get("Range"), IfMatch: r.Header.Get("If-Match")}
 		_ = json.Unmarshal(raw, &request.Body)
 		requests = append(requests, request)
 		status, body := reply(len(requests), request)
@@ -207,7 +209,7 @@ func TestHumanOnlyCommandsRefuseAPIKeys(t *testing.T) {
 		{"vessel", "pack", "contact", testPackGUID},
 		{"vessel", "pack", "release", testPackGUID, "--reason", "Device lost", "--confirm"},
 		{"vessel", "pack", "signed", testPackGUID},
-		{"vessel", "pack", "verify", testPackGUID},
+		{"vessel", "pack", "verify", testPackGUID, "--output-dir", "."},
 		{"vessel", "pack", "content", testPackGUID, testWorkGUID},
 		{"vessel", "pack", "candidates", "--connector-guid", testConnectorGUID},
 	}
@@ -501,7 +503,7 @@ func TestIcelandHelpSaysPreviewAndLimits(t *testing.T) {
 		"vessel pack create":       {"Preview", "--operation-guid", "lock"},
 		"vessel pack return":       {"Preview", "--operations-file", "--accept-unapplied"},
 		"vessel pack signed":       {"does not verify the signature"},
-		"vessel pack verify":       {"Preview", "before departure", "--output-dir"},
+		"vessel pack verify":       {"Preview", "before departure", "--output-dir", "photo"},
 		"association leak-approve": {"Preview", "never an API key or an AI", "--confirm"},
 		"asset-import check":       {"Nothing is saved", "--file"},
 	} {

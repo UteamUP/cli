@@ -354,37 +354,59 @@ func PrintVesselSigned(data json.RawMessage) error {
 	return writeRows(rows)
 }
 
-// PrintVesselVerified shows a pack that passed every check, and what the pack still leaves out.
+// PrintVesselVerified keeps the signature apart from the question whether every file is here. It
+// never calls a ship ready.
 func PrintVesselVerified(data json.RawMessage) error {
 	var result struct {
 		PackGUID              string   `json:"packGuid"`
 		VesselName            string   `json:"vesselName"`
 		Environment           string   `json:"environment"`
 		ExpiresAt             string   `json:"expiresAt"`
-		VerifiedAt            string   `json:"verifiedAt"`
+		CheckedAt             string   `json:"checkedAt"`
 		WorkorderCount        int      `json:"workorderCount"`
+		DocumentsRequired     int      `json:"documentsRequired"`
+		DocumentsVerified     int      `json:"documentsVerified"`
+		FilesComplete         bool     `json:"filesComplete"`
+		Folder                string   `json:"folder"`
 		UnavailableComponents []string `json:"unavailableComponents"`
-		Files                 []string `json:"files"`
+		WorkordersWithGaps    []struct {
+			WorkorderGUID         string   `json:"workorderGuid"`
+			UnavailableComponents []string `json:"unavailableComponents"`
+		} `json:"workordersWithGaps"`
 	}
 	if err := decodeTable(data, &result); err != nil {
 		return err
 	}
-	fmt.Println("VERIFIED: the signature, company, vessel, person, expiry and every content file are right.")
+	files := "NOT COMPLETE"
+	if result.FilesComplete {
+		files = "all saved and checked"
+	}
+	folder := result.Folder
+	if folder == "" {
+		folder = "nothing was saved"
+	}
 	rows := [][]string{
 		{"Pack:", result.PackGUID}, {"Vessel:", result.VesselName}, {"Environment:", result.Environment},
-		{"Work orders:", strconv.Itoa(result.WorkorderCount)}, {"Readable aboard until:", result.ExpiresAt}, {"Checked:", result.VerifiedAt},
-	}
-	if len(result.UnavailableComponents) > 0 {
-		rows = append(rows, []string{"NOT in the pack:", strings.Join(result.UnavailableComponents, ", ")})
-	}
-	for _, file := range result.Files {
-		rows = append(rows, []string{"Saved:", file})
+		{"Signature:", "verified"}, {"Files for use without contact:", files},
+		{"Work orders:", strconv.Itoa(result.WorkorderCount)},
+		{"Documents checked:", fmt.Sprintf("%d of %d", result.DocumentsVerified, result.DocumentsRequired)},
+		{"Folder:", folder}, {"Readable aboard until:", result.ExpiresAt}, {"Checked:", result.CheckedAt},
 	}
 	if err := writeRows(rows); err != nil {
 		return err
 	}
-	if len(result.Files) == 0 {
-		fmt.Println("\nNo files were saved, and files saved earlier were not checked. Use --output-dir to save the verified content.")
+	if len(result.WorkordersWithGaps) > 0 {
+		fmt.Println("\nThe server could not include this. Missing does not mean that there is nothing:")
+		rows = [][]string{{"WORK ORDER GUID", "MISSING"}}
+		for _, work := range result.WorkordersWithGaps {
+			rows = append(rows, []string{work.WorkorderGUID, strings.Join(work.UnavailableComponents, ", ")})
+		}
+		if err := writeRows(rows); err != nil {
+			return err
+		}
+	}
+	if len(result.UnavailableComponents) > 0 {
+		fmt.Printf("\nNot in the pack, so tell the crew it is unavailable aboard: %s\n", security.SafeText(strings.Join(result.UnavailableComponents, ", ")))
 	}
 	return nil
 }

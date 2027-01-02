@@ -85,13 +85,13 @@ func init() {
 			ToolName: "VesselPackSigned", HTTPMethod: "GET", RESTPath: "{packGuid}/signed", Args: pack, HumanOnly: true, Table: output.PrintVesselSigned,
 		},
 		{
-			Name: "verify", Description: "Preview: check the signature, company, vessel, person, expiry and every content file of a pack you took. Run it before departure; it fails unless every check passes (EdgeConnector.Operate)",
+			Name: "verify", Description: "Preview: check the signature of a pack you took, then save and check every work order, drawing, manual and photo it names. Run it before departure; it fails when a file or other information is missing (EdgeConnector.Operate, Document.View)",
 			ToolName: "VesselPackVerify", HTTPMethod: "GET", RESTPath: "{packGuid}/signed", Args: pack, HumanOnly: true, MinimumTimeout: vesselPackTimeout,
-			Flags:   []FlagDef{{Name: "output-dir", Description: "Existing folder to save the verified content files in, after every check has passed", Type: "string"}},
+			Flags:   []FlagDef{{Name: "output-dir", Description: "Existing folder. The files are saved in a new folder inside it when all of them have been checked", Required: true, Type: "string"}},
 			Collect: verifyVesselPack, Table: output.PrintVesselVerified,
 		},
 		{
-			Name: "content", Description: "Preview: save the exact prepared content of one work order; compare its SHA-256 with contentSha256 in the signed manifest (EdgeConnector.Operate)",
+			Name: "content", Description: "Preview: save the exact prepared content of one work order; drawings, manuals and photos are not in it, so use verify before departure (EdgeConnector.Operate)",
 			ToolName: "VesselPackContent", HTTPMethod: "GET", RESTPath: "{packGuid}/workorders/{workorderGuid}/content", HumanOnly: true,
 			Args:                 append(append([]ArgDef{}, pack...), ArgDef{Name: "workorderGuid", Description: "GUID of a work order in the pack", Required: true, Type: "non-empty-uuid"}),
 			Flags:                []FlagDef{{Name: "output-file", Description: "File to write (default vessel-pack-<workorderGuid>.json)", Type: "string"}},
