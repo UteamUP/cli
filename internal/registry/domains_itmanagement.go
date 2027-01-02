@@ -41,7 +41,9 @@ func itRuleFlags() []FlagDef {
 		{Name: "max-actions-per-day", BodyName: "maximumActionsPerDay", Description: "Most actions in one day (1-500, default 20)", Type: "int"},
 		{Name: "suppress-during-maintenance", BodyName: "suppressDuringMaintenance", Description: "Do nothing during a maintenance window (default true)", Type: "bool"},
 		{Name: "workorder-action-mode", BodyName: "workorderActionMode", Description: "directWorkorder, or upmateRunDraft for a draft someone approves (default directWorkorder)", Type: "string", AllowedValues: []string{"directWorkorder", "upmateRunDraft"}},
-		{Name: "workorder-template-guid", BodyName: "workorderTemplateGuid", Description: "Work order template GUID; a live rule needs a template or an automation", Type: "non-empty-uuid"},
+		{Name: "workorder-template-guid", BodyName: "workorderTemplateGuid", Description: "Approved work order template GUID; leave out to create the work order directly", Type: "non-empty-uuid"},
+		{Name: "workorder-after-minutes", BodyName: "workorderAfterMinutes", Description: "Minutes after alert opens before creating a work order (1-10080)", Type: "int"},
+		{Name: "workorder-on-automation-failure", BodyName: "workorderOnAutomationFailure", Description: "Create a work order if the automation fails (requires --automation-guid)", Type: "bool"},
 		{Name: "automation-guid", BodyName: "automationGuid", Description: "Automation GUID to run (needs Automation.Update)", Type: "non-empty-uuid"},
 		{Name: "actor-user-guid", BodyName: "actorUserGuid", Description: "Your own user GUID; a rule acts only as the person who saves it or the one already stored (default: you on create, unchanged on update)", Type: "non-empty-uuid"},
 		{Name: "on-resolve", BodyName: "onResolve", Description: "What happens to the work order when the alert resolves (default comment)", Type: "string", AllowedValues: []string{"none", "comment", "completeIfUntouched"}},
@@ -49,6 +51,17 @@ func itRuleFlags() []FlagDef {
 		{Name: "active", BodyName: "isActive", Description: "Whether the rule is on (default true)", Type: "bool"},
 		{Name: "priority", Description: "Order rules are tried in, lowest first (1-10000, default 100)", Type: "int"},
 		{Name: "stop-after-match", BodyName: "stopAfterMatch", Description: "Skip later rules once this one matches (default true)", Type: "bool"},
+	}
+}
+
+func itToWorkorderFlags() []FlagDef {
+	return []FlagDef{
+		{Name: "workorder-template-guid", BodyName: "workorderTemplateGuid", Description: "Approved work order template GUID", Type: "non-empty-uuid"},
+		{Name: "existing-workorder-guid", BodyName: "existingWorkorderGuid", Description: "Link to an existing work order GUID instead of creating one", Type: "non-empty-uuid"},
+		{Name: "knowledge-article-guid", BodyName: "knowledgeArticleGuid", Description: "Knowledge article GUID to link", Type: "non-empty-uuid"},
+		{Name: "additional-alert-guid", BodyName: "additionalAlertGuids", Description: "Additional alert GUID to include, repeatable up to 200", Type: "stringSlice", MaxItems: 200},
+		{Name: "attempted-steps", BodyName: "attemptedSteps", Description: "Attempted troubleshooting steps (max 2000 characters)", Type: "string"},
+		{Name: "request-only", BodyName: "requestOnly", Description: "Send an inbox work order request only (cannot be combined with create or link options)", Type: "bool"},
 	}
 }
 
@@ -60,13 +73,35 @@ func init() {
 		// Routes mirror the IT Management controllers. Without explicit paths every action fell back
 		// to GET /api/itmanagement, which is not a route, so each command answered 404.
 		APIPath: "/api/itmanagement",
-		Actions: append([]Action{
+		Actions: append(append([]Action{
+			{Group: "channel", Name: "list", Description: "List servers with the latest reading and its source", ToolName: "UteamupITManagementChannelList", HTTPMethod: "GET", RESTPath: "channels"},
+			{Group: "channel", Name: "show", Description: "Read software, status and updates on a server", ToolName: "UteamupITManagementChannelShow", HTTPMethod: "GET", RESTPath: "channels/{serverGuid}",
+				Args: []ArgDef{{Name: "server-guid", BodyName: "serverGuid", Description: "Server GUID from it channel list", Type: "non-empty-uuid", Required: true}}},
+			{Group: "channel", Name: "coverage", Description: "Count reachable servers and gaps", ToolName: "UteamupITManagementChannelCoverage", HTTPMethod: "GET", RESTPath: "channels/coverage"},
 			{
 				Name:        "dashboard",
 				Description: "Show connection health, open alerts by severity, servers, patching and unmapped resources",
 				ToolName:    "UteamupITManagementDashboard",
 				HTTPMethod:  "GET",
 				RESTPath:    "dashboard",
+			},
+			{
+				Name:        "clocks",
+				Description: "List latest 100 security incident clocks (read-only)",
+				ToolName:    "uteamup_it_management_incident_clocks_list",
+				HTTPMethod:  "GET",
+				RESTPath:    "security/clocks",
+			},
+			{
+				Name:            "incident-clock",
+				Description:     "Get a security incident clock by incident GUID (read-only)",
+				ToolName:        "uteamup_it_management_incident_clock_get",
+				HTTPMethod:      "GET",
+				RESTPath:        "security/incidents/{incidentGuid}/clock",
+				RejectExtraArgs: true,
+				Args: []ArgDef{
+					{Name: "incidentGuid", Description: "Security incident public GUID", Required: true, Type: "non-empty-uuid"},
+				},
 			},
 			{
 				Name:        "alerts",
@@ -80,6 +115,8 @@ func init() {
 					{Name: "source", Description: "Source filter (for example securityAlert, heartbeat, networkFlow)", Type: "string"},
 					{Name: "asset-guid", BodyName: "assetGuid", Description: "Asset GUID filter", Type: "string"},
 					{Name: "rule-guid", BodyName: "ruleGuid", Description: "Rule GUID filter", Type: "string"},
+					{Name: "workorder-guid", BodyName: "workorderGuid", Description: "Only alerts linked to this work order", Type: "non-empty-uuid"},
+					{Name: "include-detected", BodyName: "includeDetected", Description: "With --workorder-guid, also include alerts detected on the work order", Type: "bool"},
 					{Name: "from", Description: "UTC range start (ISO-8601)", Type: "string"},
 					{Name: "to", Description: "UTC range end (ISO-8601)", Type: "string"},
 					{Name: "search", Description: "Title, resource or computer contains", Type: "string"},
@@ -123,6 +160,48 @@ func init() {
 				Flags: []FlagDef{
 					{Name: "reason", BodyName: "reasonCode", Description: "falsePositive, fixed, duplicate, plannedMaintenance, expected or other", Type: "string"},
 					{Name: "note", Description: "Optional note", Type: "string"},
+				},
+			},
+			{
+				Name:        "alert-to-workorder",
+				Description: "Create or link a work order from an IT alert, or send a work order request",
+				ToolName:    "UteamupITAlertToWorkorder",
+				HTTPMethod:  "POST",
+				RESTPath:    "alerts/{alertGuid}/create-workorder",
+				Args: []ArgDef{
+					{Name: "alert-guid", BodyName: "alertGuid", Description: "Alert GUID", Type: "non-empty-uuid", Required: true},
+				},
+				Flags: itToWorkorderFlags(),
+			},
+			{
+				Name:        "alert-workorder-preview",
+				Description: "Preview the work order fields for an IT alert",
+				ToolName:    "UteamupITWorkorderPreview",
+				HTTPMethod:  "GET",
+				RESTPath:    "alerts/{alertGuid}/workorder-preview",
+				Args: []ArgDef{
+					{Name: "alert-guid", BodyName: "alertGuid", Description: "Alert GUID", Type: "non-empty-uuid", Required: true},
+				},
+			},
+			{
+				Name:        "problem-to-workorder",
+				Description: "Create or link a work order from an IT problem, or send a work order request",
+				ToolName:    "UteamupITProblemToWorkorder",
+				HTTPMethod:  "POST",
+				RESTPath:    "problems/{problemGuid}/create-workorder",
+				Args: []ArgDef{
+					{Name: "problem-guid", BodyName: "problemGuid", Description: "Problem GUID", Type: "non-empty-uuid", Required: true},
+				},
+				Flags: itToWorkorderFlags(),
+			},
+			{
+				Name:        "problem-workorder-preview",
+				Description: "Preview the work order fields for an IT problem",
+				ToolName:    "UteamupITProblemWorkorderPreview",
+				HTTPMethod:  "GET",
+				RESTPath:    "problems/{problemGuid}/workorder-preview",
+				Args: []ArgDef{
+					{Name: "problem-guid", BodyName: "problemGuid", Description: "Problem GUID", Type: "non-empty-uuid", Required: true},
 				},
 			},
 			{
@@ -273,6 +352,11 @@ func init() {
 					{Name: "max-nodes", BodyName: "maxNodes", Description: "Node cap applied after scoping (10-2000)", Type: "int", Default: 300},
 				},
 			},
+			itMapShowAction(),
+			itMapLinksAction(),
+			itMapImpactAction(),
+			itMapConfirmAction(),
+			itMapRejectAction(),
 			{
 				Name:        "flows",
 				Description: "List network flows over a window, optionally for one asset",
@@ -306,6 +390,50 @@ func init() {
 					{Name: "limit", BodyName: "rowLimit", Description: "Maximum rows (1-500)", Type: "int", Default: 200},
 				},
 			},
-		}, itAutopilotActions()...),
+			{
+				Group:       "server",
+				Name:        "list",
+				Description: "List monitored servers with machine kind, heartbeat state and missing patches",
+				ToolName:    "UteamupITManagementServersList",
+				HTTPMethod:  "GET",
+				RESTPath:    "servers",
+				Flags: []FlagDef{
+					{Name: "connection-guid", BodyName: "connectionGuid", Description: "Only servers from this connection GUID", Type: "non-empty-uuid"},
+				},
+			},
+			{
+				Group:       "server",
+				Name:        "show",
+				Description: "Show one server's latest CPU, memory, disk and service readings; null means unavailable, not healthy",
+				ToolName:    "UteamupITManagementServerHealth",
+				MCPOnly:     true,
+				Args:        []ArgDef{{Name: "name", Description: "Server or computer name; use --resource-guid when several servers share it", Type: "string"}},
+				Flags: []FlagDef{
+					{Name: "resource-guid", BodyName: "resourceGuid", Description: "Server resource GUID from server list; wins over the name", Type: "non-empty-uuid"},
+				},
+			},
+			{
+				Group:       "server",
+				Name:        "disks",
+				Description: "List one server's disks with used space and the estimated date each is full",
+				ToolName:    "UteamupITManagementServerDisks",
+				MCPOnly:     true,
+				Args:        []ArgDef{{Name: "name", Description: "Server or computer name; use --resource-guid when several servers share it", Type: "string"}},
+				Flags: []FlagDef{
+					{Name: "resource-guid", BodyName: "resourceGuid", Description: "Server resource GUID from server list; wins over the name", Type: "non-empty-uuid"},
+				},
+			},
+			{
+				Group:       "server",
+				Name:        "services",
+				Description: "List one server's service states, failing and important ones first (read only)",
+				ToolName:    "UteamupITManagementServerServices",
+				MCPOnly:     true,
+				Args:        []ArgDef{{Name: "name", Description: "Server or computer name; use --resource-guid when several servers share it", Type: "string"}},
+				Flags: []FlagDef{
+					{Name: "resource-guid", BodyName: "resourceGuid", Description: "Server resource GUID from server list; wins over the name", Type: "non-empty-uuid"},
+				},
+			},
+		}, itConnectActions()...), itAutopilotActions()...),
 	})
 }

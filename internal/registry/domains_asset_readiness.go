@@ -17,5 +17,5 @@ func init() {
 		}
 		actions = append(actions, action)
 	}
-	Register(&Domain{Name: "asset-readiness", Description: "Manage operational holds and damage cases", Actions: actions})
+	Register(&Domain{Name: "asset-readiness", Description: "Manage operational holds and damage cases. A person releases a hold, and a safety hold needs Asset.ReleaseHold", Actions: actions})
 }

@@ -639,6 +639,10 @@ func TestWorkorderDomainAliases(t *testing.T) {
 func TestDomainToolNames(t *testing.T) {
 	for _, d := range DefaultRegistry.Domains() {
 		for _, a := range d.Actions {
+			// This read has a REST route and no MCP tool.
+			if d.Name == "iot" && a.Name == "alert-by-workorder" {
+				continue
+			}
 			if a.ToolName == "" {
 				t.Errorf("domain %s action %s has empty ToolName", d.Name, a.Name)
 			}
