@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -150,9 +151,12 @@ type Action struct {
 	Group string
 	// SensitiveBodyFields redacts root JSON fields in diagnostics without changing request bytes.
 	SensitiveBodyFields []string
-	Name                string
-	Description         string
-	ToolName            string // MCP tool name, e.g. "UteamupAssetList"
+	// FormatHuman renders the default output. JSON and YAML always keep the server response, and
+	// an error falls back to the generic table.
+	FormatHuman func(json.RawMessage) (string, error)
+	Name        string
+	Description string
+	ToolName    string // MCP tool name, e.g. "UteamupAssetList"
 	// MCPOnly routes the action through the authenticated JSON-RPC tools/call
 	// transport. Use it only when the backend intentionally exposes no REST
 	// adapter for the governed tool.
@@ -161,6 +165,22 @@ type Action struct {
 	// calls ToolName over MCP instead and may only receive a link for a person to follow.
 	// Any other session is refused before a request.
 	PersonDecision bool
+	// APIKeyTool sends the action to ToolName over MCP for API-key sessions and to
+	// its REST route for signed-in people. Use it when the REST route refuses keys
+	// and both transports take the same argument names.
+	APIKeyTool bool
+	// TopLevel registers the action directly under the root command instead of
+	// under its domain, for example "ut why".
+	TopLevel bool
+	// PrepareArgs checks the arguments and returns the shape the server expects.
+	// It runs before anything is sent.
+	PrepareArgs func(map[string]any) (map[string]any, error)
+	// CheckResult rejects an answer that does not confirm what was asked. It gets
+	// the arguments as they were before route values were removed.
+	CheckResult func(args map[string]any, result json.RawMessage) error
+	// FailureHint leads the error when the call fails or its answer is rejected.
+	// Use it on writes whose outcome must be read again before another attempt.
+	FailureHint string
 	// RESTBasePath overrides the domain API path for a single action. Use it
 	// when one domain action is intentionally served by a cross-domain adapter.
 	RESTBasePath string
@@ -224,6 +244,12 @@ type Action struct {
 	// DisableResponseExport prevents the profile-level JSON export feature
 	// from persisting secret-bearing responses such as transfer challenges.
 	DisableResponseExport bool
+	// SecretResponseField names a one-time secret in the response. It is saved to the new
+	// owner-only file named by the required SecretOutputFlag and never printed.
+	SecretResponseField string
+	SecretOutputFlag    string
+	// shapeResult rewrites a successful response before it is exported or printed.
+	shapeResult func(json.RawMessage) (json.RawMessage, error)
 	// PollWaitFlag names a LocalOnly boolean flag that turns an action which queues
 	// background work into a blocking one. After the action's own call returns, the CLI
 	// re-reads the queued record until PollStatusField holds one of
@@ -235,6 +261,10 @@ type Action struct {
 	PollIdentifierField  string
 	PollStatusField      string
 	PollTerminalStatuses []string
+	// TableView writes the default table output for a response that generic rows cannot
+	// show, such as a graph. JSON and YAML still print the whole response. args holds the
+	// request values by body name.
+	TableView func(w io.Writer, response json.RawMessage, args map[string]any) error
 }
 
 // Domain represents an entity domain with its available actions.
@@ -275,6 +305,11 @@ func (r *Registry) BuildCommands(apiClientFactory APIClientFactory, logger *logg
 	var commands []*cobra.Command
 	for _, domain := range r.domains {
 		commands = append(commands, buildDomainCommand(domain, apiClientFactory, logger, outputFormat, export))
+		for _, action := range domain.Actions {
+			if action.TopLevel {
+				commands = append(commands, buildActionCommand(domain, action, apiClientFactory, logger, outputFormat, export))
+			}
+		}
 	}
 	return commands
 }
@@ -288,6 +323,9 @@ func buildDomainCommand(domain *Domain, apiClientFactory APIClientFactory, logge
 
 	groups := map[string]*cobra.Command{}
 	for _, action := range domain.Actions {
+		if action.TopLevel {
+			continue
+		}
 		parent := cmd
 		if action.Group != "" {
 			if groups[action.Group] == nil {
@@ -404,6 +442,10 @@ func buildActionCommand(domain *Domain, action Action, apiClientFactory APIClien
 		if flag.Required && !flag.Sensitive {
 			_ = cmd.MarkFlagRequired(flag.Name)
 		}
+	}
+
+	if domain.Name == "workorder" && action.Name == "create" {
+		addWorkorderPlanDryRun(cmd, domain, action, apiClientFactory, logger, outputFormat, export)
 	}
 
 	return cmd
@@ -525,6 +567,12 @@ func validateActionDefinition(action Action) error {
 			)
 		}
 	}
+	if action.SecretResponseField != "" || action.SecretOutputFlag != "" {
+		if action.SecretResponseField == "" || !action.DisableResponseExport ||
+			!declaresStringFlag(action.Flags, action.SecretOutputFlag) {
+			return fmt.Errorf("invalid action %s: a response secret needs an output flag and no response export", action.Name)
+		}
+	}
 	if action.UseDomainBasePath && action.RESTPath != "" {
 		return fmt.Errorf(
 			"invalid action %s: domain-base routing cannot use REST path overrides",
@@ -546,7 +594,7 @@ func validateActionDefinition(action Action) error {
 				)
 			}
 		}
-		if flag.LocalOnly && ((flag.Type != "bool" && !isEvidencePath(action, flag)) || flag.BodyName != "" ||
+		if flag.LocalOnly && ((flag.Type != "bool" && flag.Name != planPreviewFlag && !isEvidencePath(action, flag)) || flag.BodyName != "" ||
 			flag.HeaderName != "" || flag.QueryName != "" || flag.JSONFile ||
 			flag.RootJSONObjectFile || flag.UploadFile || flag.MirrorHeaderInBody ||
 			flag.StrongETag) {
@@ -739,7 +787,7 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 			}
 			continue
 		}
-		if flag.LocalOnly {
+		if flag.LocalOnly || flag.Name == action.SecretOutputFlag {
 			continue
 		}
 		if flag.Type == "decimal" {
@@ -908,6 +956,9 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 	if err := prepareCalendarMove(action, toolArgs); err != nil {
 		return err
 	}
+	if err := prepareFailureHistory(action, toolArgs, queryParams, cmd.Flags().Changed("dry-run"), time.Now()); err != nil {
+		return err
+	}
 	if err := validateSisterQuery(action, toolArgs, queryParams); err != nil {
 		return err
 	}
@@ -931,6 +982,15 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 		return err
 	}
 	if err := validateWorkorderVisitAction(action, toolArgs); err != nil {
+		return err
+	}
+	if err := prepareSBOMAffected(action, toolArgs); err != nil {
+		return err
+	}
+	if err := validateWorkorderWaitingAction(action, toolArgs, queryParams); err != nil {
+		return err
+	}
+	if err := validateWorkorderPackAction(action, toolArgs, queryParams); err != nil {
 		return err
 	}
 	if err := validateStockLotAction(action, toolArgs, queryParams); err != nil {
@@ -963,12 +1023,32 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 	if err := validateLocationNodeOriginal(action, toolArgs); err != nil {
 		return err
 	}
+	permitGUID := toolArgs["workPermitGuid"]
+	if err := confirmPermitRevoke(cmd, action, toolArgs); err != nil {
+		return err
+	}
+
+	if action.PrepareArgs != nil {
+		prepared, prepareErr := action.PrepareArgs(toolArgs)
+		if prepareErr != nil {
+			return prepareErr
+		}
+		toolArgs = prepared
+	}
+	sentArgs := maps.Clone(toolArgs)
+
+	secretPath, err := responseSecretPath(cmd, action)
+	if err != nil {
+		return err
+	}
+
+	rosterAsset := fmt.Sprint(toolArgs["assetGuid"])
 
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 
 	var result json.RawMessage
-	var err error
+	viewArgs := toolArgs // the REST path below consumes some of toolArgs
 	if action.DownloadResponseBody {
 		if downloadOutputPath == "" {
 			downloadOutputPath, err = defaultResponseBodyPath(action, toolArgs, queryParams)
@@ -987,7 +1067,18 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 			return err
 		}
 	}
-	if action.MCPOnly || continueByPerson {
+	useTool := action.MCPOnly || continueByPerson
+	if action.APIKeyTool {
+		person, apiKey, sessionErr := apiClient.SessionPrincipal()
+		if sessionErr != nil {
+			return sessionErr
+		}
+		if !person && !apiKey {
+			return fmt.Errorf("sign in again with ut login before using %s", action.Name)
+		}
+		useTool = apiKey
+	}
+	if useTool {
 		if len(headers) > 0 || len(queryParams) > 0 || uploadPath != "" {
 			return fmt.Errorf("MCP-only action %s cannot use REST headers, query flags, or uploads", action.Name)
 		}
@@ -995,7 +1086,7 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 		logger.Debug("calling MCP tool %s with args %v", toolName, loggedArgsForAction(action, toolArgs))
 		result, err = apiClient.CallTool(ctx, toolName, toolArgs)
 		if err != nil {
-			return err
+			return withFailureHint(action, err)
 		}
 		if continueByPerson {
 			result, err = personContinuation(result, toolArgs["visitGuid"])
@@ -1011,6 +1102,7 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 		if err := validateRouteValues(action, toolArgs); err != nil {
 			return err
 		}
+		viewArgs = maps.Clone(toolArgs)
 		restPath, consumed := buildRESTPath(domain, action, toolArgs)
 		restPath = appendQueryParameters(restPath, queryParams)
 		for _, name := range consumed {
@@ -1060,10 +1152,29 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 			result, err = apiClient.CallRESTJSON(ctx, httpMethod, restPath, toolArgs, headers)
 		} else {
 			result, err = apiClient.CallREST(ctx, httpMethod, restPath, toolArgs, headers, action.Name)
+			err = explainPermitRevokeError(action, permitGUID, err)
 		}
 		if err != nil {
+			if isSafetyRoster(action) {
+				return rosterUnavailable(err)
+			}
+			return withFailureHint(action, explainReadinessError(action, err))
+		}
+	}
+	if action.CheckResult != nil {
+		if err := action.CheckResult(sentArgs, result); err != nil {
+			return withFailureHint(action, err)
+		}
+	}
+
+	if secretPath != "" {
+		if result, err = saveResponseSecret(action, secretPath, result); err != nil {
 			return err
 		}
+	}
+
+	if isSafetyRoster(action) {
+		return printMachineRoster(action, rosterAsset, output.ParseFormat(*outputFormat), result)
 	}
 
 	if bundle != nil {
@@ -1071,7 +1182,12 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 		if bundleErr != nil {
 			return bundleErr
 		}
-		summary, _ := json.Marshal(map[string]any{"path": bundle.output, "bytes": written, "reviewRequired": true, "submitted": false, "maturity": "Preview"})
+		var deadline any
+		if bundle.deadline != "" {
+			deadline = bundle.deadline
+		}
+		summary, _ := json.Marshal(map[string]any{"path": bundle.output, "bytes": written, "reviewRequired": true, "submitted": false, "maturity": "Preview",
+			"claimDeadlineKnown": bundle.deadline != "", "claimDeadline": deadline})
 		return output.Print(output.ParseFormat(*outputFormat), summary)
 	}
 
@@ -1122,6 +1238,19 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 		return output.Print(output.ParseFormat(*outputFormat), summary)
 	}
 
+	if action.ToolName == "UteamupWorkorderComplete" && toolArgs["resolveLinkedAlert"] == true {
+		reportLinkedAlert(ctx, cmd.ErrOrStderr(), apiClient, args[0])
+	}
+	if action.shapeResult != nil {
+		if result, err = action.shapeResult(result); err != nil {
+			return err
+		}
+	}
+
+	if err := checkPermitResult(cmd, action, result); err != nil {
+		return err
+	}
+
 	// Export JSON to file if enabled
 	if export != nil && export.Enabled && result != nil && !action.DisableResponseExport {
 		if exportErr := exportJSON(export, domain.Name, action.Name, result, logger); exportErr != nil {
@@ -1133,7 +1262,26 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 	if action.ToolName == visitCreateTool {
 		result = presentVisitInvitation(cmd.ErrOrStderr(), format, result)
 	}
-	return output.Print(format, result)
+	if format == output.FormatTable && action.FormatHuman != nil {
+		if text, formatErr := action.FormatHuman(result); formatErr == nil {
+			fmt.Print(text)
+			return nil
+		}
+	}
+	if action.TableView != nil && format == output.FormatTable {
+		return action.TableView(cmd.OutOrStdout(), result, viewArgs)
+	}
+	if err := printActionResult(action, format, presentWaitingRows(action, format, result)); err != nil || format != output.FormatTable {
+		return err
+	}
+	return printFilingDeadlines(os.Stdout, action, result)
+}
+
+func withFailureHint(action Action, err error) error {
+	if action.FailureHint == "" {
+		return err
+	}
+	return fmt.Errorf("%s: %w", action.FailureHint, err)
 }
 
 // pollWaitInterval and pollWaitTimeout bound a --wait run. The interval is long enough
