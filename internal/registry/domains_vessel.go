@@ -110,7 +110,7 @@ func init() {
 			Name: "return", Description: "Preview: send back changes made aboard, 50 at a time, and close the pack with --final. Safe to repeat with the same file (EdgeConnector.Operate)",
 			ToolName: "VesselPackReturn", HTTPMethod: "POST", RESTPath: "{packGuid}/return", Args: pack, HumanOnly: true, MinimumTimeout: vesselPackTimeout,
 			Flags: []FlagDef{
-				{Name: "operations-file", BodyName: "operations", Description: "JSON file with a list of changes in the order they were made (at most 5000). Keep each operationGuid on every retry and upload photos as documents first", Type: "string", JSONFile: true},
+				{Name: "operations-file", BodyName: "operations", Description: "JSON file with a list of changes in the order they were made (at most 5000). Give each change its own new random operationGuid, keep it on every retry, and upload photos as documents first", Type: "string", JSONFile: true},
 				{Name: "final", BodyName: "final", Description: "Close the pack and unlock the work ashore; needs --declared-operation-count", Type: "bool"},
 				{Name: "declared-operation-count", BodyName: "declaredOperationCount", Description: "With --final: how many changes the ship holds in total", Type: "int"},
 				{Name: "accept-unapplied", BodyName: "acceptUnappliedOperationGuids", Description: "With --final: operation GUID you reviewed and accept will not be entered; repeat or separate with commas", Type: "stringSlice", MaxItems: vesselPackMaxOperations},
@@ -183,6 +183,10 @@ func sendVesselPackCreate(cmd *cobra.Command, body map[string]any, send requestS
 				if containsExact(vesselDepartureOff, code) {
 					// The last answer said the work was locked, so it is no longer worth showing.
 					return nil, fmt.Errorf("there is no departure and it holds no work; correct the cause and start again with a new --operation-guid: %w", err)
+				}
+				if code == keyReusedCode {
+					return last, fmt.Errorf("--operation-guid %s already belongs to a departure with other values or by another person, so this request confirms nothing. "+
+						"Find that departure with vessel pack list. Repeat its original values to continue it; only a different departure needs a new --operation-guid: %w", body["operationGuid"], err)
 				}
 				if last == nil && code == "vessel-pack.changed" {
 					return nil, fmt.Errorf("someone ashore is probably saving this work, and this request locked nothing; try again shortly with --operation-guid %s and the same values: %w", body["operationGuid"], err)
@@ -330,8 +334,59 @@ func checkVesselOperation(value any) (string, error) {
 }
 
 type vesselOperationState struct {
-	OperationGUID string `json:"operationGuid"`
-	State         string `json:"state"`
+	OperationGUID string  `json:"operationGuid"`
+	State         string  `json:"state"`
+	Code          *string `json:"code"`
+}
+
+// keyReusedCode means that an operation GUID belongs to another request. As a 409 it refuses the
+// whole request; on one change in a receipt the server kept that change for a person. Neither
+// confirms that anything was entered, and sending it again never helps.
+const keyReusedCode = "idempotency.key-reused"
+
+// errVesselReceipt marks an answer that does not match what was sent. It confirms nothing.
+var errVesselReceipt = errors.New("the server's answer does not match what was sent")
+
+// checkVesselReceipt compares a receipt with its batch, whatever order the server answers in.
+func checkVesselReceipt(packGUID string, operations []any, receipt map[string]json.RawMessage, states []vesselOperationState) error {
+	var answered string
+	if json.Unmarshal(receipt["packGuid"], &answered) != nil || !strings.EqualFold(answered, packGUID) {
+		return fmt.Errorf("%w: it is for another pack", errVesselReceipt)
+	}
+	waiting := make(map[string]bool, len(operations))
+	for _, operation := range operations {
+		fields, _ := operation.(map[string]any)
+		guid, _ := fields["operationGuid"].(string)
+		waiting[strings.ToLower(guid)] = true
+	}
+	for _, state := range states {
+		guid := strings.ToLower(state.OperationGUID)
+		if !waiting[guid] {
+			return fmt.Errorf("%w: it names a change twice or one that was not sent", errVesselReceipt)
+		}
+		delete(waiting, guid)
+		if !containsExact([]string{"Applying", "Applied", "NeedsReview", "AcceptedUnapplied"}, state.State) {
+			return fmt.Errorf("%w: it has an unknown state", errVesselReceipt)
+		}
+	}
+	if len(waiting) > 0 {
+		return fmt.Errorf("%w: %d of %d changes are missing from it", errVesselReceipt, len(waiting), len(operations))
+	}
+	return nil
+}
+
+// vesselBatchError says what to do about a batch that is not confirmed.
+func vesselBatchError(err error, first, last, total int, packGUID string) error {
+	var refusal *clierrors.APIError
+	switch {
+	case errors.As(err, &refusal) && apiErrorCode(refusal) == keyReusedCode:
+		return fmt.Errorf("changes %d to %d of %d were refused together and none of them was entered by this request: an operationGuid among them already belongs to other content or another pack. "+
+			"Sending the same file again does not help. Compare the file with vessel pack receipt %s. If a change was edited after it was sent, put its original content back. "+
+			"Only a change that was never entered may get a new random operationGuid. The pack was not closed: %w", first, last, total, packGUID, err)
+	case errors.Is(err, errVesselReceipt):
+		return fmt.Errorf("changes %d to %d of %d are not confirmed and the pack was not closed; check vessel pack receipt %s before you continue: %w", first, last, total, packGUID, err)
+	}
+	return fmt.Errorf("changes %d to %d of %d are not confirmed; run the same command again with the same file: %w", first, last, total, err)
 }
 
 // sendVesselPackReturn sends the changes in order and closes the pack only when every one is settled.
@@ -339,6 +394,7 @@ type vesselOperationState struct {
 func sendVesselPackReturn(cmd *cobra.Command, body map[string]any, send requestSender) (json.RawMessage, error) {
 	operations, _ := body["operations"].([]any)
 	final, _ := body["final"].(bool)
+	packGUID := cmd.Flags().Arg(0)
 	accepted := map[string]bool{}
 	guids, _ := body["acceptUnappliedOperationGuids"].([]string)
 	for _, guid := range guids {
@@ -355,23 +411,27 @@ func sendVesselPackReturn(cmd *cobra.Command, body map[string]any, send requestS
 		data, _ := json.Marshal(receipt)
 		return data
 	}
-	review, unsettled := 0, 0
+	review, reused, unsettled := 0, 0, 0
 	for start := 0; start < len(operations); start += vesselPackBatchSize {
 		end := min(start+vesselPackBatchSize, len(operations))
-		next, batch, states, err := sendVesselBatch(operations[start:end], send)
+		next, batch, states, err := sendVesselBatch(packGUID, operations[start:end], send)
 		if next != nil {
 			receipt = next
 			results = append(results, batch...)
 		}
 		if err != nil {
-			return merged(), fmt.Errorf("changes %d to %d of %d are not confirmed; run the same command again with the same file: %w", start+1, end, len(operations), err)
+			return merged(), vesselBatchError(err, start+1, end, len(operations), packGUID)
 		}
 		for _, state := range states {
 			switch {
 			case state.State == "Applying":
 				unsettled++
 			case state.State == "NeedsReview" && !accepted[strings.ToLower(state.OperationGUID)]:
-				review++
+				if state.Code != nil && *state.Code == keyReusedCode {
+					reused++
+				} else {
+					review++
+				}
 			}
 		}
 		if len(operations) > vesselPackBatchSize {
@@ -384,6 +444,14 @@ func sendVesselPackReturn(cmd *cobra.Command, body map[string]any, send requestS
 	}
 	if unsettled > 0 {
 		return merged(), fmt.Errorf("%d changes are still being entered; run the same command again with the same file.%s", unsettled, closing)
+	}
+	if reused > 0 {
+		others := ""
+		if review > 0 {
+			others = fmt.Sprintf(" %d other changes also need a person.", review)
+		}
+		return merged(), fmt.Errorf("%d changes were kept but not entered, because their operationGuid already belongs to another request (%s). Sending them again does not help. "+
+			"A person must check each one, enter it by hand if it is missing, and then name it with --accept-unapplied.%s%s", reused, keyReusedCode, others, closing)
 	}
 	if review > 0 {
 		return merged(), fmt.Errorf("%d changes need a person. Fix the cause and send the same file again, or enter them by hand and name each one with --accept-unapplied.%s", review, closing)
@@ -399,15 +467,23 @@ func sendVesselPackReturn(cmd *cobra.Command, body map[string]any, send requestS
 	if err != nil {
 		return merged(), fmt.Errorf("the pack is not confirmed closed: %w", err)
 	}
-	receipt = nil
-	if err := json.Unmarshal(closed, &receipt); err != nil {
-		return nil, fmt.Errorf("reading the receipt: %w", err)
+	var last map[string]json.RawMessage
+	var answer struct {
+		PackGUID string `json:"packGuid"`
+		State    string `json:"state"`
+		Count    *int   `json:"operationCount"`
 	}
+	if json.Unmarshal(closed, &last) != nil || json.Unmarshal(closed, &answer) != nil ||
+		!strings.EqualFold(answer.PackGUID, packGUID) || answer.State != "Returned" ||
+		answer.Count == nil || fmt.Sprint(*answer.Count) != fmt.Sprint(body["declaredOperationCount"]) {
+		return merged(), fmt.Errorf("the pack is not confirmed closed; check vessel pack receipt %s: %w", packGUID, errVesselReceipt)
+	}
+	receipt = last
 	return merged(), nil
 }
 
 // sendVesselBatch repeats one batch while the connection fails or the server has not settled it.
-func sendVesselBatch(operations []any, send requestSender) (map[string]json.RawMessage, []json.RawMessage, []vesselOperationState, error) {
+func sendVesselBatch(packGUID string, operations []any, send requestSender) (map[string]json.RawMessage, []json.RawMessage, []vesselOperationState, error) {
 	for attempt := 1; ; attempt++ {
 		data, err := repeatVesselRequest(map[string]any{"operations": operations, "final": false}, send)
 		if err != nil {
@@ -416,17 +492,12 @@ func sendVesselBatch(operations []any, send requestSender) (map[string]json.RawM
 		var receipt map[string]json.RawMessage
 		var results []json.RawMessage
 		var states []vesselOperationState
-		if err := json.Unmarshal(data, &receipt); err != nil {
-			return nil, nil, nil, fmt.Errorf("reading the receipt: %w", err)
+		if json.Unmarshal(data, &receipt) != nil || json.Unmarshal(receipt["operations"], &results) != nil || json.Unmarshal(receipt["operations"], &states) != nil {
+			return nil, nil, nil, fmt.Errorf("%w: it cannot be read", errVesselReceipt)
 		}
-		if err := json.Unmarshal(receipt["operations"], &results); err != nil {
-			return nil, nil, nil, fmt.Errorf("reading the receipt: %w", err)
-		}
-		if err := json.Unmarshal(receipt["operations"], &states); err != nil {
-			return nil, nil, nil, fmt.Errorf("reading the receipt: %w", err)
-		}
-		if len(states) != len(operations) {
-			return receipt, results, states, fmt.Errorf("the receipt covers %d of %d changes", len(states), len(operations))
+		// A wrong receipt is not passed on: it must not look like a result.
+		if err := checkVesselReceipt(packGUID, operations, receipt, states); err != nil {
+			return nil, nil, nil, err
 		}
 		settled := true
 		for _, state := range states {

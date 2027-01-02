@@ -707,7 +707,16 @@ Release a pack that is `Preparing` and cannot be finished, or let the server can
 Upload photos as documents first. `return` sends 50 changes at a time and is safe to repeat
 with the same file. `--final` closes the pack only when every change is settled. A change
 marked `NeedsReview` stays open until you correct the cause or name it with
-`--accept-unapplied`. Only a signed-in person can use the commands that change a pack.
+`--accept-unapplied`. The command closes the pack only when the receipt matches every change
+it sent.
+
+Give every change its own new random `operationGuid`, never one from another queue, and keep it
+on every retry. `idempotency.key-reused` means that the GUID already belongs to another request.
+Nothing was entered, and sending it again does not help. Check `receipt` first: a new GUID for a
+change that was already entered would enter it twice. The CLI never changes a GUID or accepts a
+skipped change by itself.
+
+Only a signed-in person can use the commands that change a pack.
 
 ```sh
 ut association leak-propose <alertGuid> --place "Basement"
