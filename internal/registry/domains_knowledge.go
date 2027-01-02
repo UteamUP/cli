@@ -66,7 +66,8 @@ func init() {
 			{Name: "search-misses", Description: "Preview: show up to 50 topics with no Knowledge results over 30 UTC days (requires Analytics.View and KnowledgeArticle.View)",
 				ToolName: "UteamupKnowledgeArticleSearchMisses", HTTPMethod: "GET", RESTPath: "search-misses", RejectExtraArgs: true},
 			{Name: "search", Description: "Search articles", ToolName: "UteamupKnowledgeArticleSearch", HTTPMethod: "POST", RESTPath: "search",
-				Args: queryArg(), Flags: knowledgeSearchPageFlags()},
+				Args: queryArg(), Flags: append(knowledgeSearchPageFlags(),
+					FlagDef{Name: "help-only", Description: "Show up to three published articles with links", Type: "bool", BodyName: "helpOnly"})},
 			{Name: "linked", Description: "List articles linked to an entity (valid entityTypes: " + knowledgeEntityTypes + ")",
 				ToolName: "UteamupKnowledgeArticleGetLinked", HTTPMethod: "GET", RESTPath: "linked/{entityType}/{entityGuid}",
 				Args: []ArgDef{

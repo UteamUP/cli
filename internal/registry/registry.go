@@ -63,6 +63,9 @@ type FlagDef struct {
 	// Sensitive keeps the value available to the outgoing request while
 	// replacing it with [REDACTED] in diagnostic argument/header logs.
 	Sensitive bool
+	// Hidden leaves the flag itself out of the help text. Use it with Sensitive,
+	// where only the generated -file and -stdin inputs are ever accepted.
+	Hidden bool
 	// BodyName overrides the JSON body field name when the flag value is sent
 	// in a POST/PUT/PATCH body. Default is camelCase(Name). Use this when the
 	// CLI flag name and the backend DTO field name diverge — e.g. CLI flag
@@ -240,6 +243,13 @@ type Action struct {
 	// DisableResponseExport prevents the profile-level JSON export feature
 	// from persisting secret-bearing responses such as transfer challenges.
 	DisableResponseExport bool
+	// MaskedURLFields names root response fields holding an address that works
+	// as a credential. Everything after the host is hidden in every output
+	// format and in the profile JSON export.
+	MaskedURLFields []string
+	// PrintTable replaces the generic table when the response has parts that
+	// the generic one would drop. JSON and YAML output are not affected.
+	PrintTable func(json.RawMessage) error
 	// SecretResponseField names a one-time secret in the response. It is saved to the new
 	// owner-only file named by the required SecretOutputFlag and never printed.
 	SecretResponseField string
@@ -461,6 +471,9 @@ func buildActionCommand(domain *Domain, action Action, apiClientFactory APIClien
 			cmd.Flags().String(flag.Name+"-file", "", "Owner-only input file for "+flag.Name)
 			cmd.Flags().Bool(flag.Name+"-stdin", false, "Read "+flag.Name+" from stdin")
 		}
+		if flag.Hidden {
+			_ = cmd.Flags().MarkHidden(flag.Name)
+		}
 		if flag.Required && !flag.Sensitive {
 			_ = cmd.MarkFlagRequired(flag.Name)
 		}
@@ -516,6 +529,9 @@ func validateActionInput(cmd *cobra.Command, args []string, action Action) error
 		return err
 	}
 	if err := validateBugsAndFeaturesStatusChange(cmd, args, action); err != nil {
+		return err
+	}
+	if err := validateWorkorderHandover(cmd, action); err != nil {
 		return err
 	}
 	if _, err := exactDecimalFlags(cmd, action); err != nil {
@@ -978,6 +994,9 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 	if err := prepareCalendarMove(action, toolArgs); err != nil {
 		return err
 	}
+	if err := prepareWebhookCreate(domain, action, toolArgs); err != nil {
+		return err
+	}
 	if err := prepareFailureHistory(action, toolArgs, queryParams, cmd.Flags().Changed("dry-run"), time.Now()); err != nil {
 		return err
 	}
@@ -1061,7 +1080,10 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 		return err
 	}
 
-	rosterAsset := fmt.Sprint(toolArgs["assetGuid"])
+	if err := validateSafetyNumbers(action, toolArgs, queryParams); err != nil {
+		return err
+	}
+	safety := safetyAnswerFor(action, toolArgs, queryParams)
 
 	if action.HumanOnly {
 		if apiKey, keyErr := apiClient.IsAPIKeySession(); keyErr != nil {
@@ -1083,6 +1105,10 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), requestTimeout)
 	defer cancel()
+
+	if err := confirmSafetyStop(ctx, cmd, action, toolArgs, headers, apiClient); err != nil {
+		return err
+	}
 
 	var result json.RawMessage
 	viewArgs := toolArgs // the REST path below consumes some of toolArgs
@@ -1204,8 +1230,8 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 			err = explainPermitRevokeError(action, permitGUID, err)
 		}
 		if err != nil {
-			if isSafetyRoster(action) {
-				return rosterUnavailable(err)
+			if safety != nil {
+				return safety.failed(err)
 			}
 			return withFailureHint(action, explainReadinessError(action, explainAPIError(action, err)))
 		}
@@ -1222,8 +1248,8 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 		}
 	}
 
-	if isSafetyRoster(action) {
-		return printMachineRoster(action, rosterAsset, output.ParseFormat(*outputFormat), result)
+	if safety != nil {
+		return safety.print(output.ParseFormat(*outputFormat), result)
 	}
 
 	if bundle != nil {
@@ -1287,6 +1313,12 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 		return output.Print(output.ParseFormat(*outputFormat), summary)
 	}
 
+	if len(action.MaskedURLFields) > 0 {
+		result, err = maskURLFields(result, action.MaskedURLFields)
+		if err != nil {
+			return err
+		}
+	}
 	if action.ToolName == "UteamupWorkorderComplete" && toolArgs["resolveLinkedAlert"] == true {
 		reportLinkedAlert(ctx, cmd.ErrOrStderr(), apiClient, args[0])
 	}
@@ -1315,6 +1347,9 @@ func executeAction(cmd *cobra.Command, args []string, domain *Domain, action Act
 	}
 
 	format := output.ParseFormat(*outputFormat)
+	if format == output.FormatTable && action.PrintTable != nil {
+		return action.PrintTable(result)
+	}
 	if format == output.FormatTable && action.FormatHuman != nil {
 		if text, formatErr := action.FormatHuman(result); formatErr == nil {
 			fmt.Print(text)

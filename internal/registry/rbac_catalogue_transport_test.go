@@ -184,6 +184,8 @@ func rbacReviewedInputs(toolName, guid string) map[string]string {
 		`","assetGuid":"` + guid + `","capturedAtUtc":"` + rbacRevision + `","wasRunning":true,"sourceSha256":"` +
 		fmt.Sprintf("%x", sha256.Sum256([]byte(rbacSilentClip()))) + `","confirmed":true}`
 	switch toolName {
+	case "UteamupWorkorderCloseoutDraft":
+		return map[string]string{"note": "Completed the inspection"}
 	case "UteamupAiCreditRequestAnswer":
 		return map[string]string{"other": "true"}
 	case "UteamupAssetRepairOptions":
