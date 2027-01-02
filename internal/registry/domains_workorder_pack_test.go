@@ -127,7 +127,7 @@ func TestFormatWorkorderPack(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		"Status:     Not ready", "Box code:   " + packTestOrder, "Part: Seal (2.50 missing)", "Next step: Receive the order",
+		"Planning:   Not ready (planning status only; does not authorize safety)", "Safety:     Unconfirmed", "Box code:   " + packTestOrder, "Part: Seal (2.50 missing)", "Next step: Receive the order",
 		"Owner:     Inventory", "Expected:  2027-01-05T00:00:00Z", "Source:    " + packTestUnit,
 		"- future", "Next step: askRobot", "Owner:     robot", "Next step: Open the work order", "Owner:     Not set",
 		"1 x Wrench, bin A-12 (tool, Serialized)", "Unit:       " + packTestUnit, "0.25 x Grease, no bin (chemical, Quantity)",
@@ -169,6 +169,60 @@ func TestPackStateOnlyConfirmsReadyWhenTheServerDoes(t *testing.T) {
 	} {
 		if got := packState(pack); got != want {
 			t.Errorf("%q: got %q, want %q", pack.State, got, want)
+		}
+	}
+}
+
+func TestPackSafetyStatus(t *testing.T) {
+	for status, want := range map[string]string{
+		"confirmed": "Confirmed",
+		"missing":   "Missing (not confirmed)",
+		"unknown":   "Unconfirmed",
+		"":          "Unconfirmed",
+		"pending":   "Unconfirmed (pending)",
+	} {
+		if got := packSafetyStatus(status); got != want {
+			t.Errorf("%q: got %q, want %q", status, got, want)
+		}
+	}
+
+	readyMissing := `{"workorderGuid":"` + packTestOrder + `","name":"Pump","state":"ready","safetyStatus":"missing","boxCode":"` + packTestOrder + `"}`
+	got, err := formatWorkorderPack(json.RawMessage(readyMissing))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"Planning:   Ready (planning status only; does not authorize safety)",
+		"Safety:     Missing (not confirmed)",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in\n%s", want, got)
+		}
+	}
+
+	readinessGot, err := formatWorkorderReadiness(json.RawMessage(`{"items":[` + readyMissing + `],"page":1,"pageSize":25,"totalCount":1}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(readinessGot, "Safety:     Missing (not confirmed)") {
+		t.Errorf("readiness missing safety status in\n%s", readinessGot)
+	}
+}
+
+func TestWorkorderStockIdempotencyKeyOptional(t *testing.T) {
+	for _, action := range []Action{stockWorkorderTake(), stockWorkorderReturn()} {
+		var found *FlagDef
+		for i := range action.Flags {
+			if action.Flags[i].Name == "idempotency-key" {
+				found = &action.Flags[i]
+				break
+			}
+		}
+		if found == nil {
+			t.Fatalf("%s: missing idempotency-key flag", action.Name)
+		}
+		if found.Required || found.HeaderName != "Idempotency-Key" || found.Type != "non-empty-uuid" {
+			t.Errorf("%s: unexpected idempotency-key flag %+v", action.Name, *found)
 		}
 	}
 }
