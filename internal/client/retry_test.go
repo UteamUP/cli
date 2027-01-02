@@ -80,3 +80,13 @@ func TestIsRetryable(t *testing.T) {
 		})
 	}
 }
+
+func TestLoggedCauseLeavesOutTheServerAnswer(t *testing.T) {
+	refused := fmt.Errorf("request: %w", clierrors.NewAPIError(403, "403 Forbidden", `{"message":"private absence reason"}`))
+	if got := loggedCause(refused); got != "HTTP 403" {
+		t.Errorf("loggedCause = %q, want only the status", got)
+	}
+	if got := loggedCause(fmt.Errorf("connection refused")); got != "connection refused" {
+		t.Errorf("loggedCause = %q, want the network error", got)
+	}
+}

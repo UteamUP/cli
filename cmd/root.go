@@ -125,6 +125,7 @@ func registerDomainCommands() {
 	clientFactory := func() (*client.APIClient, error) {
 		return newDomainAPIClient(logger, exportCfg)
 	}
+	rootCmd.AddCommand(newCheckCommand(clientFactory, &outputFormat))
 	rootCmd.AddCommand(newAskCommand(clientFactory, &outputFormat))
 	rootCmd.AddCommand(newInboxCommand(clientFactory, &outputFormat))
 	rootCmd.AddCommand(newSensorExportCmd(clientFactory))
