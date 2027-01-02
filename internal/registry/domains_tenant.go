@@ -149,7 +149,7 @@ func init() {
 			},
 			{
 				Name:        "transfer-ownership",
-				Description: "Make another member the tenant owner (only the current owner); in a household the previous owner stays a member",
+				Description: "Make another member the tenant owner (only the current owner); in a household the previous owner stays a member. Asks you to confirm it is you",
 				ToolName:    "UteamupTenantTransferOwnership",
 				HTTPMethod:  "POST",
 				RESTPath:    "{tenantGuid}/change-owner",
@@ -160,7 +160,7 @@ func init() {
 			},
 			{
 				Name:        "member-access-set",
-				Description: "End or reopen a current-tenant member's access, preserving roles and seats; refuses the owner and caller",
+				Description: "End or reopen a current-tenant member's access, preserving roles and seats; refuses the owner and caller. Asks you to confirm it is you",
 				ToolName:    "UteamupTenantMemberAccessSet",
 				HTTPMethod:  "PUT",
 				RESTPath:    "users/{userGuid}/access",

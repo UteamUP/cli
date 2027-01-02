@@ -2,8 +2,11 @@ package registry
 
 import (
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"time"
+
+	"github.com/uteamup/cli/internal/output"
 )
 
 func stockLastBuyAction() Action {
@@ -61,4 +64,17 @@ func validateStockDemandRequest(action Action, args map[string]any) error {
 		}
 	}
 	return nil
+}
+
+func printActionResult(action Action, format output.Format, result json.RawMessage) error {
+	switch action.ToolName {
+	case "UteamupStockGetDemand":
+		return output.PrintStockDemand(format, result)
+	case "UteamupStockDemandDraftsHuman":
+		return output.PrintStockDrafts(format, result)
+	case "UteamupStockGetDeliveryAnswers":
+		return output.PrintStockAnswers(format, result)
+	default:
+		return output.Print(format, result)
+	}
 }
