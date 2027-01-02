@@ -45,6 +45,17 @@ checksum:
   name_template: checksums.txt
   algorithm: sha256
 
+# Syft writes one CycloneDX SBOM next to each archive in direct (workstation) releases.
+# The GitHub Actions release has no Syft; its workflow attaches its own CycloneDX SBOM.
+sboms:
+  - id: archives
+    artifacts: archive
+    disable: '{{ isEnvSet "GITHUB_ACTIONS" }}'
+    cmd: syft
+    documents:
+      - "${artifact}.cdx.json"
+    args: ["$artifact", "--output", "cyclonedx-json=$document"]
+
 changelog:
   sort: asc
   filters:
