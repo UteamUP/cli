@@ -465,10 +465,13 @@ func TestAssociationLeakCommandsFollowTheBackendRoutes(t *testing.T) {
 	if err != nil || string(requests[0].Raw) != `{"title":null}` {
 		t.Errorf("empty proposal body = %q, %v", requests[0].Raw, err)
 	}
-	_, requests, err = runIceland(t, "login", "json", always(200, `{}`), "association", "leak-approve", testReportGUID, "--confirm", "--board-note", "Samþykkt", "--workorder-title", "Gera við leka")
+	_, requests, err = runIceland(t, "login", "json", always(200, `{}`), "association", "leak-approve", testReportGUID, "--confirm", "--board-note", "Samþykkt", "--workorder-title", "Gera við leka", "--primary-assignee-guid", testVesselGUID)
 	if err != nil || requests[0].Path != "/api/association/reports/"+testReportGUID+"/approve-leak-job" ||
-		!reflect.DeepEqual(requests[0].Body, map[string]any{"boardNote": "Samþykkt", "workorderTitle": "Gera við leka"}) {
+		!reflect.DeepEqual(requests[0].Body, map[string]any{"boardNote": "Samþykkt", "workorderTitle": "Gera við leka", "primaryAssigneeGuid": testVesselGUID}) {
 		t.Errorf("approve = %+v, %v", requests, err)
+	}
+	if _, _, err = runIceland(t, "login", "json", always(200, `{}`), "association", "leak-approve", testReportGUID, "--confirm", "--primary-assignee-guid", ""); err == nil {
+		t.Errorf("expected error for empty --primary-assignee-guid")
 	}
 	out, requests, err := runIceland(t, "login", "table", always(200, `{"reportGuid":"`+testReportGUID+`","progressStage":"approved_in_progress","workorderStatus":"InProgress"}`), "association", "leak-progress", testReportGUID)
 	if err != nil || requests[0].Method != "GET" || requests[0].Path != "/api/association/reports/"+testReportGUID+"/leak-progress" {
@@ -505,7 +508,7 @@ func TestIcelandHelpSaysPreviewAndLimits(t *testing.T) {
 		"vessel pack return":       {"Preview", "--operations-file", "--accept-unapplied"},
 		"vessel pack signed":       {"does not verify the signature"},
 		"vessel pack verify":       {"Preview", "before departure", "--output-dir", "photo"},
-		"association leak-approve": {"Preview", "never an API key or an AI", "--confirm"},
+		"association leak-approve": {"Preview", "never an API key or an AI", "WorkOrder.Create", "--primary-assignee-guid", "--confirm"},
 		"asset-import check":       {"Nothing is saved", "--file"},
 	} {
 		words := append(strings.Fields(args), "--help")

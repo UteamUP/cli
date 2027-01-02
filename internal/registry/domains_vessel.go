@@ -383,6 +383,8 @@ func vesselBatchError(err error, first, last, total int, packGUID string) error 
 		return fmt.Errorf("changes %d to %d of %d were refused together and none of them was entered by this request: an operationGuid among them already belongs to other content or another pack. "+
 			"Sending the same file again does not help. Compare the file with vessel pack receipt %s. If a change was edited after it was sent, put its original content back. "+
 			"Only a change that was never entered may get a new random operationGuid. The pack was not closed: %w", first, last, total, packGUID, err)
+	case errors.As(err, &refusal) && apiErrorCode(refusal) == "vessel-pack.closed":
+		return fmt.Errorf("changes %d to %d of %d were refused because the pack is already closed and unlocking may have occurred; do not send again—preserve your file and check vessel pack get %s and vessel pack receipt %s: %w", first, last, total, packGUID, packGUID, err)
 	case errors.Is(err, errVesselReceipt):
 		return fmt.Errorf("changes %d to %d of %d are not confirmed and the pack was not closed; check vessel pack receipt %s before you continue: %w", first, last, total, packGUID, err)
 	}
@@ -469,14 +471,25 @@ func sendVesselPackReturn(cmd *cobra.Command, body map[string]any, send requestS
 	}
 	var last map[string]json.RawMessage
 	var answer struct {
-		PackGUID string `json:"packGuid"`
-		State    string `json:"state"`
-		Count    *int   `json:"operationCount"`
+		PackGUID          string            `json:"packGuid"`
+		State             string            `json:"state"`
+		Count             *int              `json:"operationCount"`
+		Applied           *int              `json:"applied"`
+		AcceptedUnapplied *int              `json:"acceptedUnapplied"`
+		NeedsReview       *int              `json:"needsReview"`
+		Operations        []json.RawMessage `json:"operations"`
 	}
 	if json.Unmarshal(closed, &last) != nil || json.Unmarshal(closed, &answer) != nil ||
 		!strings.EqualFold(answer.PackGUID, packGUID) || answer.State != "Returned" ||
-		answer.Count == nil || fmt.Sprint(*answer.Count) != fmt.Sprint(body["declaredOperationCount"]) {
+		answer.Count == nil || *answer.Count < 0 || fmt.Sprint(*answer.Count) != fmt.Sprint(body["declaredOperationCount"]) ||
+		answer.Applied == nil || *answer.Applied < 0 ||
+		answer.AcceptedUnapplied == nil || *answer.AcceptedUnapplied < 0 ||
+		answer.NeedsReview == nil || *answer.NeedsReview != 0 ||
+		*answer.Applied+*answer.AcceptedUnapplied != *answer.Count {
 		return merged(), fmt.Errorf("the pack is not confirmed closed; check vessel pack receipt %s: %w", packGUID, errVesselReceipt)
+	}
+	if len(answer.Operations) > 0 {
+		return closed, nil
 	}
 	receipt = last
 	return merged(), nil

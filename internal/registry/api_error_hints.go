@@ -14,7 +14,7 @@ import (
 var apiErrorHints = map[string]string{
 	"workorder.at-sea":                    "the work order is aboard a ship and locked ashore until the pack is returned or released; see vessel pack get <packGuid>",
 	"vessel-pack.changed":                 "the pack or its work changed at the same time; try again shortly with the same values",
-	"vessel-pack.closed":                  "the pack is already returned, released or cancelled",
+	"vessel-pack.closed":                  "the pack is already returned, released or cancelled, and unlocking may have occurred; check vessel pack get <packGuid> and vessel pack receipt <packGuid>, preserve your file, and review any late changes manually",
 	"vessel-pack.cancelled":               "this departure was cancelled and nothing is locked; correct the work orders and start again with a new --operation-guid",
 	"vessel-pack.not-aboard":              "the pack is not signed yet, or it was cancelled",
 	"vessel-pack.timer-running":           "stop the running timer on the work orders before departure",
@@ -29,9 +29,9 @@ var apiErrorHints = map[string]string{
 	"vessel-pack.scope-too-large":         "the vessel covers too much equipment for a complete list; narrow its scope in the app",
 	"vessel-pack.crew-unknown":            "someone in --crew-user-guid is neither in the vessel's crew teams nor the person who took the pack",
 	"vessel-pack.signing-unavailable":     "the server has no signing key, so no pack can be signed and the ship must not depart with one; try again when an administrator has set it up",
-	"vessel-pack.operations-missing":      "the server does not hold the declared number of changes; send the remaining changes before --final",
+	"vessel-pack.operations-missing":      "the server count does not match the declared number of changes (it may be missing changes or have more); check vessel pack receipt <packGuid> and compare both sides before retrying",
 	"vessel-pack.operations-unsettled":    "some changes are still being entered; run the same command again",
-	"vessel-pack.review-required":         "some changes need a person; see vessel pack receipt, then name each one you accept with --accept-unapplied",
+	"vessel-pack.review-required":         "some changes need a person; check vessel pack receipt <packGuid> and compare both sides, then name each one you accept with --accept-unapplied (only works while Aboard)",
 	"vessel-pack.too-many-operations":     "a pack holds at most 5000 changes",
 }
 

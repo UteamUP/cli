@@ -64,12 +64,14 @@ func TestVesselPackReturnAcceptsAReceiptInAnyOrder(t *testing.T) {
 
 func TestVesselPackReturnConfirmsTheClosedPack(t *testing.T) {
 	for name, change := range map[string]func(map[string]any){
-		"still aboard": func(r map[string]any) { r["state"] = "Aboard" },
-		"released":     func(r map[string]any) { r["state"] = "Released" },
-		"no state":     func(r map[string]any) { delete(r, "state") },
-		"another pack": func(r map[string]any) { r["packGuid"] = testAlertGUID },
-		"wrong count":  func(r map[string]any) { r["operationCount"] = 2 },
-		"no count":     func(r map[string]any) { delete(r, "operationCount") },
+		"still aboard":     func(r map[string]any) { r["state"] = "Aboard" },
+		"released":         func(r map[string]any) { r["state"] = "Released" },
+		"no state":         func(r map[string]any) { delete(r, "state") },
+		"another pack":     func(r map[string]any) { r["packGuid"] = testAlertGUID },
+		"wrong count":      func(r map[string]any) { r["operationCount"] = 2 },
+		"no count":         func(r map[string]any) { delete(r, "operationCount") },
+		"needs review":     func(r map[string]any) { r["needsReview"] = 1 },
+		"negative applied": func(r map[string]any) { r["applied"] = -1 },
 	} {
 		t.Run(name, func(t *testing.T) {
 			for _, args := range [][]string{
@@ -140,4 +142,15 @@ func TestVesselPackCreateExplainsAReusedIdentity(t *testing.T) {
 		t.Fatalf("err = %v, requests = %d", err, len(requests))
 	}
 	wantIcelandText(t, err.Error(), testDepartureGUID, "confirms nothing", "vessel pack list")
+}
+
+func TestVesselPackReturnClosedConflictDoesNotRepeat(t *testing.T) {
+	out, requests, err := runIceland(t, "login", "json", always(409, `{"code":"vessel-pack.closed"}`), finalReturn(t, "3", 3)...)
+	if err == nil || len(requests) != 1 || out != "" {
+		t.Fatalf("err = %v, requests = %d, out = %q", err, len(requests), out)
+	}
+	wantIcelandText(t, err.Error(), "already closed", "unlocking may have occurred", "vessel pack get "+testPackGUID, "vessel pack receipt "+testPackGUID)
+	if strings.Contains(err.Error(), "run the same command again") {
+		t.Errorf("409 closed should not advise repeating: %v", err)
+	}
 }
