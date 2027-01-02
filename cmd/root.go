@@ -137,6 +137,9 @@ func registerDomainCommands() {
 		if cmd.Name() == "journal" {
 			cmd.AddCommand(newJournalAddImagesCmd(clientFactory))
 		}
+		if cmd.Name() == "workorder" {
+			cmd.AddCommand(newWorkorderSheetCmd(clientFactory, &outputFormat))
+		}
 		if cmd.Name() == "itmanagement" { // also reachable as "it"
 			cmd.AddCommand(newITFlowCommand(clientFactory, &outputFormat))
 		}
