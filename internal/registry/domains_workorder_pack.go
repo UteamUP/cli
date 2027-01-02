@@ -50,8 +50,8 @@ func workorderReadiness() Action {
 	}
 }
 
-// The endpoints behind these two actions have no idempotency key, so the help sends the user to
-// the recorded takes before a retry.
+// Both endpoints accept an optional Idempotency-Key GUID header; keep the retry guidance to
+// check recorded takes if a response is lost.
 func stockWorkorderTake() Action {
 	return Action{
 		Name:        "workorder-take",
@@ -65,6 +65,7 @@ func stockWorkorderTake() Action {
 			{Name: "quantity", Type: "decimal", Required: true, Description: "Exact quantity taken, 1 for a serialized unit"},
 			{Name: "unit-guid", Type: "non-empty-uuid", Description: "Unit GUID, required by the server for serialized stock"},
 			{Name: "reason", Type: "string", Required: true, Description: "Why the item is taken (up to 1,000 characters)"},
+			{Name: "idempotency-key", HeaderName: "Idempotency-Key", Type: "non-empty-uuid", Description: "Optional caller-generated GUID reused only when retrying the same take"},
 		},
 	}
 }
@@ -80,6 +81,7 @@ func stockWorkorderReturn() Action {
 			{Name: "stock-item-guid", Type: "non-empty-uuid", Required: true, Description: "Stock item GUID of the same take"},
 			{Name: "quantity", Type: "decimal", Required: true, Description: "Exact unused quantity to return"},
 			{Name: "reason", Type: "string", Description: "Why the item is returned (up to 1,000 characters)"},
+			{Name: "idempotency-key", HeaderName: "Idempotency-Key", Type: "non-empty-uuid", Description: "Optional caller-generated GUID reused only when retrying the same return"},
 		},
 	}
 }
@@ -169,6 +171,7 @@ type packView struct {
 	Name          string       `json:"name"`
 	StartDate     string       `json:"startDate"`
 	State         string       `json:"state"`
+	SafetyStatus  string       `json:"safetyStatus"`
 	ReadyFromUtc  string       `json:"readyFromUtc"`
 	BoxCode       string       `json:"boxCode"`
 	Reasons       []packReason `json:"reasons"`
@@ -255,7 +258,8 @@ func writePack(b *strings.Builder, pack packView) {
 	fmt.Fprintf(b, "%s\n", security.SafeText(pack.Name))
 	fmt.Fprintf(b, "  Work order: %s\n", security.SafeText(pack.WorkorderGUID))
 	fmt.Fprintf(b, "  Box code:   %s\n", security.SafeText(pack.BoxCode))
-	fmt.Fprintf(b, "  Status:     %s\n", packState(pack))
+	fmt.Fprintf(b, "  Planning:   %s (planning status only; does not authorize safety)\n", packState(pack))
+	fmt.Fprintf(b, "  Safety:     %s\n", packSafetyStatus(pack.SafetyStatus))
 	if pack.StartDate != "" {
 		fmt.Fprintf(b, "  Planned:    %s\n", security.SafeText(pack.StartDate))
 	}
@@ -311,5 +315,18 @@ func packState(pack packView) string {
 		return "Not ready"
 	default:
 		return "Unknown, not confirmed ready"
+	}
+}
+
+func packSafetyStatus(status string) string {
+	switch status {
+	case "confirmed":
+		return "Confirmed"
+	case "missing":
+		return "Missing (not confirmed)"
+	case "unknown", "":
+		return "Unconfirmed"
+	default:
+		return "Unconfirmed (" + security.SafeText(status) + ")"
 	}
 }
