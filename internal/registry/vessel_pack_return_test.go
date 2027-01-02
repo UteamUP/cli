@@ -63,6 +63,34 @@ func TestVesselPackReturnAcceptsAReceiptInAnyOrder(t *testing.T) {
 }
 
 func TestVesselPackReturnConfirmsTheClosedPack(t *testing.T) {
+	// A valid zero-return closes cleanly.
+	zeroOut, _, zeroErr := runIceland(t, "login", "json", func(n int, r icelandRequest) (int, string) {
+		return answerWith(func(receipt map[string]any, _ []any) {
+			if r.Body["final"] == true {
+				receipt["operationCount"], receipt["applied"], receipt["acceptedUnapplied"], receipt["needsReview"] = 0, 0, 0, 0
+				receipt["operations"] = []any{}
+			}
+		})(n, r)
+	}, "vessel", "pack", "return", testPackGUID, "--final", "--declared-operation-count", "0")
+	if zeroErr != nil || !strings.Contains(zeroOut, `"Returned"`) {
+		t.Fatalf("zero-return failed: err = %v, out = %s", zeroErr, zeroOut)
+	}
+
+	// An empty final response with acceptedUnapplied=1 returns confirmed totals without stale NeedsReview rows.
+	acceptedOut, acceptedReqs, acceptedErr := runIceland(t, "login", "json", func(n int, r icelandRequest) (int, string) {
+		return answerWith(func(receipt map[string]any, o []any) {
+			if r.Body["final"] == true {
+				receipt["operationCount"], receipt["applied"], receipt["acceptedUnapplied"], receipt["needsReview"] = 3, 2, 1, 0
+				receipt["operations"] = []any{}
+			} else if len(o) == 3 {
+				o[1].(map[string]any)["state"] = "NeedsReview"
+			}
+		})(n, r)
+	}, append(finalReturn(t, "3", 3), "--accept-unapplied", changeGUID(2))...)
+	if acceptedErr != nil || len(acceptedReqs) != 2 || !strings.Contains(acceptedOut, `"acceptedUnapplied": 1`) || strings.Contains(acceptedOut, `"NeedsReview"`) {
+		t.Fatalf("empty final with acceptedUnapplied=1 failed: err = %v, reqs = %d, out = %s", acceptedErr, len(acceptedReqs), acceptedOut)
+	}
+
 	for name, change := range map[string]func(map[string]any){
 		"still aboard":     func(r map[string]any) { r["state"] = "Aboard" },
 		"released":         func(r map[string]any) { r["state"] = "Released" },
@@ -152,5 +180,25 @@ func TestVesselPackReturnClosedConflictDoesNotRepeat(t *testing.T) {
 	wantIcelandText(t, err.Error(), "already closed", "unlocking may have occurred", "vessel pack get "+testPackGUID, "vessel pack receipt "+testPackGUID)
 	if strings.Contains(err.Error(), "run the same command again") {
 		t.Errorf("409 closed should not advise repeating: %v", err)
+	}
+
+	for _, packState := range []string{"Returned", "Released"} {
+		late := answerWith(func(receipt map[string]any, o []any) {
+			receipt["state"] = packState
+			if len(o) == 3 {
+				o[1].(map[string]any)["state"], o[1].(map[string]any)["code"] = "NeedsReview", "vessel-pack.closed"
+			}
+		})
+		for _, extra := range [][]string{nil, {"--accept-unapplied", changeGUID(2)}} {
+			args := append(finalReturn(t, "3", 3), extra...)
+			_, reqs, lateErr := runIceland(t, "login", "json", late, args...)
+			if lateErr == nil || len(reqs) != 1 {
+				t.Fatalf("%s (%v): err = %v, reqs = %d", packState, extra, lateErr, len(reqs))
+			}
+			wantIcelandText(t, lateErr.Error(), "already closed", "unlocking may have occurred", "vessel pack get "+testPackGUID, "vessel pack receipt "+testPackGUID)
+			if strings.Contains(lateErr.Error(), "same file again") {
+				t.Errorf("%s should not advise resending: %v", packState, lateErr)
+			}
+		}
 	}
 }

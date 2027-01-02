@@ -413,7 +413,7 @@ func sendVesselPackReturn(cmd *cobra.Command, body map[string]any, send requestS
 		data, _ := json.Marshal(receipt)
 		return data
 	}
-	review, reused, unsettled := 0, 0, 0
+	review, reused, unsettled, closedLate := 0, 0, 0, 0
 	for start := 0; start < len(operations); start += vesselPackBatchSize {
 		end := min(start+vesselPackBatchSize, len(operations))
 		next, batch, states, err := sendVesselBatch(packGUID, operations[start:end], send)
@@ -428,6 +428,8 @@ func sendVesselPackReturn(cmd *cobra.Command, body map[string]any, send requestS
 			switch {
 			case state.State == "Applying":
 				unsettled++
+			case state.State == "NeedsReview" && state.Code != nil && *state.Code == "vessel-pack.closed":
+				closedLate++
 			case state.State == "NeedsReview" && !accepted[strings.ToLower(state.OperationGUID)]:
 				if state.Code != nil && *state.Code == keyReusedCode {
 					reused++
@@ -446,6 +448,10 @@ func sendVesselPackReturn(cmd *cobra.Command, body map[string]any, send requestS
 	}
 	if unsettled > 0 {
 		return merged(), fmt.Errorf("%d changes are still being entered; run the same command again with the same file.%s", unsettled, closing)
+	}
+	if closedLate > 0 {
+		return merged(), fmt.Errorf("%d changes arrived after the pack was already closed (vessel-pack.closed); unlocking may have occurred. Keep the file, check vessel pack get %s and vessel pack receipt %s, and review late changes by hand.%s",
+			closedLate, packGUID, packGUID, closing)
 	}
 	if reused > 0 {
 		others := ""
@@ -488,11 +494,7 @@ func sendVesselPackReturn(cmd *cobra.Command, body map[string]any, send requestS
 		*answer.Applied+*answer.AcceptedUnapplied != *answer.Count {
 		return merged(), fmt.Errorf("the pack is not confirmed closed; check vessel pack receipt %s: %w", packGUID, errVesselReceipt)
 	}
-	if len(answer.Operations) > 0 {
-		return closed, nil
-	}
-	receipt = last
-	return merged(), nil
+	return closed, nil
 }
 
 // sendVesselBatch repeats one batch while the connection fails or the server has not settled it.

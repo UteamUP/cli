@@ -322,11 +322,16 @@ func receiptFor(request icelandRequest, state func(guid string) string) string {
 		guid := operation.(map[string]any)["operationGuid"].(string)
 		results = append(results, map[string]any{"operationGuid": guid, "workorderGuid": testWorkGUID, "kind": "task", "state": state(guid), "capturedAt": "2027-01-20T14:30:00Z"})
 	}
-	pack, count := "Aboard", any(120)
+	pack, count, applied := "Aboard", len(operations), len(operations)
 	if request.Body["final"] == true {
-		pack, count = "Returned", request.Body["declaredOperationCount"]
+		pack = "Returned"
+		if declared, ok := request.Body["declaredOperationCount"].(int); ok {
+			count, applied = declared, declared
+		} else if declared, ok := request.Body["declaredOperationCount"].(float64); ok {
+			count, applied = int(declared), int(declared)
+		}
 	}
-	data, _ := json.Marshal(map[string]any{"packGuid": testPackGUID, "state": pack, "operationCount": count, "applied": 120, "needsReview": 0, "acceptedUnapplied": 0, "operations": results})
+	data, _ := json.Marshal(map[string]any{"packGuid": testPackGUID, "state": pack, "operationCount": count, "applied": applied, "needsReview": 0, "acceptedUnapplied": 0, "operations": results})
 	return string(data)
 }
 
